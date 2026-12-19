@@ -1,0 +1,23 @@
+# Dépendances
+node_modules/
+.venv/
+venv/
+__pycache__/
+
+# Builds
+dist/
+build/
+.next/
+out/
+
+# Environnement
+.env
+.env.*
+!.env.example
+
+# Système / éditeurs
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
