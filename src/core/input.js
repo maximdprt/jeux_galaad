@@ -1,0 +1,227 @@
+/**
+ * Keyboard + mouse (pointer lock, with a drag fallback) + gamepad + touch.
+ * Physical key codes (e.code), so ZQSD on AZERTY and WASD on QWERTY both work.
+ */
+export class Input {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.keys = new Set();
+    this.pressed = new Set(); // edges since last frame
+    this.mouseButtons = new Set();
+    this.mousePressed = new Set();
+    this.lookDX = 0;
+    this.lookDY = 0;
+    this.wheel = 0;
+    this.locked = false;
+    this.lockFailed = false;
+    this.dragLook = false;
+    this.enabled = true;
+    this.lastDevice = 'kbm';
+    this.touch = { active: false, moveId: null, lookId: null, mx: 0, my: 0, ox: 0, oy: 0, lx: 0, ly: 0, buttons: new Set(), pressed: new Set() };
+    this.gpPrev = [];
+    this.onPauseRequest = null;
+
+    addEventListener('keydown', (e) => {
+      if (e.repeat) return;
+      if (['Tab', 'Space', 'ArrowUp', 'ArrowDown'].includes(e.code) && this.enabled) e.preventDefault();
+      this.keys.add(e.code);
+      this.pressed.add(e.code);
+      this.lastDevice = 'kbm';
+    });
+    addEventListener('keyup', (e) => this.keys.delete(e.code));
+    addEventListener('blur', () => { this.keys.clear(); this.mouseButtons.clear(); });
+
+    canvas.addEventListener('mousedown', (e) => {
+      this.mouseButtons.add(e.button);
+      this.mousePressed.add(e.button);
+      this.lastDevice = 'kbm';
+      if (this.lockFailed) this.dragLook = true;
+    });
+    addEventListener('mouseup', (e) => {
+      this.mouseButtons.delete(e.button);
+      this.dragLook = false;
+    });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    addEventListener('mousemove', (e) => {
+      if (this.locked || this.dragLook) {
+        this.lookDX += e.movementX || 0;
+        this.lookDY += e.movementY || 0;
+      }
+    });
+    canvas.addEventListener('wheel', (e) => { this.wheel += Math.sign(e.deltaY); }, { passive: true });
+    document.addEventListener('pointerlockchange', () => {
+      this.locked = document.pointerLockElement === canvas;
+      if (!this.locked && this.onPauseRequest && this.wantLock) this.onPauseRequest();
+    });
+    document.addEventListener('pointerlockerror', () => { this.lockFailed = true; });
+    this._setupTouch();
+  }
+
+  /** Call from a click handler. */
+  requestLock() {
+    this.wantLock = true;
+    if (this.locked) return;
+    try {
+      const p = this.canvas.requestPointerLock?.({ unadjustedMovement: false });
+      if (p && p.catch) p.catch(() => { this.lockFailed = true; });
+    } catch {
+      this.lockFailed = true;
+    }
+  }
+
+  releaseLock() {
+    this.wantLock = false;
+    if (document.pointerLockElement) document.exitPointerLock?.();
+  }
+
+  get isTouch() {
+    return this.touch.active;
+  }
+
+  _setupTouch() {
+    const t = this.touch;
+    const el = this.canvas;
+    const opts = { passive: false };
+    el.addEventListener('touchstart', (e) => {
+      t.active = true;
+      this.lastDevice = 'touch';
+      document.body.classList.add('touch');
+      for (const tc of e.changedTouches) {
+        if (tc.clientX < innerWidth * 0.45 && t.moveId === null) {
+          t.moveId = tc.identifier; t.ox = tc.clientX; t.oy = tc.clientY; t.mx = 0; t.my = 0;
+        } else if (t.lookId === null) {
+          t.lookId = tc.identifier; t.lx = tc.clientX; t.ly = tc.clientY;
+        }
+      }
+      e.preventDefault();
+    }, opts);
+    el.addEventListener('touchmove', (e) => {
+      for (const tc of e.changedTouches) {
+        if (tc.identifier === t.moveId) {
+          t.mx = Math.max(-1, Math.min(1, (tc.clientX - t.ox) / 55));
+          t.my = Math.max(-1, Math.min(1, (tc.clientY - t.oy) / 55));
+        } else if (tc.identifier === t.lookId) {
+          this.lookDX += (tc.clientX - t.lx) * 1.6;
+          this.lookDY += (tc.clientY - t.ly) * 1.6;
+          t.lx = tc.clientX; t.ly = tc.clientY;
+        }
+      }
+      e.preventDefault();
+    }, opts);
+    const end = (e) => {
+      for (const tc of e.changedTouches) {
+        if (tc.identifier === t.moveId) { t.moveId = null; t.mx = 0; t.my = 0; }
+        if (tc.identifier === t.lookId) t.lookId = null;
+      }
+    };
+    el.addEventListener('touchend', end);
+    el.addEventListener('touchcancel', end);
+  }
+
+  /** Touch buttons from the HUD call these. */
+  touchButton(name, down) {
+    const t = this.touch;
+    if (down) { t.buttons.add(name); t.pressed.add(name); } else t.buttons.delete(name);
+  }
+
+  _gamepad() {
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    for (const gp of pads) {
+      if (gp && gp.connected) return gp;
+    }
+    return null;
+  }
+
+  /**
+   * Snapshot of this frame's intent. Clears edge-triggered state.
+   */
+  read(dt) {
+    const k = this.keys;
+    const kd = (...codes) => codes.some((c) => k.has(c));
+    const kp = (...codes) => codes.some((c) => this.pressed.has(c));
+    let mx = (kd('KeyD', 'ArrowRight') ? 1 : 0) - (kd('KeyA', 'ArrowLeft') ? 1 : 0);
+    let my = (kd('KeyW', 'ArrowUp') ? 1 : 0) - (kd('KeyS', 'ArrowDown') ? 1 : 0);
+    let lookX = this.lookDX, lookY = this.lookDY;
+    let fireHeld = this.mouseButtons.has(0) && (this.locked || this.lockFailed);
+    let firePressed = this.mousePressed.has(0) && (this.locked || this.lockFailed);
+    let grappleHeld = this.mouseButtons.has(2) || kd('KeyE');
+    let grapplePressed = this.mousePressed.has(2) || kp('KeyE');
+    let jumpHeld = kd('Space');
+    let jumpPressed = kp('Space');
+    let inkPressed = kp('ShiftLeft', 'ShiftRight');
+    let wellPressed = kp('KeyQ', 'KeyG');
+    let reloadPressed = kp('KeyR');
+    let weaponSel = kp('Digit1', 'Numpad1') ? 0 : kp('Digit2', 'Numpad2') ? 1 : kp('Digit3', 'Numpad3') ? 2 : -1;
+    let weaponCycle = this.wheel;
+    let scoreHeld = kd('Tab');
+    let pausePressed = kp('Escape', 'KeyP');
+
+    // gamepad
+    const gp = this._gamepad();
+    if (gp) {
+      const dz = (v) => (Math.abs(v) < 0.15 ? 0 : (v - Math.sign(v) * 0.15) / 0.85);
+      const ax = gp.axes;
+      const b = (i) => gp.buttons[i] && gp.buttons[i].pressed;
+      const prev = this.gpPrev;
+      const bp = (i) => b(i) && !prev[i];
+      const lx = dz(ax[0] || 0), ly = dz(ax[1] || 0), rx = dz(ax[2] || 0), ry = dz(ax[3] || 0);
+      if (lx || ly || rx || ry || gp.buttons.some((x) => x.pressed)) this.lastDevice = 'pad';
+      if (Math.abs(lx) > Math.abs(mx)) mx = lx;
+      if (Math.abs(ly) > Math.abs(my)) my = -ly;
+      lookX += rx * Math.abs(rx) * 1100 * dt;
+      lookY += ry * Math.abs(ry) * 800 * dt;
+      fireHeld ||= b(7);
+      firePressed ||= bp(7);
+      grappleHeld ||= b(6) || b(2);
+      grapplePressed ||= bp(6) || bp(2);
+      jumpHeld ||= b(0);
+      jumpPressed ||= bp(0);
+      inkPressed ||= bp(1) || bp(4);
+      wellPressed ||= bp(5);
+      reloadPressed ||= bp(3);
+      if (bp(14)) weaponCycle -= 1;
+      if (bp(15)) weaponCycle += 1;
+      scoreHeld ||= b(8);
+      pausePressed ||= bp(9);
+      this.gpPrev = gp.buttons.map((x) => x.pressed);
+    }
+
+    // touch
+    const t = this.touch;
+    if (t.active) {
+      if (t.moveId !== null) { mx = t.mx; my = -t.my; }
+      const tb = (n) => t.buttons.has(n);
+      const tp = (n) => t.pressed.has(n);
+      fireHeld ||= tb('fire');
+      firePressed ||= tp('fire');
+      grappleHeld ||= tb('grapple');
+      grapplePressed ||= tp('grapple');
+      jumpHeld ||= tb('jump');
+      jumpPressed ||= tp('jump');
+      inkPressed ||= tp('ink');
+      wellPressed ||= tp('well');
+      reloadPressed ||= tp('reload');
+      if (tp('weapon')) weaponCycle += 1;
+      t.pressed.clear();
+    }
+
+    const len = Math.hypot(mx, my);
+    if (len > 1) { mx /= len; my /= len; }
+    const out = {
+      moveX: mx, moveY: my,
+      lookX, lookY,
+      fireHeld, firePressed,
+      grappleHeld, grapplePressed,
+      jumpHeld, jumpPressed,
+      inkPressed, wellPressed, reloadPressed,
+      weaponSel, weaponCycle,
+      scoreHeld, pausePressed,
+    };
+    this.pressed.clear();
+    this.mousePressed.clear();
+    this.lookDX = 0;
+    this.lookDY = 0;
+    this.wheel = 0;
+    return out;
+  }
+}

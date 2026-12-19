@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <title>GRAVIPOULPE — Arène d'encre</title>
+    <meta name="claude:search" content="GRAVIPOULPE est un jeu de tir à la première personne en 3D, jouable dans le navigateur, où des poulpes armés d'encre s'affrontent sur de petites planètes qui ont chacune leur propre gravité. On saute d'un astre à l'autre, on se balance au bout d'un tentacule-grappin et on fonce avec des jets d'encre, contre des bots ou en multijoueur. Ambiance abysses bioluminescentes, style mignon et mouillé, façon Splatoon rencontre Mario Galaxy." />
+    <meta name="theme-color" content="#04132a" />
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #04132a; color: #eef8ff; }
+      body { font-family: 'Fredoka', ui-rounded, system-ui, sans-serif; -webkit-tap-highlight-color: transparent; user-select: none; }
+      #app { position: fixed; inset: 0; }
+      .game-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+      .ui-root { position: absolute; inset: 0; pointer-events: none; }
+      #boot { position: fixed; inset: 0; display: grid; place-items: center; background: radial-gradient(circle at 50% 40%, #0d3a5c, #04132a 70%); z-index: 50; transition: opacity .5s; }
+      #boot b { font-size: clamp(32px, 7vw, 64px); letter-spacing: .02em; color: #ff8a6b; text-shadow: 0 4px 24px rgba(255,107,85,.35); }
+      #boot span { display: block; margin-top: 10px; text-align: center; color: #8fe8ff; font-size: 16px; }
+      #boot.gone { opacity: 0; pointer-events: none; }
+      @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="boot"><div><b>GRAVIPOULPE</b><span>Chargement des abysses…</span></div></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
