@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <link rel="icon" href="data:," />
+  <title>GRAVIPOULPE · banc d'essai de l'interface</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #020814; }
+    /* Imitation du canvas du jeu : abysses + planètes peintes floues */
+    #fake-world {
+      position: fixed; inset: 0; overflow: hidden;
+      background:
+        radial-gradient(120% 80% at 50% -10%, #1a5d8f 0%, #0b2a55 35%, #04112a 70%, #020814 100%);
+    }
+    #fake-world i { position: absolute; border-radius: 50%; filter: blur(2px); }
+    #fake-world .p1 { width: 46vmin; height: 46vmin; left: 52%; top: 40%; background: radial-gradient(circle at 35% 30%, #ffe2a6, #c78f4e 55%, #5a3418); box-shadow: inset -30px -40px 80px rgba(0,0,0,.5); }
+    #fake-world .p1::after { content: ''; position: absolute; inset: 8% 40% 50% 6%; border-radius: 50%; background: #ff7a2f; opacity: .85; filter: blur(4px); }
+    #fake-world .p2 { width: 20vmin; height: 20vmin; left: 14%; top: 18%; background: radial-gradient(circle at 35% 30%, #c7f7ff, #4aa3d8 60%, #163b6e); }
+    #fake-world .p2::after { content: ''; position: absolute; inset: 30% 10% 10% 30%; border-radius: 50%; background: #3f7bff; opacity: .9; filter: blur(3px); }
+    #fake-world .p3 { width: 12vmin; height: 12vmin; left: 80%; top: 12%; background: radial-gradient(circle at 35% 30%, #ffd0bd, #ff6b78 60%, #6e1530); }
+    #fake-world .glow { width: 60vmin; height: 60vmin; left: -10%; top: 50%; background: radial-gradient(circle, rgba(70,240,228,.18), transparent 65%); filter: blur(20px); }
+    #fake-world .snow { inset: 0; border-radius: 0; filter: none;
+      background-image:
+        radial-gradient(1.5px 1.5px at 10% 20%, rgba(220,240,255,.6), transparent),
+        radial-gradient(1.5px 1.5px at 30% 70%, rgba(220,240,255,.5), transparent),
+        radial-gradient(1px 1px at 55% 35%, rgba(220,240,255,.6), transparent),
+        radial-gradient(2px 2px at 75% 60%, rgba(220,240,255,.4), transparent),
+        radial-gradient(1px 1px at 88% 85%, rgba(220,240,255,.6), transparent),
+        radial-gradient(1.5px 1.5px at 42% 90%, rgba(220,240,255,.5), transparent);
+    }
+  </style>
+</head>
+<body>
+  <div id="fake-world"><i class="glow"></i><i class="p2"></i><i class="p3"></i><i class="p1"></i><i class="snow"></i></div>
+  <div id="ui"></div>
+  <script type="module" src="./ui-harness.js"></script>
+</body>
+</html>
