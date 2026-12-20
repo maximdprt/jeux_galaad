@@ -8,3 +8,4 @@ date	phase	decision	pourquoi	preuve	resultat
 2026-12-20T01:40:17Z	correction	garde arme invalide	casseur 05b	qa/scenarios/arme-invalide.json	echec avant (247 erreurs), reussi apres
 2026-12-20T01:51:34Z	deploiement	Vercel gravipoulpe.vercel.app + test 2 onglets reels	demande utilisateur	salon p2p, match 5v5, ping 55 ms, deplacement et peinture synchronises	OK
 2026-12-20T02:13:52Z	correction	6 correctifs interface (correcteur B)	debutant 3-11	qa/scenarios/ui-*.mjs	echec avant, reussi apres
+2026-12-20T03:11:40Z	reglage	rythme cycle 2 (critique)	Survie trop courte, temps morts	qa/scenarios/rythme-survie.mjs	Survie 74-140 s -> 91-125 s, 0 erreur
