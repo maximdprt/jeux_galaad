@@ -2043,8 +2043,9 @@
 .gpui .gp-touch { display: none; }
 .gpui.is-touch .gp-touch { display: block; }
 .gpui.is-touch .gp-kit { display: none; }
-.gpui.is-touch .gp-vitals { top: var(--m); bottom: auto; }
-.gpui.is-touch .gp-tl { top: calc(var(--m) + 52px); }
+.gpui.is-touch .gp-vitals { top: calc(var(--m) + 86px); bottom: auto; }
+.gpui.is-touch .gp-tl { top: var(--m); }
+.gpui.is-touch .gp-kf { top: calc(var(--m) + 56px); }
 .gpui .gp-joy {
   position: absolute;
   left: calc(var(--m) + 10px);
@@ -2214,8 +2215,9 @@
   .gpui .gp-kf__row:nth-child(n + 4) { display: none; }
   .gpui .gp-hp__num { font-size: 26px; }
   .gpui .gp-hp__bar { width: 120px; height: 11px; }
-  .gpui .gp-big { top: 10%; }
-  .gpui .gp-big__t { font-size: 72px; }
+  .gpui .gp-big { top: calc(var(--m) + 80px); }
+  .gpui .gp-big__t { font-size: 56px; }
+  .gpui .gp-big__s { margin-top: 4px; font-size: 17px; line-height: 1.2; max-width: min(92vw, 340px); }
   .gpui .gp-toast { top: 20%; font-size: 17px; }
   .gpui .gp-sb { max-height: calc(100vh - 20px); padding: 12px 16px; gap: 8px; }
   .gpui .gp-sb__planets { display: none; }
@@ -2318,7 +2320,7 @@
   .gpui .gp-screen--solo .gp-wcard__stats {display:none;}
   .gpui .gp-screen--solo .gp-foot .gp-btn {min-height:48px;}
 }
-.gpui .gp-screen--solo .gp-foot {position:sticky;bottom:0;background:#061931f5;border-radius:16px;padding:12px;z-index:3;}
+.gpui .gp-screen--solo .gp-foot {background:#061931f5;border-radius:16px;padding:12px;z-index:3;}
 .gpui .gp-wpn__ic {width:32px;--c:var(--my);}
 .gpui .gp-planets {align-items:center;gap:8px;background:#011632e6;padding:4px 12px;border-radius:20px;font-size:14px;font-variant-numeric:tabular-nums;}
 .gpui .gp-planets i {display:block;width:min(24vw,180px);height:8px;border-radius:6px;}
@@ -2402,3 +2404,59 @@
 .gpui .gp-reward.is-unlock {color:#ffd84a}
 .gpui .gp-reward[hidden] {display:none}
 .gpui .gp-wcard__thumb {width:100%;height:100%;max-height:72px;object-fit:contain;display:block}
+
+/* ---- correctifs QA (correcteur B) ---------------------------------------------------------- */
+/* Solo : le formulaire défile dans le corps du panneau, le pied reste dessous sans rien recouvrir. */
+/* Le panneau reste un bloc : la hauteur du corps est posée par ui.js (_buildSolo), la valeur ci-dessous n'est qu'un repli. */
+.gpui .gp-screen--solo .gp-panel__body {max-height:calc(100vh - 250px);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;padding:2px 6px 2px 2px;scrollbar-width:thin;scrollbar-color:rgba(140,220,255,.3) transparent}
+.gpui .gp-foot__more {display:none;position:absolute;left:0;right:0;bottom:100%;height:34px;margin-bottom:4px;align-items:flex-end;justify-content:center;padding-bottom:3px;font-size:12.5px;font-weight:600;color:#c0e8fb;pointer-events:none;background:linear-gradient(transparent,#04152ce6 70%)}
+.gpui .gp-foot__more::after {content:'';width:8px;height:8px;margin:0 0 5px 8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg)}
+.gpui .gp-foot.has-more .gp-foot__more {display:flex}
+@media (max-height:500px) {
+  .gpui .gp-screen--solo .gp-panel {padding:10px 14px}
+  .gpui .gp-screen--solo .gp-head {margin-bottom:6px}
+  .gpui .gp-screen--solo .gp-sub {display:none}
+  .gpui .gp-screen--solo .gp-foot {margin-top:6px;padding:6px 10px}
+  .gpui .gp-screen--solo .gp-foot .gp-btn--xl {min-height:44px}
+}
+
+/* Pause tactile : bouton dans le HUD, indice adapté. */
+.gpui .gp-tb--pause {top:var(--m);right:var(--m);width:46px;height:46px}
+.gpui .gp-pause__kbd {display:inline-flex;align-items:center;gap:8px}
+.gpui .gp-pause__tap {display:none}
+.gpui.is-touch .gp-pause__kbd {display:none}
+.gpui.is-touch .gp-pause__tap {display:inline}
+
+/* Écran étroit : la barre des équipes tient dans la largeur ; en tactile, vie à gauche et pause à droite, sous la barre. */
+@media (max-width:600px) {
+  .gpui .gp-teams {gap:6px}
+  .gpui .gp-squad {gap:2px;padding:3px 5px}
+  .gpui .gp-mate {width:clamp(14px,calc((100vw - 180px) / 10),30px);height:auto;aspect-ratio:30/28}
+  .gpui [data-ref="timer"] {font-size:12px;min-width:0;padding-inline:8px}
+  .gpui.is-touch .gp-tl {top:calc(var(--m) + 206px)}
+  .gpui.is-touch .gp-tb--pause {top:calc(var(--m) + 86px)}
+  .gpui.is-touch .gp-kf {top:calc(var(--m) + 142px)}
+  .gpui.is-touch .gp-big {top:calc(var(--m) + 206px)}
+  .gpui .gp-tpad {transform:scale(.88);transform-origin:100% 100%}
+  .gpui .gp-joy {width:120px;height:120px}
+}
+
+/* Tableau des scores : noms entiers (14 caractères), colonne Bilan expliquée. */
+.gpui .gp-sb {width:min(1080px,calc(100vw - 28px))}
+.gpui .gp-table--sb .gp-c-num {width:52px}
+.gpui .gp-table--sb .gp-c-ping {width:54px}
+.gpui .gp-sb__note {margin:-4px 6px 0;text-align:right;font-size:12.5px;color:var(--nacre-dim)}
+
+/* Rappel des commandes au début du match (clavier/souris seulement). */
+.gpui .gp-keys {position:absolute;left:var(--m);bottom:calc(var(--m) + 136px);margin:0;padding:8px 12px;list-style:none;display:grid;gap:3px 14px;border-radius:14px;background:#021632cc;font-size:13px;font-weight:600;color:#d8f1ff;opacity:0;visibility:hidden;transition:opacity .6s ease,visibility 0s linear .6s}
+.gpui .gp-keys.is-on {opacity:1;visibility:visible;transition:opacity .25s ease}
+.gpui .gp-keys li {display:flex;align-items:center;gap:8px;white-space:nowrap}
+.gpui .gp-keys kbd {min-width:22px;text-align:center;background:#f7ffff;color:#062743;font:700 11.5px Fredoka,sans-serif;padding:1px 6px;border-radius:6px}
+.gpui.is-touch .gp-keys {display:none}
+.gpui .gp-hud:has(.gp-sb.is-on) .gp-keys {opacity:0}
+@media (max-height:500px) { .gpui .gp-keys {grid-template-columns:auto auto;bottom:calc(var(--m) + 118px)} }
+
+/* Skins : comment gagner des points. */
+.gpui .gp-skins__how {margin:8px 0 0;font-size:12.5px;line-height:1.3;font-weight:600;color:#a9cde3}
+.gpui .gp-skins__none {margin:0}
+.gpui .gp-skins:empty {margin:0}

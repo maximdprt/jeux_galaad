@@ -1,0 +1,9 @@
+date	phase	decision	pourquoi	preuve	resultat
+2026-12-20T01:05:34Z	installation	outils QA + hook __QA__	skill equipe-qa-agents	qa/runs/preuve2/summary.md	le bot joue, le joueur bouge
+2026-12-20T01:19:35Z	tri	Echap, tactile 1er match -> correcteur A	bugs prouves par debutant	qa/runs/debutant-menu/sonde/journal.txt	en cours
+2026-12-20T01:19:35Z	tri	pied du menu, pause tactile, HUD mobile, compte a rebours, scores, rappel touches -> correcteur B	bugs/lisibilite prouves par debutant	qa/runs/debutant-menu/sonde/	en cours
+2026-12-20T01:19:35Z	tri	explorateur : 9 matchs termines sans erreur	aucun CRITIQUE/MAJEUR	qa/runs/explorateur-modes/report.json	ok
+2026-12-20T01:24:51Z	multijoueur	transport WebRTC PeerJS	Vercel ne garde pas de WebSocket	node qa/p2p.mjs	3 clients, match 5v5, reprise du relais OK
+2026-12-20T01:30:03Z	correction	Echap + tactile (correcteur A)	bugs debutant 1 et 2	qa/scenarios/echap-pause.mjs, tactile-premier-match.mjs	echec avant, reussi apres ; regles/crew/pvp verts
+2026-12-20T01:40:17Z	correction	garde arme invalide	casseur 05b	qa/scenarios/arme-invalide.json	echec avant (247 erreurs), reussi apres
+2026-12-20T01:51:34Z	deploiement	Vercel gravipoulpe.vercel.app + test 2 onglets reels	demande utilisateur	salon p2p, match 5v5, ping 55 ms, deplacement et peinture synchronises	OK

@@ -16,6 +16,10 @@ import { MAPS as COURTS } from '../world/courts.js';
  */
 import './ui.css';
 import { FAMILY_BY_TYPE } from '../game/arsenal.js';
+import { POINTS, UNLOCK_AT } from '../game/skins.js';
+
+/* Comment gagner les points de skin (mêmes constantes que le jeu). */
+const SKIN_HOW = `+${POINTS.match} par match, +${POINTS.kill} par élimination, +${POINTS.win} si victoire · B à ${UNLOCK_AT[1]} pts, C à ${UNLOCK_AT[2]} pts`;
 
 /* Vignettes des skins : rendus des vrais modèles du jeu (qa/arsenal-thumbs.html). */
 const SKIN_THUMBS = import.meta.glob('./skins/*.webp', { eager: true, import: 'default' });
@@ -158,6 +162,7 @@ const ICON_PATHS = {
   copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="3"/><path d="M5 15.2V7.4A2.4 2.4 0 0 1 7.4 5h7.8"/>',
   check: '<path d="M5 12.8l4.4 4.4L19 7.6"/>',
   crown: '<path d="M4 18l-1.3-9.2 5.2 3.8L12 5.5l4.1 7.1 5.2-3.8L20 18z" fill="currentColor" stroke-linejoin="round"/>',
+  pause: '<path d="M9 5.5v13M15 5.5v13"/>',
   exit: '<path d="M14 4.5h3.5A2.5 2.5 0 0 1 20 7v10a2.5 2.5 0 0 1-2.5 2.5H14M10 8l-4 4 4 4M6.2 12H15"/>',
   replay: '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v4.2h4.2"/>',
   home: '<path d="M4 11.2L12 4.5l8 6.7M6.3 9.6V19.5h11.4V9.6"/>',
@@ -387,14 +392,16 @@ class WeaponPicker {
     }
     const info = SKIN_SRC && SKIN_SRC(this.value);
     const f = FAMILY_BY_TYPE[this.value];
-    this.skinRow.hidden = !info || !f;
-    if (!info || !f) { this.skinRow.textContent = ''; return; }
+    // la rangée n'est jamais masquée (hidden) : basculer l'affichage d'un enfant du fieldset avant la première mise en page
+    // empêchait Chrome de dessiner la grille d'armes (conteneur de requêtes .gp-cq) ; vide, elle ne prend aucune place (CSS :empty)
+    if (!info || !f) { this.skinRow.innerHTML = SKIN_SRC ? '<p class="gp-skins__how gp-skins__none">Pas de skin pour cette arme</p>' : ''; return; }
     this.skinRow.innerHTML = `<p class="gp-skins__h"><span>Skin ${f.name}</span><span class="gp-skins__pts">${info.points} pts</span></p>
       <div class="gp-skins__row">${info.skins.map((s, i) => `<button type="button" class="gp-skin${i === info.chosen ? ' is-on' : ''}${s.unlocked ? '' : ' is-locked'}" data-skin="${i}" ${s.unlocked ? '' : 'disabled'} aria-pressed="${i === info.chosen}" title="${s.unlocked ? s.name : `Encore ${s.need} points avec ${f.name}`}">
         <img src="${skinThumb(f.id, i)}" alt="" loading="lazy">
         <span class="gp-skin__l">${s.letter} · ${s.name}</span>
         <span class="gp-skin__s">${s.unlocked ? (i === info.chosen ? 'Équipé' : 'Débloqué') : `🔒 ${s.at} pts`}</span>
-      </button>`).join('')}</div>`;
+      </button>`).join('')}</div>
+      <p class="gp-skins__how">${SKIN_HOW}</p>`;
   }
 
   set(v) {
@@ -594,24 +601,30 @@ const HUD_HTML = `<div class="gp-hud" data-weapon="squirt">
     <div class="gp-pilot" data-ref="pilot"></div><div class="gp-wpn"><span class="gp-wpn__ic" data-ref="wpnIc">${icon('squirt')}</span><span data-ref="wpnName">Nautilus</span></div>
   </div>
 
+  <ul class="gp-keys" data-ref="keys" aria-label="Rappel des commandes">
+    <li><kbd>Clic</kbd>tirer</li><li><kbd>Espace</kbd>sauter ×2</li><li><kbd>Maj</kbd>nager</li><li><kbd>E</kbd>dash</li><li><kbd>Clic droit</kbd>grappin</li><li><kbd>Tab</kbd>scores</li><li><kbd>Échap</kbd>pause</li>
+  </ul>
+
   <div class="gp-touch">
+    <button type="button" tabindex="-1" class="gp-tb gp-tb--pause" data-ref="pauseBtn" aria-label="Pause">${icon('pause')}</button>
     <div class="gp-joy" aria-hidden="true"><i class="gp-joy__knob"></i></div>
     <div class="gp-tpad">
       ${TOUCH_BTNS.map(([n, ic, lab]) => `<button type="button" tabindex="-1" class="gp-tb gp-tb--${n}" data-touch="${n}" aria-label="${lab}">${icon(ic)}<span class="gp-tb__lab">${lab}</span></button>`).join('')}
     </div>
   </div>
 
-  <div class="gp-sb" data-ref="sb" role="dialog" aria-label="Contrôle du terrain et scores">
-    <div class="gp-sb__head"><h3 class="gp-sb__title">${icon('planet')}Contrôle du terrain</h3><span class="gp-sb__info" data-ref="sbInfo"></span></div>
+  <div class="gp-sb" data-ref="sb" role="dialog" aria-label="Scores">
+    <div class="gp-sb__head"><h3 class="gp-sb__title">${icon('planet')}<span data-ref="sbTitle">Scores</span></h3><span class="gp-sb__info" data-ref="sbInfo"></span></div>
     <div class="gp-sb__planets" data-ref="sbPlanets"></div>
     <div class="gp-sb__teams">
       <section class="gp-sb__team gp-sb__team--my"><h4 class="gp-sb__th"><i class="gp-swatch"></i>Ton équipe</h4>
-        <table class="gp-table gp-table--sb"><thead><tr><th scope="col" class="gp-c-name">Joueur</th><th scope="col" class="gp-c-num">Écart</th><th scope="col" class="gp-c-num">Élim.</th><th scope="col" class="gp-c-num">Morts</th><th scope="col" class="gp-c-ping">Ping</th></tr></thead><tbody data-ref="sbMy"></tbody></table>
+        <table class="gp-table gp-table--sb"><thead><tr><th scope="col" class="gp-c-name">Joueur</th><th scope="col" class="gp-c-num" title="Bilan = éliminations moins morts">Bilan</th><th scope="col" class="gp-c-num">Élim.</th><th scope="col" class="gp-c-num">Morts</th><th scope="col" class="gp-c-ping">Ping</th></tr></thead><tbody data-ref="sbMy"></tbody></table>
       </section>
       <section class="gp-sb__team gp-sb__team--en"><h4 class="gp-sb__th"><i class="gp-swatch"></i>Équipe adverse</h4>
-        <table class="gp-table gp-table--sb"><thead><tr><th scope="col" class="gp-c-name">Joueur</th><th scope="col" class="gp-c-num">Écart</th><th scope="col" class="gp-c-num">Élim.</th><th scope="col" class="gp-c-num">Morts</th><th scope="col" class="gp-c-ping">Ping</th></tr></thead><tbody data-ref="sbEn"></tbody></table>
+        <table class="gp-table gp-table--sb"><thead><tr><th scope="col" class="gp-c-name">Joueur</th><th scope="col" class="gp-c-num" title="Bilan = éliminations moins morts">Bilan</th><th scope="col" class="gp-c-num">Élim.</th><th scope="col" class="gp-c-num">Morts</th><th scope="col" class="gp-c-ping">Ping</th></tr></thead><tbody data-ref="sbEn"></tbody></table>
       </section>
     </div>
+    <p class="gp-sb__note">Bilan = éliminations − morts</p>
   </div>
 
   <div class="gp-death" data-ref="death" role="status">
@@ -942,10 +955,20 @@ class Hud {
     }, Math.max(300, ms ?? 1100));
   }
 
+  /** Rappel des commandes, visible quelques secondes au début d'un match (masqué en tactile par le CSS). */
+  keysHint(ms = 8000) {
+    clearTimeout(this.keysTimer);
+    this.r.keys.classList.toggle('is-on', ms > 0);
+    if (ms > 0) this.keysTimer = setTimeout(() => this.r.keys.classList.remove('is-on'), ms);
+  }
+
   scoreboard(show, rows) {
     const on = !!show;
     if (on !== this.c.sbOn) { this.c.sbOn = on; this.r.sb.classList.toggle('is-on', on); }
     if (!on) return;
+    const mode = RULES[this.c.rule];
+    const title = mode ? 'Scores · ' + mode : 'Scores';
+    if (title !== this.c.sbTitle) { this.c.sbTitle = title; this.r.sbTitle.textContent = title; }
     const info = this.c.t != null ? fmtClock(this.c.t) + ' restantes' : '';
     if (info !== this.c.sbInfo) { this.c.sbInfo = info; this.r.sbInfo.textContent = info; }
     if (this.planetsRef) this._sbPies(this.planetsRef);
@@ -1066,6 +1089,7 @@ class Hud {
     clearTimeout(this.bigTimer);
     this.r.toast.classList.remove('is-on');
     this.r.big.classList.remove('is-on');
+    this.keysHint(0);
     this.scoreboard(false);
     this.death(null);
     this._releaseTouch();
@@ -1073,6 +1097,8 @@ class Hud {
 
   /* ----------------------------- tactile ----------------------------- */
   _bindTouch() {
+    this.r.pauseBtn.addEventListener('click', () => this.ui._pause());
+    this.r.pauseBtn.addEventListener('contextmenu', (e) => e.preventDefault());
     this.touchBtns = Array.from(this.root.querySelectorAll('[data-touch]'));
     for (const b of this.touchBtns) {
       const name = b.dataset.touch;
@@ -1182,6 +1208,13 @@ export class UI {
 
   _lock() { this._emit('onRequestPointerLock'); }
 
+  /** Bouton pause tactile : gestionnaire onPause du jeu s'il existe, sinon le même chemin que la touche Échap. */
+  _pause() {
+    if (!this.inGame || this.screen !== 'none') return;
+    if (this._emit('onPause')) return;
+    for (const type of ['keydown', 'keyup']) dispatchEvent(new KeyboardEvent(type, { key: 'Escape', code: 'Escape', bubbles: true }));
+  }
+
   _screenEl(name, label, extraCls = '') {
     const s = el('section', 'gp-screen gp-screen--' + name + (extraCls ? ' ' + extraCls : ''));
     s.dataset.screen = name;
@@ -1283,7 +1316,7 @@ export class UI {
       const on = key === name;
       s.classList.toggle('is-active', on);
       s.inert = !on;
-      if (on) s.scrollTop = 0;
+      if (on) { s.scrollTop = 0; const body = s.querySelector('.gp-panel__body'); if (body) body.scrollTop = 0; }
     }
     if (name !== 'online' && name !== 'lobby') this._clearBusy();
     if (prev === 'results' && name !== 'results') this._stopResultAnims();
@@ -1296,6 +1329,7 @@ export class UI {
       else if (ae && this.root.contains(ae)) ae.blur();
     }
     if (name === 'controls' && this.touchMode && !this._ctrlTabChosen) this._selectTab(2, false);
+    if (name === 'none' && prev !== 'pause' && prev !== 'settings' && prev !== 'controls') this.hud.keysHint();
     this._emit('onScreenChange', name, prev);
   }
 
@@ -1451,14 +1485,15 @@ export class UI {
     s.append(tpl(`<div class="gp-sheet">
 <form class="gp-panel" data-ref="form" novalidate autocomplete="off">
   ${this._head('Prépare ton équipe', '5 contre 5 · Choisis ton mode, ton arme et ton poulpe.')}
-  <div class="gp-panel__body gp-split">
+  <div class="gp-panel__body gp-split" data-ref="body">
     <div class="gp-split__col">
       ${this._nameField(nid)}
       <div data-ref="weapon"></div>
     </div>
     <div class="gp-split__col" data-ref="opts"></div>
   </div>
-  <footer class="gp-foot">
+  <footer class="gp-foot" data-ref="foot">
+    <span class="gp-foot__more" aria-hidden="true">Fais défiler pour voir la suite</span>
     <p class="gp-foot__hint"><kbd class="gp-key gp-key--xs">Entrée</kbd> pour lancer</p>
     <button type="submit" class="gp-btn gp-btn--primary gp-btn--xl" data-autofocus><span class="gp-btn__ic">${icon('play')}</span><span>C'est parti</span></button>
   </footer>
@@ -1470,6 +1505,23 @@ export class UI {
     this._crew(r.opts);
     r.opts.append(this.soloOpts.root);
     this._bindName(r.name, r.nameCount);
+    // le formulaire défile dans le corps du panneau, au-dessus du pied (jamais dessous) :
+    // hauteur du corps = hauteur de l'écran moins tout le reste (en-tête, pied, marges) ; indice tant qu'il reste du contenu plus bas
+    const more = () => r.foot.classList.toggle('has-more', r.body.scrollHeight - r.body.scrollTop - r.body.clientHeight > 8);
+    const fit = () => {
+      const cs = getComputedStyle(s);
+      const avail = s.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+      const h = Math.max(120, Math.floor(avail - (r.form.offsetHeight - r.body.offsetHeight)));
+      if (avail > 0 && h !== this._soloBodyH) { this._soloBodyH = h; r.body.style.maxHeight = h + 'px'; }
+      more();
+    };
+    r.body.addEventListener('scroll', more, { passive: true });
+    if (typeof ResizeObserver === 'function') {
+      // jamais de mesure ni de changement de style dans le rappel lui-même : on attend l'image suivante
+      const later = () => { if (!this._soloRaf) this._soloRaf = requestAnimationFrame(() => { this._soloRaf = 0; fit(); }); };
+      const ro = new ResizeObserver(later);
+      for (const c of [s, r.body, ...r.body.children, r.foot, r.form.querySelector('.gp-head')]) ro.observe(c);
+    }
     r.back.addEventListener('click', () => this.showScreen('title'));
     r.form.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -2012,7 +2064,7 @@ export class UI {
     </div>
     <button type="button" class="gp-btn gp-btn--danger" data-ref="quit" data-sound="back">${icon('exit')}<span>Quitter la partie</span></button>
   </div>
-  <p class="gp-hint gp-pause__hint"><kbd class="gp-key gp-key--xs">Échap</kbd> pour reprendre</p>
+  <p class="gp-hint gp-pause__hint"><span class="gp-pause__kbd"><kbd class="gp-key gp-key--xs">Échap</kbd> pour reprendre</span><span class="gp-pause__tap">Touche Reprendre</span></p>
 </div></div>`));
     const r = refs(s);
     r.resume.addEventListener('click', () => {
@@ -2124,7 +2176,7 @@ export class UI {
       sec.style.setProperty('--tc', col);
       const h = el('h3', 'gp-rteam__h');
       h.append(el('i', 'gp-swatch'), el('span', null, label));
-      const table = tpl('<table class="gp-table gp-table--res"><thead><tr><th scope="col" class="gp-c-name">Joueur</th><th scope="col" class="gp-c-num">Écart</th><th scope="col" class="gp-c-num">Élim.</th><th scope="col" class="gp-c-num">Morts</th></tr></thead><tbody></tbody></table>');
+      const table = tpl('<table class="gp-table gp-table--res"><thead><tr><th scope="col" class="gp-c-name">Joueur</th><th scope="col" class="gp-c-num" title="Bilan = éliminations moins morts">Bilan</th><th scope="col" class="gp-c-num">Élim.</th><th scope="col" class="gp-c-num">Morts</th></tr></thead><tbody></tbody></table>');
       const tb = table.querySelector('tbody');
       rows.filter((x) => (x.team === 2 ? 2 : 1) === team).sort(byPaint).forEach((p) => {
         const tr = el('tr', p.isMe ? 'is-me' : '');

@@ -1207,6 +1207,7 @@ export class Game {
       onLobbyOptions: (o) => { if (this.net?.isHost) { this.matchOpts = { ...this.matchOpts, ...o }; this.net.setLobbyOptions(this.matchOpts); } },
       onLeaveRoom: () => this._leaveRoom(),
       onResume: () => { this._resumedByUi = true; this._resume(); },
+      onPause: () => this._onPointerLost(),
       onQuitMatch: () => this._quitMatch(),
       onRematch: () => {
         if (this.online) { if (this.net?.isHost) this.net.startMatch(); }
