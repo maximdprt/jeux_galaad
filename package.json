@@ -1,0 +1,25 @@
+{
+  "name": "gravipoulpe",
+  "private": true,
+  "version": "1.0.0",
+  "description": "GRAVIPOULPE — FPS 5 contre 5 en arènes, double saut et gravité",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "qa": "npm run build && node qa/courts.mjs && node qa/crew.mjs && node qa/pvp.mjs && node qa/lan.mjs",
+    "lan": "npm run build && node server.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/fredoka": "^5.3.1",
+    "lil-gui": "^0.21.0",
+    "three": "^0.187.0",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1",
+    "vite": "^8.4.4",
+    "vite-plugin-singlefile": "^2.3.4"
+  }
+}

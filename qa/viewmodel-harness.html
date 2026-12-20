@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>GRAVIPOULPE — banc d'essai du viewmodel</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0d2c52; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #cross { position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: rgba(255,255,255,.75); box-shadow: 0 0 0 1px rgba(0,0,0,.4); pointer-events: none; }
+  #tag { position: fixed; left: 10px; top: 8px; font: 12px/1.3 system-ui, sans-serif; color: rgba(255,255,255,.55); pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="cross"></div>
+<div id="tag"></div>
+<script type="module" src="./viewmodel-harness.js"></script>
+</body>
+</html>

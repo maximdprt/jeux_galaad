@@ -1,0 +1,14 @@
+GRAVIPOULPE • Atelier des armes
+
+Ouvre Visionneuse.html dans Chrome ou Edge, même hors connexion. Glisse pour tourner et utilise la molette pour zoomer. Les liens GLB permettent d'enregistrer séparément les quatre modèles.
+
+Concepts.png présente les intentions artistiques. Apercu.png montre les vraies maquettes, qui sont volontairement plus simples. Les effets de tir et les capacités ne sont pas encore intégrés au jeu.
+
+Dans Blender, utilise Fichier > Importer > glTF 2.0 et choisis le GLB. Les pièces portent des noms pour faciliter les modifications. L'origine est au niveau de la poignée, le canon pointe vers -X et l'axe vertical est +Y dans le fichier glTF. Enregistre ton travail dans un .blend ou un GLB séparé.
+
+01 Résonance — Deux lames et un cristal suspendu. Idée de tir : une impulsion qui rebondit une fois.
+02 Méduse — Une cloche translucide et quatre filaments. Idée de tir : un arc d'encre bref entre deux cibles proches.
+03 Éclipse — Deux croissants autour d'une singularité. Idée de tir : un disque chargé dont la trajectoire se courbe.
+04 Naja — Une mâchoire et cinq vertèbres. Idée de tir : trois projectiles qui laissent une traînée.
+
+Les sources JavaScript sont fournies pour reproduire les maquettes dans le dépôt. Le script modeles.mjs réécrit les quatre GLB d'origine. Conserve tes variantes sous un autre nom.

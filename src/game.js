@@ -1,0 +1,1391 @@
+import {PvP,RULES,GOALS,out} from './game/pvp.js';
+import { Paint } from './world/courtPaint.js';
+import * as THREE from 'three';
+import { TUNE, FLAGS, DEBUG, URLP } from './config.js';
+import { clamp, damp, makeTangent, transportVector, raySphere, mulberry32 } from './util/math.js';
+import { GLOBAL_UNIFORMS } from './render/shaderMods.js';
+import { Post } from './render/post.js';
+import { Environment } from './world/environment.js';
+import { Arena, MAPS } from './world/courts.js';
+import { BOT_NAMES, TEAM_COLORS } from './world/maps.js';
+import { FX } from './fx/particles.js';
+import { Input } from './core/input.js';
+import { AudioEngine } from './core/audio.js';
+import { detectRoom, NetSession } from './core/net.js';
+import { UI } from './ui/ui.js';
+import { Viewmodel } from './game/viewmodel.js';
+import { BotBrain } from './game/courtBot.js';
+import { Combatant } from './game/combatant.js';
+import { WEAPONS, MAIN_WEAPONS, Projectiles } from './game/weapons.js';
+import { OctopusModel } from './game/octopusModel.js';
+import { Rope } from './game/rope.js';
+
+const STEP = 1 / 120;
+const SETTINGS_KEY = 'gravipoulpe.settings.v1';
+const DEFAULT_SETTINGS = {
+  sensitivity: 1, invertY: false, fov: 90, master: 0.8, music: 0.55, sfx: 0.9,
+  quality: 'high', showFps: false, name: 'Poulpe',
+};
+
+const _v = new THREE.Vector3();
+const _w = new THREE.Vector3();
+const _r = new THREE.Vector3();
+const _u = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+
+function loadSettings() {
+  try {
+    const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
+    return { ...DEFAULT_SETTINGS, ...(s || {}) };
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+function saveSettings(s) {
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch { /* storage may be unavailable */ }
+}
+function randomCode() {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  let s = '';
+  for (let i = 0; i < 4; i++) s += A[Math.floor(Math.random() * A.length)];
+  return s;
+}
+function weaponLabel(w) {
+  if (w === -1) return 'le vide';
+  if (w === -2) return 'le trou noir';
+  return WEAPONS[w]?.name || 'l’encre';
+}
+
+export class Game {
+  constructor(container) {
+    this.container = container;
+    this.settings = loadSettings();
+    this.time = 0;
+    this.realTime = 0;
+    this.acc = 0;
+    this.alpha = 0;
+    this.stepIndex = 0;
+    this.mode = 'boot'; // boot | title | match
+    this.matchState = null; // countdown | playing | results
+    this.paused = false;
+    this.combatants = [];
+    this.local = null;
+    this.arena = null;
+    this.mapIndex = 0;
+    this.online = false;
+    this.net = null;
+    this.roomInfo = { kind: null, api: null, message: '' };
+    this.matchOpts = { mapIndex:0, bots:9, difficulty:1, weapon:0 };
+    this.timeLeft = TUNE.matchTime;
+    this.errors = [];
+    this.qaInput = null;
+    this.fps = 60;
+    this._fpsAcc = 0;
+    this._fpsN = 0;
+    this.trauma = 0;
+    this.damageFlash = 0;
+    this.fovKick = 0;
+    this.killfeedFirstBlood = false;
+    this.view = {
+      up: new THREE.Vector3(0, 1, 0),
+      fwd: new THREE.Vector3(0, 0, -1),
+      pitch: 0,
+      recoil: 0,
+      bobT: 0,
+      dip: 0,
+      dipV: 0,
+      renderPos: new THREE.Vector3(),
+    };
+    this.spectate = { t: 0, target: null, pos: new THREE.Vector3(0, 10, 60), look: new THREE.Vector3() };
+    this._bodyInput = {
+      moveX: 0, moveY: 0, fwd: new THREE.Vector3(), look: new THREE.Vector3(), eye: new THREE.Vector3(),
+      jumpPressed: false, jumpHeld: false, inkPressed: false, grapplePressed: false, grappleHeld: false,
+    };
+    this._lastHeartbeat = 0;
+    this._lastLowInk = 0;
+    this._landImpact = 0;
+    this._minuteWarned = false;
+  }
+
+  /* ================================================================ boot */
+
+  async init() {
+    const container = this.container;
+    // renderer
+    const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false });
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 0.95;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.domElement.className = 'game-canvas';
+    container.appendChild(renderer.domElement);
+    this.renderer = renderer;
+
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(this.settings.fov, innerWidth / innerHeight, 0.05, 1200);
+    this.scene.add(this.camera);
+
+    // UI first so we can show progress
+    const uiRoot = document.createElement('div');
+    uiRoot.className = 'ui-root';
+    container.appendChild(uiRoot);
+    this.ui = new UI(uiRoot, this._uiHandlers());
+    this.ui.setMaps(MAPS.map((m) => ({ id: m.id, name: m.name, blurb: m.blurb })));
+    this.ui.setSettings(this.settings);
+    this.ui.showScreen('loading');
+    this.ui.setLoading?.(0.1, 'Remplissage de l’océan…');
+
+    this.env = new Environment(this.scene, renderer);
+    this.fx = new FX(this.scene);
+    this.input = new Input(renderer.domElement);
+    this.input.onPauseRequest = () => this._onPointerLost();
+    this.audio = new AudioEngine();
+    this.projectiles = new Projectiles(this.scene, this.fx, this);
+    this.viewmodel = new Viewmodel();
+    this.viewmodel.setAspect(innerWidth / innerHeight);
+    this.viewmodel.setEnvironment?.(this.scene.environment);
+    this.post = new Post(renderer, this.scene, this.camera, this.viewmodel.scene, this.viewmodel.camera);
+    this.localRope = new Rope(this.scene, '#ff6b55');
+
+    addEventListener('resize', () => this._resize());
+    // audio needs a user gesture
+    const unlock = () => {
+      this.audio.init().then(() => {
+        this._applyAudioSettings();
+        if (this.mode === 'title') this.audio.startMusic(-1);
+      }).catch(() => {});
+    };
+    addEventListener('pointerdown', unlock, { once: false });
+    addEventListener('keydown', unlock, { once: false });
+    addEventListener('error', (e) => this.errors.push(String(e.message || e)));
+    addEventListener('unhandledrejection', (e) => this.errors.push(String(e.reason?.message || e.reason)));
+
+    this.ui.setLoading?.(0.4, 'Sculpture des planètes…');
+    await new Promise((r) => setTimeout(r, 0));
+    this._applySettings(this.settings, false);
+    this._loadArena(URLP.has('map') ? clamp(parseInt(URLP.get('map'), 10) || 0, 0, MAPS.length - 1) : 0);
+    this.ui.setLoading?.(0.8, 'Réveil des poulpes…');
+    await new Promise((r) => setTimeout(r, 0));
+    this._enterTitle();
+    this._resize();
+
+    // compile shaders up front to avoid hitches
+    try { renderer.compile(this.scene, this.camera); } catch { /* not fatal */ }
+
+    detectRoom(7000).then((info) => {
+      this.roomInfo = info || { kind: null };
+      this.ui.setOnline({
+        status: info && info.kind ? 'available' : 'unavailable',
+        message: info?.message || '',
+      });
+    }).catch(() => this.ui.setOnline({ status: 'unavailable', message: '' }));
+    this.ui.setOnline({ status: 'checking', message: 'Recherche des salons…' });
+
+    if (DEBUG) {
+      import('./debug/debug.js').then((m) => m.setupDebug(this)).catch((e) => console.warn(e));
+    }
+    this._installQA();
+    this.last = performance.now();
+    renderer.setAnimationLoop((t) => this._frame(t));
+    if (URLP.has('autostart')) {
+      this.startSolo({mapIndex:this.mapIndex});
+    }
+  }
+
+  _resize() {
+    const w = innerWidth, h = innerHeight;
+    this.renderer.setSize(w, h);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.post.setSize(w, h);
+    this.viewmodel.setAspect(w / h);
+    this._updateParticleScale();
+  }
+
+  _updateParticleScale() {
+    const h = this.renderer.domElement.height;
+    const s = h * 0.5 / Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
+    this.fx.setScale(s);
+  }
+
+  /* ============================================================ settings */
+
+  _applySettings(s, save = true) {
+    this.settings = { ...this.settings, ...s };
+    if (save) saveSettings(this.settings);
+    const q = this.settings.quality;
+    const dpr = Math.min(devicePixelRatio || 1, q === 'high' ? 1.75 : q === 'medium' ? 1.25 : 1);
+    this.renderer.setPixelRatio(dpr);
+    this.renderer.shadowMap.enabled = q !== 'low';
+    const size = q === 'high' ? 2048 : 1024;
+    if (this.env.key.shadow.mapSize.x !== size) {
+      this.env.key.shadow.mapSize.set(size, size);
+      this.env.key.shadow.map?.dispose();
+      this.env.key.shadow.map = null;
+    }
+    this.post.setQuality(q);
+    FLAGS.showFps = !!this.settings.showFps || DEBUG;
+    this._applyAudioSettings();
+    this._resize();
+  }
+
+  _applyAudioSettings() {
+    const s = this.settings;
+    this.audio.setVolumes?.({ master: s.master, music: s.music, sfx: s.sfx });
+  }
+
+  /* ============================================================== arena */
+
+  _loadArena(index) {
+    if (this.arena) {
+      this.projectiles.clear();
+      this.fx.clear();
+      this.arena.dispose();
+    }
+    this.mapIndex = index;
+    const map = MAPS[index];
+    this.env.setPreset(map.sky);
+    this.arena = new Arena(this.scene, map);
+    this.paint = new Paint(this.arena);
+    this.teamColors = TEAM_COLORS[0];
+    this.viewmodel.setEnvironment?.(this.scene.environment);
+    this.arena.update(0, 0);
+  }
+
+  /* ========================================================== combatants */
+
+  _makeCombatant({ id, name, team = 1, kind, weaponType = 0, hero=0 }) {
+    if (!MAIN_WEAPONS.includes(weaponType)) weaponType=7;
+    const color = this.teamColors[team - 1];
+    const c = new Combatant({ id, name, color, team, kind, weaponType });
+    c.hero=c.body.hero=hero;
+    c.streak = 0;
+    if (kind !== 'local') {
+      c.model = new OctopusModel(color, name, weaponType);
+      c.model.setHero(hero);
+      this.scene.add(c.model.root);
+      c.model.root.visible = false;
+    }
+    c.rope = kind === 'local' ? this.localRope : new Rope(this.scene, color);
+    this.combatants.push(c);
+    return c;
+  }
+
+  _removeCombatant(c) {
+    const i = this.combatants.indexOf(c);
+    if (i >= 0) this.combatants.splice(i, 1);
+    c.model?.dispose();
+    if (c.rope && c.rope !== this.localRope) c.rope.dispose();
+    if (this.local === c) this.local = null;
+  }
+
+  _clearCombatants() {
+    for (const c of [...this.combatants]) this._removeCombatant(c);
+    this.combatants = [];
+    this.local = null;
+    this.localRope.mesh.visible = false;
+  }
+
+  bots() {
+    return this.combatants.filter((c) => c.isBot);
+  }
+
+  _addBots(n, difficulty) {
+    const fill = this.online ? this.net.botFill() : {1: Math.floor(n / 2), 2: Math.ceil(n / 2)};
+    let i = 0;
+    for (const team of [1, 2]) {
+      for (let k = 0; k < fill[team]; k++, i++) {
+        const c = this._makeCombatant({ id: 'bot-' + i, name: BOT_NAMES[i], team,
+          hero:i%5, weaponType: MAIN_WEAPONS[(i + 1) % MAIN_WEAPONS.length], kind: 'bot' });
+        c.botIndex = i;
+        c.brain = new BotBrain(c, this, difficulty);
+        this._spawn(c);
+      }
+    }
+  }
+
+  _spawn(c) {
+    let s = this.arena.pickSpawn(c.team);
+    for (let i = 0; i < 12 && this.combatants.some(o => o.alive && o.renderPos.distanceTo(s.pos) < 1.2); i++)
+      s = this.arena.pickSpawn(c.team);
+    c._input = null;
+    c.body.placeAt(s.pos, s.up);
+    c.renderPos.copy(c.body.pos);
+    c.alive = true;
+    c.health = TUNE.maxHealth;
+    c.protectT = TUNE.spawnProtect;
+    c.lastHitT = -99;
+    c.lastAttacker = null;
+    c.resetForSpawn();
+    // Face an open lane, even when the nearest enemy is behind cover.
+    c.body.gravity.team=c.team;
+    let best=-Infinity;
+    for(let i=-6;i<=6;i++){
+      const dir=new THREE.Vector3(i*.15,0,c.team===1?-1:1).normalize();
+      const range=this.arena.raycast(c.updateEye(),dir,22)?.t??22;
+      const score=range-Math.abs(i)*.45-Math.abs(s.pos.x+dir.x*14)*.3;
+      if(score>best){best=score;_v.copy(dir);}
+    }
+    c.fwd.copy(_v);
+    c.look.copy(_v);
+    c.updateEye();
+    if (c.model) { c.model.revive(); c.model.setWeaponType(c.weaponType); }
+    c.brain?.reset();
+    if (c.isLocal) {
+      this.view.up.copy(s.up);
+      this.view.fwd.copy(_v);
+      this.view.pitch = -.085;
+      this.view.renderPos.copy(c.body.pos);
+      this.viewmodel.setWeapon(c.weaponType);
+      this.viewmodel.setGrapple('idle');
+      this.ui.hud.death(null);
+      this.fx.bubblesAt(c.body.pos, s.up, 14, 1);
+      this.audio.play('respawn');
+    }
+  }
+
+  /* =============================================================== title */
+
+  _enterTitle() {
+    this.mode = 'title';
+    this.matchState = null;
+    this.paused = false;
+    this.online = false;
+    this._clearCombatants();
+    this.projectiles.clear();
+    this.fx.clear();
+    this.ui.setInGame(false);
+    this.ui.showScreen('title');
+    this.post.setViewmodelEnabled(false);
+    this.input.releaseLock();
+    this.input.enabled = false;
+    if (this.audio.ready) this.audio.startMusic(-1);
+    this.audio.setTension?.(0);
+  }
+
+  /* =============================================================== match */
+
+  startSolo(opts) {
+    this.settings.name = (opts.name || this.settings.name || 'Poulpe').slice(0, 14);
+    saveSettings(this.settings);
+    this.online = false;
+    if (this.net) { this.net.leave().catch(() => {}); this.net = null; }
+    this.matchOpts = { mapIndex: opts.mapIndex ?? 0, rule:opts.rule??0, bots: 9, difficulty: opts.difficulty ?? 1, hero:opts.hero??0, weapon: opts.weapon ?? 7 };
+    this._startMatchCore(this.matchOpts, { online: false });
+  }
+
+  _startMatchCore(opts, { online, localId = 'me', colorIndex = 0, spawnBots = true }) {
+    this.mode = 'match';
+    this.online = online;
+    this.paused = false;
+    this._clearCombatants();
+    if (opts.mapIndex !== this.mapIndex || !this.arena) this._loadArena(opts.mapIndex);
+    this.projectiles.clear();
+    this.fx.clear();
+    this.teamColors = TEAM_COLORS[online ? this.net.match.tc : this.mapIndex % TEAM_COLORS.length];
+    this.pvp=new PvP(opts.rule);
+    this.arena.zone.visible=this.pvp.rule===2;
+    this.arena.wells.length=0;
+    this.paint.reset();
+    this.paint.setTeamColors(...this.teamColors);
+    this.arena.setTeamColors(...this.teamColors);
+    const team = online ? this.net.teamOf(localId) || 1 : 1;
+    const color = this.teamColors[team - 1];
+    this.local = this._makeCombatant({ id: localId, team, name: this.settings.name, kind: 'local', hero:opts.hero??0, weaponType: opts.weapon ?? 7 });
+    if (this.localRope) {
+      this.localRope.dispose();
+      this.localRope = new Rope(this.scene, color);
+      this.local.rope = this.localRope;
+    }
+    this.viewmodel.setColor(color);
+    if (spawnBots) this._addBots(opts.bots, opts.difficulty);
+    this._spawn(this.local);
+    this.timeLeft = TUNE.matchTime;
+    this.matchState = 'countdown';
+    this.countdown = 3.2;
+    this._lastCount = 4;
+    this._minuteWarned = false;
+    this.killfeedFirstBlood = false;
+    this.ui.setInGame(true);
+    this.ui.showScreen('none');
+    this.ui.setTouchMode?.(this.input.isTouch);
+
+    this.post.setViewmodelEnabled(true);
+    this.input.enabled = true;
+    const map = MAPS[this.mapIndex];
+    if (this.audio.ready) this.audio.startMusic(map.music);
+    this.audio.setTension?.(map.id === 'siphon' ? 0.4 : 0);
+  }
+
+  _scoreRows() {
+    return this.combatants.map(c => ({
+      name:c.name, team:c.team, color:c.color, paint:Math.max(0,c.kills-c.deaths), kills:c.kills, deaths:c.deaths,
+      weapon:c.weaponType, alive:c.alive, isMe:c.isLocal
+    }));
+  }
+
+  _checkWin(dt=0) {
+    if(this.matchState!=='playing')return;
+    const p=this.pvp;
+    if(this.online&&!this.net.isHost){
+      const remote=this.net.match;
+      if(remote?.points){p.score=remote.points.slice();p.zone=remote.zone;}
+    }else{
+      p.update(this.combatants,dt);
+      const winner=p.winner();
+      if(winner!==null && this.combatants.some(c=>c.team===1)&&this.combatants.some(c=>c.team===2)){
+        const score=p.score.map(Math.floor);
+        this.net?.endMatch(winner,score);
+        this._endMatch(winner,score);
+        return;
+      }
+    }
+    if(p.rule===2)this.arena.zoneColor.color.set(p.zone===3?0xffbe41:this.teamColors[p.zone-1]??0xffffff);
+  }
+
+  _endMatch(winnerTeam, percent) {
+    if (this.matchState === 'results') return;
+    this.matchState = 'results';
+    this.input.releaseLock();
+    this.ui.hud.death(null);
+    this.ui.setInGame(false);
+    this.audio.play('matchEnd');
+    this.ui.showResults({winnerTeam, percent, myTeam:this.local.team, teamColors:this.teamColors,
+      rule:this.pvp.rule,mapName:MAPS[this.mapIndex].name, rows:this._scoreRows(), online:this.online, isHost:this.net?.isHost});
+    this.ui.showScreen('results');
+  }
+
+  matchTimeLeft() {
+    return this.timeLeft;
+  }
+
+  get localName() {
+    return this.settings.name;
+  }
+
+  /* ============================================================ damage */
+
+  canDamage(c) {
+    if (c.isLocal) return true;
+    if (c.isBot) return !this.online || !!this.net?.isHost;
+    return false;
+  }
+
+  _scaledDamage(c,amount){
+    return amount*(this.pvp.rule===0?.64:.81)*(c.hero===2?.82:1);
+  }
+
+  onProjectileHit(p, c, damage, dir) {
+    c.model?.hit();
+    if (this.local && p.owner === this.local.id && c !== this.local) {
+      if(c.protectT<=0)this.ui.hud.damageNumber(Math.min(c.health,this._scaledDamage(c,damage)));
+      this.ui.hud.hitmarker(false);
+      this.audio.play('hitmarker');
+    }
+    if (this.canDamage(c)) this._applyDamage(c, damage, p.owner, p.weapon, dir);
+  }
+
+  onExplosion(p, pos, radius, damage, knock, selfScale) {
+    const g = this.arena.gravityAt(pos, { acc: new THREE.Vector3(), up: null, source: null, strength: 0 });
+    let hitSomeone = false;
+    for (const c of this.combatants) {
+      if (!c.alive || c.team === p.team) continue;
+      const d = c.renderPos.distanceTo(pos);
+      if (d > radius + c.body.radius) continue;
+      let k = clamp(1 - Math.max(0, d - c.body.radius) / radius, 0.2, 1);
+      if (!this.arena.lineOfSight(pos, c.renderPos)) k *= 0.4;
+      const self = c.id === p.owner;
+      const dmg = damage * k * (self ? selfScale : 1);
+      if (!self) hitSomeone = true;
+      if (c.isLocal || (c.isBot && this.canDamage(c))) {
+        _v.subVectors(c.renderPos, pos);
+        if (_v.lengthSq() < 1e-4) _v.copy(c.body.up);
+        _v.normalize().addScaledVector(c.body.up, 0.35).normalize();
+        c.body.impulse(_v.multiplyScalar(knock * k));
+      }
+      c.model?.hit();
+      if (this.canDamage(c)) this._applyDamage(c, dmg, p.owner, p.weapon, _w.subVectors(c.renderPos, pos).normalize());
+    }
+    if (hitSomeone && this.local && p.owner === this.local.id) {
+      this.ui.hud.hitmarker(false);
+      this.audio.play('hitmarker');
+    }
+    const near = this.local ? this.local.renderPos.distanceTo(pos) : 99;
+    this.trauma = Math.min(1, this.trauma + clamp(1 - near / (radius * 4), 0, 1) * 0.6);
+    this.audio.play('explosion', { position: pos, intensity: 0.7 });
+    void g;
+  }
+
+  _applyDamage(c, amount, attackerId, weapon, dir) {
+    if (!c.alive || amount <= 0) return;
+    if (c.protectT > 0) return;
+    if (c.isLocal && FLAGS.invincible) return;
+    amount=this._scaledDamage(c,amount);
+    c.health -= amount;
+    c.lastHitT = this.time;
+    if (attackerId && attackerId !== c.id) c.lastAttacker = attackerId;
+    if (c.isLocal) {
+      this.damageFlash = Math.min(1, this.damageFlash + amount / 45);
+      this.trauma = Math.min(1, this.trauma + amount / 90);
+      this.audio.play('hurt', { volume: 0.8 });
+      if (dir) {
+        // angle of the incoming hit relative to where we look (0 = front, + = right)
+        const from = _v.copy(dir).negate();
+        const up = this.view.up;
+        const fwd = _w.copy(this.view.fwd);
+        const right = _r.crossVectors(fwd, up).normalize();
+        from.addScaledVector(up, -from.dot(up));
+        const ang = Math.atan2(from.dot(right), from.dot(fwd));
+        this.ui.hud.damage(ang);
+      }
+    }
+    if (c.isBot) c.brain?.onDamaged?.(attackerId);
+    if (c.health <= 0) this._kill(c, attackerId, weapon);
+  }
+
+  _kill(victim, killerId, weapon) {
+    if (!victim.alive) return;
+    victim.alive = false;
+    victim.health = 0;
+    victim.deaths++;
+    victim.streak = 0;
+    victim.respawnT = TUNE.respawnTime;
+    victim.body.releaseGrapple();
+    victim.body.grapple.state = 'idle';
+    // credit a recent attacker for void / black-hole deaths
+    if ((!killerId || killerId === victim.id) && weapon < 0 && victim.lastAttacker && this.time - victim.lastHitT < 6) {
+      killerId = victim.lastAttacker;
+    }
+    if (killerId === victim.id) killerId = null;
+    this._deathFx(victim);
+    const killer = killerId ? this.combatants.find((c) => c.id === killerId) : null;
+    if (killer && (killer.isLocal || killer.isBot)) this._creditKill(killer);
+    if (this.online && this.net && (victim.isLocal || victim.isBot)) this.net.reportDeath(victim.id, killerId, weapon);
+    this._feed(killer, victim, weapon, killerId);
+    if (victim.isLocal) {
+      this.deathInfo = {
+        killerName: killer ? killer.name : null,
+        killerColor: killer ? killer.color : '#ffffff',
+        weaponName: weaponLabel(weapon),
+        killer,
+      };
+      this.spectate.pos.copy(this.camera.position);
+      this.audio.play('death');
+    }
+    this._checkWin();
+  }
+
+  _creditKill(killer) {
+    killer.kills++;
+    killer.streak++;
+    if(killer.hero===4){killer.ink=Math.min(1,killer.ink+.35); }
+    if (killer.isLocal) {
+      this.ui.hud.hitmarker(true);
+      this.audio.play('kill');
+      if (killer.streak === 3) this.ui.hud.toast('Série de 3 !');
+      else if (killer.streak === 5) this.ui.hud.toast('Inarrêtable !');
+      else if (killer.streak === 8) this.ui.hud.toast('Kraken déchaîné !');
+    }
+  }
+
+  _feed(killer, victim, weapon, killerId) {
+    if (!this.killfeedFirstBlood && killer) {
+      this.killfeedFirstBlood = true;
+      if (killer.isLocal) this.ui.hud.toast('Premier sang… d’encre !');
+    }
+    this.ui.hud.killfeed({
+      killer: killer ? killer.name : null,
+      killerColor: killer ? killer.color : null,
+      victim: victim.name,
+      victimColor: victim.color,
+      weapon: weaponLabel(weapon),
+      mine: victim.isLocal || (killer && killer.isLocal) || (this.local && killerId === this.local.id),
+    });
+  }
+
+  _deathFx(c) {
+    const p = c.renderPos;
+    this.fx.explosion(p, c.body.up, c.color, 2.5);
+    this.fx.cloud(p, c.body.up, c.color, 16, 1.5, 2);
+    c.model?.die();
+    if (!c.isLocal) this.audio.play('death', { position: p, volume: 0.7 });
+    // ink stain on the ground below
+    const h = this.arena.raycast(_v.copy(p), _w.copy(c.body.up).negate(), 3);
+    if (h && (h.kind === 'planet' || h.kind === 'obstacle')) this.fx.splats.add(h.point, h.normal, c.color, 2.4, h.planet);
+  }
+
+  /* ============================================================ weapons */
+
+  _aimPoint(eye, look, self, maxDist = 300) {
+    let t = maxDist;
+    let target = null;
+    const hit = this.arena.raycast(eye, look, maxDist, false);
+    if (hit) t = hit.t;
+    for (const o of this.combatants) {
+      if (o === self || !o.alive) continue;
+      const tt = raySphere(eye, look, o.renderPos, o.body.radius + 0.1);
+      if (tt < t) { t = tt; target = o; }
+    }
+    return { t, target };
+  }
+
+  paintAt(point, radius, team, owner) {
+    if (!team || this.matchState === 'results') return;
+    const area = this.paint.splat(point, radius, team);
+    const c = this.combatants.find(x => x.id === owner);
+    if (!c || !area || c.isRemote) return;
+    c.paintPoints += area;
+  }
+
+  _shoot(c, index, charge = 0) {
+    if (!MAIN_WEAPONS.includes(index)) return;
+    const w = WEAPONS[index];
+    const cost = (w.inkCost || 0) + charge * (w.chargeCost || 0);
+    if (c.ink+1e-8 < cost) return;
+    c.ink -= cost;
+    c.inkRefillT = TUNE.inkRefillDelay;
+    c.fireCd = w.interval || 0.4;
+    const right = new THREE.Vector3().crossVectors(c.look, c.body.up).normalize();
+    const vel = c.look.clone();
+    if (w.spread) {
+      vel.addScaledVector(right, (Math.random() - .5) * w.spread)
+         .addScaledVector(c.body.up, (Math.random() - .5) * w.spread);
+    }
+    vel.normalize().multiplyScalar(w.speed);
+    this._launch(c, index, c.eye, vel, charge);
+    this.net?.reportShot(c.id, index, c.eye, vel, charge);
+    if (c.isLocal) {
+      this.viewmodel.fire();
+      this.view.recoil += w.recoil || .02;
+    }
+  }
+
+  _launch(c, weapon, pos, vel, charge) {
+    if (!MAIN_WEAPONS.includes(weapon)) return;
+    const w = WEAPONS[weapon];
+    for (let i = 0; i < (weapon===10?3:w.fan || 1); i++) {
+      const v = vel.clone();
+      if(weapon===10)v.applyAxisAngle(c.body.up,(i-1)*.025);
+      if (w.fan) v.applyAxisAngle(c.body.up, (i / (w.fan - 1) - .5) * w.fanAngle);
+      this.projectiles.spawn({ owner: c.id, team: c.team, weapon, pos, vel: v, color: c.color, charge,delay:weapon===10?i*.075:0 });
+    }
+    c.model?.fire();
+    this.audio.play(w.sound, c.isLocal ? {} : { position: pos, volume: .6 });
+  }
+
+  _weapons(c, input, edge, h) {
+    const w = WEAPONS[c.weaponType];
+    c.fireCd -= h;
+    c.inkRefillT -= h;
+    c.rolling = false;
+    const held = input.fireHeld || (edge && input.firePressed);
+    if (!held || c.swimming) c.rollHold = 0;
+    if (c.swimming || c.body.squid) {
+      c.charge = 0;
+    } else if (w.kind === 'roller' && held && (c.rollHold += h) > .25 && c.ink > 0) {
+      c.rolling = true;
+      c.ink = Math.max(0, c.ink - w.rollCost * h);
+      c.inkRefillT = TUNE.inkRefillDelay;
+      if (c.body.grounded && (c.rollPaintT -= h) <= 0) {
+        c.rollPaintT = .06;
+        const p = c.body.pos.clone().addScaledVector(c.fwd, .8);
+        this.paintAt(p, w.rollPaint, c.team, c.id);
+        for (const o of this.combatants) {
+          if (o.team !== c.team && this.canDamage(o) && o.renderPos.distanceTo(p) < 1.65)
+            this._applyDamage(o, w.rollDamage, c.id, c.weaponType, c.look);
+        }
+      }
+    } else if (c.fireCd <= 0) {
+      if (w.kind === 'charger') {
+        if (held) c.charge = clamp(c.charge + h / w.chargeTime, 0, clamp((c.ink - w.inkCost) / w.chargeCost, 0, 1));
+        else if (c.charge > 0) {
+          this._shoot(c, c.weaponType, c.charge);
+          c.charge = 0;
+        }
+      } else if (held) this._shoot(c, c.weaponType);
+    }
+    c.charging = c.charge > 0;
+    if (c.swimming || c.inkRefillT <= 0)
+      c.ink = Math.min(1, c.ink + h * (c.swimming ? TUNE.inkRefillSwim : TUNE.inkRefillIdle));
+  }
+
+  _slam(c,pos) {
+    this.paintAt(pos.clone().setY(0),3,c.team,c.id);
+    this.fx.explosion(pos,c.body.up,c.color,2.8);
+    this.onExplosion({owner:c.id,team:c.team,weapon:c.weaponType},pos,3.8,72,13);
+    if(c.isLocal)this.fovKick=8;
+  }
+
+  _simStep(h, inp, first) {
+    this.arena.update(this.time, h);
+    if (this.matchState !== 'playing') return;
+    for (const c of this.combatants) {
+      if (c.isRemote || (c.isBot && FLAGS.freezeBots)) continue;
+      if (!c.alive) {
+        if (!out(c,this.pvp.rule) && (c.respawnT -= h) <= 0) this._spawn(c);
+        continue;
+      }
+      c.protectT = Math.max(0, c.protectT - h);
+      const b = c.body;
+      const edge = c.isLocal ? first : this.stepIndex % 4 === 0 || !c._input;
+      if (c.isBot && edge) c._input = c.brain.think(h * 4);
+      const input = c.isLocal ? inp : c._input;
+      if (c.isBot) {
+        c.look.copy(input.look);
+        c.fwd.copy(input.fwd);
+      }
+      const ink = this.paint.teamAt(b.pos);
+      b.step({ ...input, fwd:c.fwd, look:c.look, eye:c.updateEye(),
+        dashPressed:edge && input.dashPressed, jumpPressed:edge && input.jumpPressed, grapplePressed:edge && input.grapplePressed,
+        inkUnder: ink ? (ink === c.team ? 1 : -1) : 0,
+        speedMul:c.rolling ? .75 : c.charging ? .55 : 1 }, this.arena, h);
+      c.renderPos.copy(b.pos);
+      c.updateEye();
+      c.swimming = b.swimming;
+      for (const e of b.events) {
+        if(e.type==='dash'){
+          this.fovKick=6;
+          this.audio.play('inkLaunch');
+          this.fx.bubblesAt(b.pos,b.up,12,1);
+          continue;
+        }
+        if(e.type==='slam'){
+          this._slam(c,b.pos);
+          // Negative charge distinguishes a gravity strike from projectile events.
+          this.net?.reportShot(c.id,c.weaponType,b.pos,b.vel,-1);
+        }
+        if (e.type === 'void' || e.type === 'blackhole') this._kill(c, null, e.type === 'void' ? -1 : -2);
+        else if (c.isLocal) this.audio.play(e.type);
+      }
+      b.events.length = 0;
+      if (!c.alive) continue;
+      const pad = b.grounded && this.arena.padAt(b.pos);
+      if (pad && !b.padLock) {
+        b.padLock=true;
+        this.arena.padLaunchVelocity(pad, b.vel);
+        b.grounded = false;
+        b.launched = true;
+        if (c.isLocal) {this.fovKick=10;this.audio.play('launch');}
+      }
+      if(b.grounded && !pad)b.padLock=false;
+      if (b.grounded && b.inkUnder === -1) c.health = Math.min(c.health, Math.max(TUNE.enemyInkFloor, c.health - h * TUNE.enemyInkDps));
+      else if (c.swimming || this.time - c.lastHitT > TUNE.regenDelay)
+        c.health = Math.min(TUNE.maxHealth, c.health + h * (c.swimming ? TUNE.swimHealRate*(c.hero===1?2:1) : TUNE.regenRate));
+      if(b.grounded && this.arena.inSpring(b.pos)){
+        c.ink=Math.min(1,c.ink+h*.52);
+        if(c.isLocal && !c.refilling)this.ui.hud.toast('Source • Recharge rapide',950);
+        c.refilling=true;
+      }else c.refilling=false;
+      this._weapons(c, input, edge, h);
+    }
+    this.stepIndex++;
+  }
+
+  _frame(now) {
+    const rawDt = Math.min(0.05, Math.max(0, (now - this.last) / 1000));
+    this.last = now;
+    this.realTime += rawDt;
+    const dt = rawDt * TUNE.timeScale;
+    // fps
+    this._fpsAcc += rawDt; this._fpsN++;
+    if (this._fpsAcc > 0.5) { this.fps = this._fpsN / this._fpsAcc; this._fpsAcc = 0; this._fpsN = 0; }
+
+    let inp = this.input.read(rawDt);
+    // Keep short taps until a fixed physics step consumes them on high-refresh screens.
+    for (const key of this.pendingEdges || []) inp[key] = true;
+    this.pendingEdges = [];
+    if (this.qaInput) inp = { ...inp, ...this.qaInput };
+    this._globalInput(inp);
+
+    // Menus are opaque DOM artwork. Keep audio and the lobby active without a 3D pass.
+    if (this.mode !== 'match' || this.paused || this.matchState === 'results') {
+      this.net?.update(rawDt);
+      this.audio.update?.(rawDt);
+      return;
+    }
+    // mouse look before the simulation so shots follow the crosshair
+    if (this.mode === 'match' && this.local?.alive && !this.paused) this._applyLook(inp, dt);
+
+    const simRunning = !this.paused && this.matchState !== 'results';
+    if (simRunning) {
+      this.acc += dt;
+      let first = true;
+      let n = 0;
+      while (this.acc >= STEP && n < 12) {
+        this.acc -= STEP;
+        this._simStep(STEP, inp, first);
+        first = false;
+        this.time += STEP;
+        n++;
+      }
+      if (!n && this.matchState === 'playing') {
+        this.pendingEdges = ['dashPressed','jumpPressed','firePressed','grapplePressed'].filter(k => inp[k]);
+      }
+      if (n >= 12) this.acc = 0;
+      this.alpha = this.acc / STEP;
+      this.projectiles.update(dt);
+      this._matchClock(dt);
+    }
+    if (this.net) {
+      try { this.net.update(rawDt); } catch (e) { this.errors.push('net: ' + e.message); }
+    }
+
+    GLOBAL_UNIFORMS.uTime.value = this.realTime;
+    this.fx.update(simRunning ? dt : 0);
+    this.paint.update();
+    this._updateCamera(dt, inp);
+    this._updateModels(dt);
+    this._updateViewmodel(dt, inp);
+    this._updateHud(inp);
+    this.env.update(this.camera, this._focusPoint(), this.settings.quality);
+    this.audio.update?.(dt);
+    if (this.audio.setListener) {
+      const f = this.camera.getWorldDirection(_v);
+      this.audio.setListener(this.camera.position, f, this.camera.up);
+    }
+    // post
+    const u = this.post.uniforms;
+    this.damageFlash = Math.max(0, this.damageFlash - dt * 1.4);
+    u.uTime.value = this.realTime;
+    u.uDamage.value = Math.max(this.damageFlash, this.local && this.local.alive && this.local.health < 30 ? 0.25 + Math.sin(this.realTime * 5) * 0.08 : 0);
+    u.uProtect.value = this.local && this.local.alive && this.local.protectT > 0 ? 1 : 0;
+    u.uDead.value = this.mode === 'match' && this.local && !this.local.alive ? 1 : 0;
+    this.post.render(dt);
+  }
+
+  _focusPoint() {
+    if (this.mode === 'match' && this.local) return this.local.renderPos;
+    return this.spectate.look;
+  }
+
+  _globalInput(inp) {
+    if (this.mode !== 'match') return;
+    if (inp.pausePressed && this.matchState !== 'results') {
+      if (this.ui.currentScreen === 'none') this._openPause();
+      else if (this.ui.currentScreen === 'pause') this._resume();
+    }
+    if (this.matchState !== 'results') {
+      const show = !!inp.scoreHeld;
+      if (show !== this._scoreShown || show) {
+        this._scoreShown = show;
+        this.ui.hud.scoreboard(show, show ? this._scoreRows() : []);
+      }
+    }
+  }
+
+  _matchClock(dt) {
+    if (this.mode !== 'match') return;
+    if (this.matchState === 'countdown') {
+      this.countdown -= dt;
+      const n = Math.ceil(this.countdown - 0.2);
+      if (n !== this._lastCount && n >= 0) {
+        this._lastCount = n;
+        if (n > 0) { this.ui.hud.bigMessage?.(String(n), '', 800); this.audio.play('countdown'); }
+        else { this.ui.hud.bigMessage?.(RULES[this.pvp.rule],GOALS[this.pvp.rule],2100); this.audio.play('matchStart'); }
+      }
+      if (this.countdown <= 0.2) this.matchState = 'playing';
+      return;
+    }
+    if (this.matchState !== 'playing') return;
+    if (this.online && this.net && !this.net.isHost) {
+      const m = this.net.match;
+      if (m && typeof m.tl === 'number') this.timeLeft = m.tl;
+    } else {
+      this.timeLeft = Math.max(0, this.timeLeft - dt);
+    }
+    this._checkWin(dt);
+  }
+
+  _applyLook(inp, dt) {
+    const v = this.view;
+    const c = this.local;
+    const sens = this.settings.sensitivity * 0.0022 * (this.camera.fov / 90);
+    const yaw = -inp.lookX * sens;
+    const pitchD = -inp.lookY * sens * (this.settings.invertY ? -1 : 1);
+    // keep the view frame glued to gravity (parallel transport so we don't spin)
+    const newUp = _u.copy(v.up).lerp(c.body.up, damp(TUNE.camUpLambda, dt)).normalize();
+    transportVector(v.fwd, v.up, newUp);
+    v.up.copy(newUp);
+    if (yaw) v.fwd.applyAxisAngle(v.up, yaw);
+    makeTangent(v.fwd, v.up);
+    v.pitch = clamp(v.pitch + pitchD, -1.5, 1.5);
+    c.look.copy(v.fwd).multiplyScalar(Math.cos(v.pitch)).addScaledVector(v.up, Math.sin(v.pitch)).normalize();
+    c.fwd.copy(v.fwd);
+  }
+
+  /* ============================================================ visuals */
+
+  _updateModels(dt) {
+    const alpha = this.alpha;
+    this.camera.updateMatrixWorld();
+    this.frustum ??= new THREE.Frustum();
+    this.clipMatrix ??= new THREE.Matrix4();
+    this.actorBounds ??= new THREE.Sphere(new THREE.Vector3(), 2.8);
+    this.frustum.setFromProjectionMatrix(this.clipMatrix.multiplyMatrices(this.camera.projectionMatrix,this.camera.matrixWorldInverse));
+    for (const c of this.combatants) {
+      // grapple rope
+      const g = c.body.grapple;
+      if (c.rope) {
+        if (c.isLocal) {
+          const up = this.view.up;
+          _r.crossVectors(c.look, up).normalize();
+          _v.copy(this.camera.position).addScaledVector(_r, -0.32).addScaledVector(up, -0.38).addScaledVector(c.look, 0.35);
+          c.rope.update(dt, _v, g.point, c.alive && this.mode === 'match' ? g.state : 'idle', up);
+        } else {
+          _v.copy(c.model?.root.position || c.renderPos).addScaledVector(c.body.up, 0.05).addScaledVector(c.look, 0.35);
+          c.rope.update(dt, _v, g.point, c.alive ? g.state : 'idle', c.body.up);
+        }
+      }
+      if (!c.model) continue;
+      if (!c.alive) {
+        if (c.model.deathT >= 0) c.model.update(dt, c.renderPos, c.body.up, c.look, { grounded: false, speed: 0, ground: null });
+        else c.model.root.visible = false;
+        continue;
+      }
+
+      // interpolate simulated bodies between fixed steps
+      if (c.isBot) _v.lerpVectors(c.body.prevPos, c.body.pos, alpha);
+      else _v.copy(c.renderPos);
+      this.actorBounds.center.copy(_v);
+      const visible=this.frustum.intersectsSphere(this.actorBounds);
+      const distance=this.camera.position.distanceTo(_v);
+      // Keep nearby offscreen shadow casters, throttle distant tentacle simulation.
+      c.model.root.visible=visible || (this.renderer.shadowMap.enabled && distance<12);
+      c.animDt=(c.animDt||0)+dt;
+      if(!c.model.root.visible)continue;
+      if(c.animDt < (distance>28 ? 1/24 : distance>16 ? 1/40 : 0)){
+        c.model.root.position.copy(_v);
+        continue;
+      }
+      const elapsed=c.animDt;
+      c.animDt=0;
+      let ground = c.body.groundPlanet;
+      if (c.isRemote && c.body.grounded) ground = this._nearestPlanet(_v);
+      c.model.update(elapsed, _v, c.body.up, c.look, {
+        grounded: c.body.grounded,
+        speed: c.body.vel.length(), swimming:c.swimming, rolling:c.rolling, charge:c.charge,
+        ground: c.body.grounded ? ground : null,
+      });
+      c.model.setHealth(c.health / TUNE.maxHealth);
+      c.model.setHero(c.hero);
+      c.model.setWeaponType(c.weaponType);
+      if (c.model.tag) {
+        const d = this.camera.position.distanceTo(_v);
+        const visible = d < 55 && this.arena.lineOfSight(this.camera.position, _w.copy(_v).addScaledVector(c.body.up, 1));
+        c.model.tag.visible = visible && this.mode === 'match';
+        c.model.tag.material.opacity = clamp(1.4 - d / 45, 0.25, 1);
+      }
+    }
+  }
+
+  _nearestPlanet(p) {
+    let best = null, bd = Infinity;
+    for (const pl of this.arena.planets) {
+      const d = p.distanceTo(pl.center) - pl.r;
+      if (d < bd) { bd = d; best = pl; }
+    }
+    return best;
+  }
+
+  _updateCamera(dt, inp) {
+    const cam = this.camera;
+    const v = this.view;
+    let fov = this.settings.fov;
+    if (this.mode === 'match' && this.local && this.local.alive) {
+      const c = this.local;
+      // interpolated eye
+      v.renderPos.lerpVectors(c.body.prevPos, c.body.pos, this.alpha);
+      // view bob, landing dip (spring)
+      const sp = clamp(Math.hypot(c.body.vel.x, c.body.vel.y, c.body.vel.z) / TUNE.runSpeed, 0, 1.5);
+      if (c.body.grounded) v.bobT += dt * (6 + sp * 6);
+      const bob = c.body.grounded ? Math.sin(v.bobT * 2) * 0.035 * Math.min(1, sp) : 0;
+      const sway = c.body.grounded ? Math.cos(v.bobT) * 0.02 * Math.min(1, sp) : 0;
+      v.dipV += (-v.dip) * 120 * dt;
+      v.dipV *= Math.exp(-14 * dt);
+      v.dip += v.dipV * dt;
+      v.dip = clamp(v.dip, -0.45, 0.2);
+      _r.crossVectors(v.fwd, v.up).normalize();
+      cam.position.copy(v.renderPos).addScaledVector(v.up, TUNE.eyeHeight + bob + v.dip).addScaledVector(_r, sway);
+      // recoil (visual) and shake
+      v.recoil = Math.max(0, v.recoil - dt * (0.25 + v.recoil * 6));
+      const pitch = clamp(v.pitch + v.recoil, -1.55, 1.55);
+      _v.copy(v.fwd).multiplyScalar(Math.cos(pitch)).addScaledVector(v.up, Math.sin(pitch));
+      this._shake(dt, _v);
+      cam.up.copy(v.up);
+      cam.lookAt(_w.copy(cam.position).add(_v));
+      // speed / dash FOV kick
+      this.fovKick = Math.max(0, this.fovKick - dt * 14);
+      const speed = c.body.speed;
+      fov += this.fovKick + clamp((speed - 12) * 0.5, 0, 9);
+    } else if (this.mode === 'match' && this.local && !this.local.alive) {
+      // death cam: float back and look at the killer
+      const c = this.local;
+      const killer = this.deathInfo?.killer;
+      const eliminated=out(c,this.pvp.rule);
+      const ally=eliminated&&this.combatants.find(a=>a.alive&&a.team===c.team);
+      const target = ally?ally.renderPos:killer && killer.alive ? killer.renderPos : c.renderPos;
+      _v.copy(ally?target:c.renderPos).addScaledVector(c.body.up, 3.5).addScaledVector(v.fwd, -4);
+      this.spectate.pos.lerp(_v, damp(2.5, dt));
+      cam.position.copy(this.spectate.pos);
+      cam.up.copy(c.body.up);
+      cam.lookAt(target);
+      if (this.matchState !== 'results') {
+        this.ui.hud.death({
+          killerName: this.deathInfo?.killerName ?? null,
+          killerColor: this.deathInfo?.killerColor ?? '#fff',
+          weaponName: this.deathInfo?.weaponName ?? '',
+          eliminated,respawnIn: eliminated?0:Math.max(0,c.respawnT),
+        });
+      }
+    } else {
+      this._spectatorCam(dt);
+    }
+    if (Math.abs(cam.fov - fov) > 0.05) {
+      cam.fov += (fov - cam.fov) * damp(10, dt);
+      cam.updateProjectionMatrix();
+      this._updateParticleScale();
+    }
+  }
+
+  _shake(dt, lookDir) {
+    this.trauma = Math.max(0, this.trauma - dt * 1.6);
+    const s = this.trauma * this.trauma;
+    if (s <= 0.0001) return;
+    const t = this.realTime * 40;
+    const ax = (Math.sin(t * 1.1) + Math.sin(t * 2.3) * 0.5) * 0.05 * s;
+    const ay = (Math.cos(t * 1.3) + Math.sin(t * 1.9) * 0.5) * 0.05 * s;
+    _r.crossVectors(lookDir, this.view.up).normalize();
+    lookDir.addScaledVector(_r, ax).addScaledVector(this.view.up, ay).normalize();
+  }
+
+  _spectatorCam(dt) {
+    const cam = this.camera;
+    const sp = this.spectate;
+    sp.t += dt;
+    const bots = this.combatants.filter((c) => c.alive);
+    const phase = Math.floor(sp.t / 9) % 3;
+    let desiredPos, desiredLook, up = _u.set(0, 1, 0);
+    if (phase === 1 && bots.length) {
+      if (!sp.target || !sp.target.alive || sp.lastPhase !== 1) sp.target = bots[Math.floor(Math.random() * bots.length)];
+      const b = sp.target;
+      up = _u.copy(b.body.up);
+      desiredPos = _v.copy(b.renderPos).addScaledVector(b.body.up, 2.2).addScaledVector(b.look, -6);
+      desiredLook = _w.copy(b.renderPos).addScaledVector(b.look, 6);
+    } else {
+      const R = Math.max(30, this.arena.boundsRadius - 20);
+      const a = sp.t * 0.05;
+      desiredPos = _v.set(Math.cos(a) * R, Math.sin(sp.t * 0.03) * R * 0.3 + 6, Math.sin(a) * R);
+      desiredLook = _w.set(0, 0, 0);
+    }
+    sp.lastPhase = phase;
+    sp.pos.lerp(desiredPos, damp(phase === 1 ? 3 : 1.2, dt));
+    sp.look.lerp(desiredLook, damp(phase === 1 ? 4 : 1.5, dt));
+    cam.position.copy(sp.pos);
+    cam.up.lerp(up, damp(2, dt)).normalize();
+    cam.lookAt(sp.look);
+  }
+
+  _updateViewmodel(dt, inp) {
+    if (this.mode !== 'match' || !this.local) return;
+    const c = this.local;
+    const sp = clamp(c.body.speed / TUNE.runSpeed, 0, 1);
+    this.viewmodel.charge = c.charge;
+    this.viewmodel.update(dt, {
+      lookDX: inp.lookX || 0,
+      lookDY: inp.lookY || 0,
+      speed: c.body.grounded ? sp : 0,
+      grounded: c.body.grounded,
+      landed: this._landImpact,
+      time: this.realTime,
+      dead: c.swimming || !c.alive || this.matchState === 'results',
+      ammoFrac: c.ink,
+      inkFrac: c.ink,
+    });
+    this._landImpact = 0;
+  }
+
+  _updateHud(inp) {
+    if (this.mode !== 'match' || !this.local) return;
+    const c = this.local;
+    const rows = this._scoreRows();
+    // aim info
+    let aimName = null, aimColor = null, grapple = 'none';
+    if (c.alive) {
+      const ap = this._aimPoint(c.eye, c.look, c, 90);
+      if (ap.target && this.arena.lineOfSight(c.eye, ap.target.renderPos)) { aimName = ap.target.name; aimColor = ap.target.color; }
+      const gs = c.body.grapple.state;
+      if (gs === 'attached' || gs === 'shoot') grapple = 'hooked';
+      else if (c.body.grapple.cooldown <= 0) {
+        // cheap check every few frames
+        if ((this._gCheck = (this._gCheck || 0) + 1) % 4 === 0) {
+          const h = this.arena.raycast(c.eye, c.look, TUNE.grappleRange, true);
+          this._gReady = !!h && h.kind !== 'blackhole';
+        }
+        grapple = this._gReady ? 'ready' : 'none';
+      }
+    }
+    const w = WEAPONS[c.weaponType];
+    const spread = clamp((c.body.speed / 14) * 0.6 + (c.body.grounded ? 0 : 0.3) + this.view.recoil * 6, 0, 1);
+    this.ui.hud.update({
+      health: Math.max(0, Math.ceil(c.health)),
+      maxHealth: TUNE.maxHealth,
+      ink:c.ink, inkLow:c.ink < w.inkCost, 
+      charge:w.kind === 'charger' ? c.charge : null, swimming:c.swimming, rolling:c.rolling,
+      weaponIndex:c.weaponType, timeLeft:this.timeLeft, teamColors:this.teamColors, myTeam:c.team,
+      team1:rows.filter(r => r.team === 1), team2:rows.filter(r => r.team === 2),
+      pvp:this.pvp,lives:Math.max(0,3-c.deaths), dashCd:c.body.dashCd, dashMax:c.hero===0?1.5:TUNE.dashCooldown,hero:c.hero,
+      grapple,
+      spread,
+      aimName,
+      aimColor,
+      protect: c.protectT > 0,
+      lowHealth: c.alive && c.health < 30,
+      fps: FLAGS.showFps ? Math.round(this.fps) : null,
+      online: this.online,
+      players: this.combatants.length,
+      weaponName: w.name,
+    });
+    if (c.alive && c.health < 30 && this.realTime - this._lastHeartbeat > 0.9) {
+      this._lastHeartbeat = this.realTime;
+      this.audio.play('lowHealth');
+    }
+  }
+
+  /* ============================================================ pause */
+
+  _onPointerLost() {
+    if (this.mode !== 'match' || this.matchState === 'results') return;
+    if (this.ui.currentScreen === 'none') this._openPause();
+  }
+
+  _openPause() {
+    this.paused = !this.online;
+    this.input.releaseLock();
+    this.ui.showScreen('pause');
+    this.audio.setPaused?.(true);
+  }
+
+  _resume() {
+    this.paused = false;
+    this.ui.showScreen('none');
+    this.audio.setPaused?.(false);
+  }
+
+  /* ============================================================ UI glue */
+
+  _uiHandlers() {
+    return {
+      onSelectWeapon: w => { this.matchOpts.weapon = w; this.net?.setWeapon(w); },
+      onPlaySolo: (o) => this.startSolo(o),
+      onCreateRoom: (o) => this._createRoom(o),
+      onJoinRoom: (o) => this._joinRoom(o),
+      onStartOnline: () => { if (this.net?.isHost) this.net.startMatch(); },
+      onLobbyOptions: (o) => { if (this.net?.isHost) { this.matchOpts = { ...this.matchOpts, ...o }; this.net.setLobbyOptions(this.matchOpts); } },
+      onLeaveRoom: () => this._leaveRoom(),
+      onResume: () => this._resume(),
+      onQuitMatch: () => this._quitMatch(),
+      onRematch: () => {
+        if (this.online) { if (this.net?.isHost) this.net.startMatch(); }
+        else this._startMatchCore(this.matchOpts, { online: false });
+      },
+      onBackToMenu: () => {
+        if (this.online) this._leaveRoom(true);
+        this._enterTitle();
+      },
+      onSettings: (s) => this._applySettings(s),
+      onRequestPointerLock: () => {
+        if (!this.input.isTouch) this.input.requestLock();
+        this.ui.setPointerHint(false);
+        this.audio.init().then(() => this._applyAudioSettings()).catch(() => {});
+      },
+      onUiSound: (n) => this.audio.play(n, { volume: 0.6 }),
+      onTouch: (name, down) => this.input.touchButton(name, down),
+    };
+  }
+
+  _quitMatch() {
+    if (this.online) this._leaveRoom(true);
+    this._enterTitle();
+  }
+
+  async _ensureRoom() {
+    if (this.roomInfo?.kind) return this.roomInfo;
+    const info = await detectRoom(5000);
+    this.roomInfo = info || { kind: null };
+    return this.roomInfo;
+  }
+
+  async _createRoom(opts) {
+    const info = await this._ensureRoom();
+    if (!info.kind) {
+      this.ui.setOnline({ status: 'unavailable', message: info.message || '' });
+      return;
+    }
+    this.matchOpts = { mapIndex: opts.mapIndex ?? 0, rule:opts.rule??0, bots: 9, difficulty: opts.difficulty ?? 1, hero:opts.hero??0, weapon: opts.weapon ?? 7 };
+    await this._joinRoom({ name: opts.name, code: randomCode(), creating: true });
+  }
+
+  async _joinRoom({ name, code, hero=this.matchOpts.hero??0, weapon = this.matchOpts.weapon, creating = false }) {
+    const info = await this._ensureRoom();
+    if (!info.kind) {
+      this.ui.setOnline({ status: 'unavailable', message: info.message || '' });
+      return;
+    }
+    this.settings.name = (name || this.settings.name || 'Poulpe').slice(0, 14);
+    saveSettings(this.settings);
+    try {
+      if (this.net) await this.net.leave();
+      this.net = new NetSession(this, info.kind, info.api);
+      this.ui.setLobby({ code: code.toUpperCase(), players: [], isHost: creating, ...this.matchOpts, status: 'Connexion…' });
+      this.ui.showScreen('lobby');
+      this.matchOpts.hero=hero;this.matchOpts.weapon = weapon;
+      await this.net.join(code, { name: this.settings.name, hero, weapon, weaponType:weapon });
+      if (this.net.isHost) this.net.setLobbyOptions(this.matchOpts);
+      this.netLobbyChanged();
+    } catch (e) {
+      this.net = null;
+      this.ui.setOnline({ status: 'available', message: e?.message || 'Impossible de rejoindre ce salon.' });
+      this.ui.showScreen('online');
+    }
+  }
+
+  _leaveRoom(silent = false) {
+    if (this.net) { this.net.leave().catch(() => {}); this.net = null; }
+    this.online = false;
+    if (!silent) this.ui.showScreen('online');
+  }
+
+  /* ============================================================ network callbacks */
+
+  netLobbyChanged() {
+    if (!this.net) return;
+    const m = this.net.match || {};
+    this.ui.setLobby({
+      code: (this.net.code || '').toUpperCase(),
+      players: this.net.players, teamColors: TEAM_COLORS[m.tc || 0],
+      isHost: this.net.isHost,
+      rule:m.rule??0,mapIndex: m.map ?? this.matchOpts.mapIndex,
+      bots: m.bots ?? this.matchOpts.bots,
+      difficulty: m.diff ?? this.matchOpts.difficulty,
+      status: this.net.isHost ? 'Tu es l’hôte' : 'En attente de l’hôte…',
+    });
+  }
+
+  netHostChanged(isHost) {
+    if (!isHost || this.mode !== 'match' || this.matchState === 'results') return;
+    // we inherit the bots: drop the proxies and spawn real ones
+    for (const c of [...this.combatants]) if (c.isNetBot) this._removeCombatant(c);
+    this._addBots(this.matchOpts.bots, this.matchOpts.difficulty);
+    this.ui.hud.toast('Tu es maintenant l’hôte');
+  }
+
+  netMatchState(m) {
+    if (!m) return;
+    if (m.st === 'playing' && (this._ep !== m.ep || this.mode !== 'match')) {
+      this._ep = m.ep;
+      this.matchOpts = { ...this.matchOpts, rule:m.rule,mapIndex:m.map, difficulty:m.diff };
+      const me = this.net.players.find((p) => p.isMe);
+      this._startMatchCore(this.matchOpts, {
+        online: true,
+        localId: this.net.myPeer,
+        colorIndex: me ? me.colorIndex : 0,
+        spawnBots: this.net.isHost,
+      });
+      // remotes already known
+      for (const p of this.net.players) if (!p.isMe) this.net.ensureRemote?.(p.peer);
+      if (!this.input.isTouch && !this.input.locked) this.ui.setPointerHint(true);
+    } else if (m.st === 'results' && this.mode === 'match' && this.matchState !== 'results') {
+      this._endMatch(m.w, m.res);
+    } else if (m.st === 'lobby' && this.mode === 'match') {
+      this._clearCombatants();
+      this.mode = 'lobby';
+      this.ui.setInGame(false);
+      this.ui.showScreen('lobby');
+      this.netLobbyChanged();
+    } else {
+      this.netLobbyChanged();
+    }
+  }
+
+  netAddRemote(peer, { name, team, weaponType,hero }) {
+    let c = this.combatants.find((x) => x.id === peer);
+    if (c) return c;
+    c = this._makeCombatant({ id: peer, name: name || 'Poulpe', team, weaponType,hero, kind: 'remote' });
+    c.alive = false;
+    c.net = { lastSeen: performance.now(), ping: null };
+    if (this.mode === 'match') this.ui.hud.toast(`${c.name} a rejoint`, 1500);
+    return c;
+  }
+
+  netRemoveRemote(peer) {
+    const c = this.combatants.find((x) => x.id === peer && x.isRemote);
+    if (c) {
+      if (this.mode === 'match') this.ui.hud.toast(`${c.name} est parti`, 1500);
+      this._removeCombatant(c);
+    }
+  }
+
+  netRemoteAliveChanged(c, alive) {
+    if (alive) c.model?.revive();
+    else c.model?.die();
+  }
+
+  netRemoteShot(ownerId, weapon, pos, vel, charge) {
+    const owner = this.combatants.find(c => c.id === ownerId);
+    if (!owner || this.matchState === 'results') return;
+    if(charge===-1)this._slam(owner,pos);
+    else this._launch(owner, weapon, pos, vel, charge);
+  }
+
+  netRemoteDeath(victimId, killerId, weapon) {
+    const victim = this.combatants.find((c) => c.id === victimId);
+    const killer = killerId ? this.combatants.find((c) => c.id === killerId) : null;
+    if (victim && victim.alive && victim.isRemote) {
+      victim.alive = false;
+      this._deathFx(victim);
+    }
+    if (killer && killer.isLocal) this._creditKill(killer);
+    else if (killer && killer.isBot && this.net?.isHost) killer.kills++;
+    if (victim) this._feed(killer, victim, weapon, killerId);
+  }
+
+  netBots(list) {
+    if (this.mode !== 'match' || this.net?.isHost) return;
+    const seen = new Set();
+    for (const b of list) {
+      seen.add(b.id);
+      let c = this.combatants.find((x) => x.id === b.id);
+      if (!c) {
+        c = this._makeCombatant({ id: b.id, name: b.name, team:b.team,hero:Number(b.id.split("-")[1])%5, weaponType:b.weaponType, kind: 'remote' });
+        c.isNetBot = true;
+        c.alive = false;
+      }
+      const wasAlive = c.alive;
+      c.body.pos.copy(b.pos);
+      c.renderPos.copy(b.pos);
+      c.body.up.copy(b.up);
+      if (b.vel) c.body.vel.copy(b.vel);
+      c.look.copy(b.look);
+      c.health = b.health;
+      if (MAIN_WEAPONS.includes(b.weaponType)) c.weaponType = b.weaponType;
+      c.swimming = b.swimming;
+      c.rolling = b.rolling;
+      c.paintPoints = b.paintPoints || 0;
+      c.kills = b.kills;
+      c.deaths = b.deaths;
+      c.body.grounded = true;
+      if (b.grapple) { c.body.grapple.state = b.grapple.state; c.body.grapple.point.copy(b.grapple.point); }
+      c.alive = b.alive;
+      if (wasAlive !== c.alive) this.netRemoteAliveChanged(c, c.alive);
+    }
+    for (const c of [...this.combatants]) if (c.isNetBot && !seen.has(c.id)) this._removeCombatant(c);
+  }
+
+  /* ============================================================ QA hook */
+
+  _installQA() {
+    if (URLP.has('qa') || DEBUG) window.__game = this;
+  }
+}
