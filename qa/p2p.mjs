@@ -52,7 +52,9 @@ try{
     await p.evaluate(()=>{__game.qaInput={fireHeld:true,moveY:1}});
   }
   console.log('match 5v5 sur 3 clients OK');
-  await host.waitForFunction(()=>__game.paint.coverage().t1>0&&__game.paint.coverage().t2>0);
+  // le joueur distant bouge chez l'hôte (synchronisation des positions)
+  await host.evaluate(()=>{window.__p0=__game.combatants.filter(c=>!c.isBot&&!c.isLocal&&!c.isNetBot).map(c=>c.renderPos.clone())});
+  await host.waitForFunction(()=>__game.combatants.filter(c=>!c.isBot&&!c.isLocal&&!c.isNetBot).some((c,i)=>c.renderPos.distanceTo(window.__p0[i]||c.renderPos)>1));
   // le relais WebRTC est le premier arrivé (a) : on le ferme, les deux autres doivent continuer à se voir
   await a.close();
   const others=[b,c];

@@ -9,7 +9,7 @@ for(const view of ['desktop','portrait','paysage']){
     await p.evaluate(e=>window.__game.ui.showScreen(e),ecran);
     await p.waitForTimeout(500);
     // une arme avec skins (Rafale corail) pour que la rangée de skins existe
-    await p.locator(`.gp-screen--${ecran} .gp-wcard`,{hasText:'Rafale corail'}).click();
+    await p.locator(`.gp-screen--${ecran} .gp-wcard`,{hasText:'Requin'}).click();
     await p.evaluate(e=>{const s=document.querySelector('.gp-screen--'+e);for(const x of [s,...s.querySelectorAll('*')])if(x.scrollTop)x.scrollTop=0;},ecran);
     await p.waitForTimeout(250);
     if(ecran==='solo')await shot(p,'p1-solo-'+view+'-haut');

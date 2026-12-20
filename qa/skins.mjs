@@ -2,6 +2,7 @@
 import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {shot} from './shot.mjs';
 const out=new URL('./out/',import.meta.url).pathname;fs.mkdirSync(out,{recursive:true});
 const b=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--ignore-gpu-blocklist']});
 const errors=[];
@@ -16,12 +17,12 @@ await p.evaluate(()=>localStorage.removeItem('gravipoulpe.skins.v1'));
 await p.reload();await p.waitForFunction(()=>window.__game);
 await p.getByText('Jouer contre des bots',{exact:true}).first().click();
 // Requin = Rafale corail (type 5)
-await p.locator('.gp-screen--solo .gp-wcard',{hasText:'Rafale corail'}).click();
+await p.locator('.gp-screen--solo .gp-wcard',{hasText:'Requin'}).click();
 await p.waitForTimeout(400);
 const locked=await p.locator('.gp-screen--solo .gp-skin.is-locked').count();
 assert.equal(locked,2,'B et C verrouillés au départ');
 await p.locator('.gp-screen--solo .gp-skins').scrollIntoViewIfNeeded();
-await p.screenshot({path:out+'menu-skins-verrouilles.jpg',quality:80});
+await shot(p,out+'menu-skins-verrouilles.jpg');
 // progression : 3 matchs gagnés avec 5 éliminations = 3*(5+10+5)=60 pts -> B (25) débloqué, C (70) pas encore
 const prog=await p.evaluate(()=>{
   const g=__game, res=[];
@@ -37,19 +38,19 @@ console.log(prog.map(r=>[r.gained,r.points,r.unlocked.map(u=>u.letter)]));
 assert.deepEqual(prog.map(r=>r.points),[20,40,60]);
 assert.deepEqual(prog[1].unlocked.map(u=>u.letter),['B']);
 await p.waitForTimeout(600);
-await p.screenshot({path:out+'resultats-deblocage.jpg',quality:80});
+await shot(p,out+'resultats-deblocage.jpg');
 const stored=await p.evaluate(()=>JSON.parse(localStorage.getItem('gravipoulpe.skins.v1')));
 assert.equal(stored.points[5],60);
 // equip B from the menu
 await p.evaluate(()=>{__game._enterTitle?.();});
 await p.goto(new URL('../dist/index.html?qa&skins=lock',import.meta.url).href);await p.waitForFunction(()=>window.__game);
 await p.getByText('Jouer contre des bots',{exact:true}).first().click();
-await p.locator('.gp-screen--solo .gp-wcard',{hasText:'Rafale corail'}).click();
+await p.locator('.gp-screen--solo .gp-wcard',{hasText:'Requin'}).click();
 await p.locator('.gp-screen--solo .gp-skin[data-skin="1"]').click();
 await p.waitForTimeout(300);
 assert.equal(await p.locator('.gp-screen--solo .gp-skin.is-on').getAttribute('data-skin'),'1');
 await p.locator('.gp-screen--solo .gp-skins').scrollIntoViewIfNeeded();
-await p.screenshot({path:out+'menu-skin-B-equipe.jpg',quality:80});
+await shot(p,out+'menu-skin-B-equipe.jpg');
 await p.getByText("C'est parti",{exact:true}).first().click();
 await p.evaluate(()=>__game.renderer.setAnimationLoop(null));
 assert.equal(await p.evaluate(()=>__game.local.skin),1,'le skin équipé est porté en match');

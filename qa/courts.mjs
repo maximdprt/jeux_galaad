@@ -23,7 +23,7 @@ try {
       // Check the accelerated collision raster against all 7,680 original cells.
       const probe=b.pos.clone(),arena=g.arena;
       for(let i=0;i<arena.nav.free.length;i++){
-        probe.set(i%80-39.5,.55,Math.floor(i/80)-47.5);
+        const N=arena.nav;probe.set(i%N.W-N.W/2+.5,.55,Math.floor(i/N.W)-N.H/2+.5);
         const free=!arena.boxes.some(box=>box.distanceToPoint(probe)<.67)&&
           !arena.map.towers.some(([x,z,r])=>(x-probe.x)**2+(z-probe.z)**2<(r+.67)**2);
         if(Number(free)!==arena.nav.free[i])throw Error('Navigation '+i);
@@ -52,16 +52,17 @@ try {
       if(!hit||Math.abs(hit.t-1)>.01)throw Error('Round cover ray');
       b.placeAt(origin,b.up);
       const back=c.fwd.clone().set(0,0,1);
-      if(b.tryGrapple(g.arena,origin.clone().setZ(26),back))throw Error('Grapple too long');
+      // mur du fond à H/2 : à 22 m il est hors de portée (19 m), à 16 m il est accroché
+      if(b.tryGrapple(g.arena,origin.clone().setZ(arena.nav.H/2-22),back))throw Error('Grapple too long');
       b.placeAt(origin,b.up);
-      if(!b.tryGrapple(g.arena,origin.clone().setZ(32),back))throw Error('Grapple unavailable');
+      if(!b.tryGrapple(g.arena,origin.clone().setZ(arena.nav.H/2-16),back))throw Error('Grapple unavailable');
       b.placeAt(g.arena.pads[0].pos.clone().setY(.55),b.up);
       step();
       const launched=b.vel.y>10;
       g.ui.hud.damageNumber(34);
       for(let i=0;i<780;i++)step();
       g._frame(g.last+25);
-      const finite=g.combatants.every(x=>Number.isFinite(x.body.pos.length())&&Math.abs(x.body.pos.x)<40&&Math.abs(x.body.pos.z)<48);
+      const finite=g.combatants.every(x=>Number.isFinite(x.body.pos.length())&&Math.abs(x.body.pos.x)<arena.nav.W/2&&Math.abs(x.body.pos.z)<arena.nav.H/2);
       return {mapIndex,dash,grounded,high,landed,swimming,launched,finite,floorStable:g.floor.tex.version===floorVersion,errors:g.errors};
     });
   });

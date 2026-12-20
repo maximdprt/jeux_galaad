@@ -1,6 +1,7 @@
 import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
 import {tmpdir} from 'node:os';
+import {shot} from './shot.mjs';
 const b=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});
 const errors=[];
 try{
@@ -10,7 +11,7 @@ try{
  await p.waitForFunction(()=>window.__game);
  await p.getByText('Jouer contre des bots',{exact:true}).first().click();
  await p.locator('.gp-screen--solo .gp-rule label').nth(2).click();
- await p.screenshot({path:tmpdir()+'/pvp-menu.jpg'});
+ await shot(p,tmpdir()+'/pvp-menu.jpg');
  await p.getByText("C'est parti",{exact:true}).first().click();
  await p.evaluate(()=>{__game.renderer.setAnimationLoop(null);__game._applySettings({quality:'low'},false)});
  const result=await p.evaluate(()=>{
@@ -59,5 +60,5 @@ try{
    return {maps,errors:g.errors};
  });
  console.log(result);assert.deepEqual(errors,[]);assert.deepEqual(result.errors,[]);
- await p.screenshot({path:tmpdir()+'/pvp-game.jpg'});
+ await shot(p,tmpdir()+'/pvp-game.jpg');
 }finally{await b.close()}

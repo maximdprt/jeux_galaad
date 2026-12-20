@@ -19,7 +19,7 @@ export function prepareNavigation(arena){
   }
   for(const b of arena.boxes)block(b.min.x,b.min.z,b.max.x,b.max.z,q=>b.distanceToPoint(q)<.67);
   for(const [x,z,r] of arena.map.towers)block(x-r,z-r,x+r,z+r,q=>(x-q.x)**2+(z-q.z)**2<(r+.67)**2);
-  return arena.nav={free,queue:new Int16Array(W*H),prev:new Int16Array(W*H)};
+  return arena.nav={W,H,free,queue:new Int16Array(W*H),prev:new Int16Array(W*H)};
 }
 function waypoint(arena,p,target){
   const {free,queue,prev}=prepareNavigation(arena);
@@ -27,7 +27,7 @@ function waypoint(arena,p,target){
   prev.fill(-1);prev[start]=start;queue[0]=start;
   let end=1,best=start,min=Infinity;
   for(let i=0;i<end;i++){
-    const a=queue[i],d=(a%W-39.5-target.x)**2+(Math.floor(a/W)-HALF_Z+.5-target.z)**2;
+    const a=queue[i],d=(a%W-HALF_X+.5-target.x)**2+(Math.floor(a/W)-HALF_Z+.5-target.z)**2;
     if(d<min){best=a;min=d;if(d<.6)break;}
     for(const offset of steps4){
       const n=a+offset;if(!free[n]||prev[n]!==-1)continue;
@@ -37,7 +37,7 @@ function waypoint(arena,p,target){
   let at=best,steps=0;
   while(at!==start){steps++;at=prev[at];}
   while(steps-->3)best=prev[best];
-  return new V(best%W-39.5,.55,Math.floor(best/W)-HALF_Z+.5);
+  return new V(best%W-HALF_X+.5,.55,Math.floor(best/W)-HALF_Z+.5);
 }
 export class BotBrain {
   constructor(self,game,difficulty){

@@ -21,6 +21,7 @@ import { Combatant } from './game/combatant.js';
 import { WEAPONS, MAIN_WEAPONS, Projectiles } from './game/weapons.js';
 import { OctopusModel } from './game/octopusModel.js';
 import { Rope } from './game/rope.js';
+import { HALF_X, HALF_Z } from './world/courts.js';
 import { loadSkins, equippedSkin, chooseSkin, awardMatch, skinInfo } from './game/skins.js';
 
 const STEP = 1 / 120;
@@ -1593,7 +1594,7 @@ export class Game {
           nan,
           fps: Math.round(g.fps || 0),
           errors: g.errors.slice(-5),
-          bounds: { minX: -40, maxX: 40, minY: -48, maxY: 48 },
+          bounds: { minX: -HALF_X, maxX: HALF_X, minY: -HALF_Z, maxY: HALF_Z },
         };
       },
       seed(n) {

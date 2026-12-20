@@ -1,6 +1,7 @@
 import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
 import {tmpdir} from 'node:os';
+import {shot} from './shot.mjs';
 const b=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});
 const errors=[];
 try{
@@ -14,7 +15,7 @@ await p.getByText('Jouer contre des bots',{exact:true}).first().click();
 await p.locator('.gp-screen--solo [data-diver="3"]').click();
 await p.locator('.gp-screen--solo .gp-wcard').nth(2).click();
 await p.waitForTimeout(500);
-await p.screenshot({path:tmpdir()+'/choix.jpg'});
+await shot(p,tmpdir()+'/choix.jpg');
 const diff=await p.locator('.gp-screen--solo [data-ref="diff"]').boundingBox();
 const foot=await p.locator('.gp-screen--solo .gp-foot').boundingBox();
 assert.ok(diff.y+diff.height<=foot.y,'Difficulty obscured by footer');
@@ -32,7 +33,7 @@ console.log(await p.evaluate(id=>{
  }
  return [id,g.local.ink,g.local.paintPoints,g.errors.slice(0,3)]
 },id));
-await p.screenshot({path:tmpdir()+'/arme'+id+'.jpg'});
+await shot(p,tmpdir()+'/arme'+id+'.jpg');
 }
 const report=await p.evaluate(()=>{
  const g=__game;
@@ -67,7 +68,7 @@ const report=await p.evaluate(()=>{
  const reward=c.ink;
  const pos=origin.clone().setY(.95);
  const aim=origin.clone().set(0,0,1);
- g._launch(c,7,pos.clone().setZ(43),aim.clone().multiplyScalar(43),0);
+ g._launch(c,7,pos.clone().setZ(g.arena.nav.H/2-5),aim.clone().multiplyScalar(43),0); // 5 m avant le mur du fond
  for(let i=0;i<17;i++)g.projectiles.update(1/120);
  const bounced=g.projectiles.list[0]?.vel.z<0;
  g.projectiles.clear();

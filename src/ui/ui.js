@@ -353,7 +353,7 @@ class WeaponPicker {
       <input class="gp-sr" type="radio" name="${p}" value="${w.idx}">
       <span class="gp-wcard__art">${weaponArt(w.id)}</span>
       <span class="gp-wcard__txt">
-        <span class="gp-wcard__name">${w.name}</span>${FAMILY_BY_TYPE[w.idx] ? `<span class="gp-wcard__fam">${FAMILY_BY_TYPE[w.idx].name}</span>` : ''}
+        <span class="gp-wcard__name">${w.name}</span>${FAMILY_BY_TYPE[w.idx] && FAMILY_BY_TYPE[w.idx].name !== w.name ? `<span class="gp-wcard__fam">${FAMILY_BY_TYPE[w.idx].name}</span>` : ''}
         <span class="gp-wcard__tip">${w.tip}</span>
       </span>
       <span class="gp-wcard__stats">
@@ -414,31 +414,9 @@ class WeaponPicker {
     this.renderSkins();
   }
 
-  refresh(){
-    const id=this.value;
-    this.skins.replaceChildren();
-    for(const input of this.inputs){
-      const key=+input.value,n=skin(key);
-      const img=input.closest('label').querySelector('img');
-      if(img)img.src=thumb('w'+key+(n?'-'+n:''));
-    }
-    this.skins.hidden=!species[id];
-    if(!species[id])return;
-    const k=progress(id);
-    this.skins.append(el('span',null,'Skins · '+k+' élim.'));
-    limits.forEach((v,i)=>{
-      const btn=el('button',null,'ABC'[i]+(v>k?' · '+v+' élim.':''));
-      const preview=document.createElement('img');
-      preview.alt='';
-      preview.src=thumb('w'+id+(i?'-'+i:''));
-      btn.prepend(preview);
-      btn.type='button';btn.disabled=v>k;
-      btn.title=v>k?'Obtiens '+v+' éliminations avec cette arme':'Équiper';
-      btn.setAttribute('aria-pressed',String(skin(id)===i));
-      btn.onclick=()=>{selectSkin(id,i);this.refresh()};
-      this.skins.append(btn);
-    });
-  }
+  /** Rafraîchit vignettes et rangée de skins (ex-refresh de la reprise Codex). */
+  refresh() { this.renderSkins(); }
+
   get() { return this.value; }
 }
 

@@ -47,8 +47,8 @@ for(const view of ['desktop','petit']){
   const lire=async(arme)=>{await p.locator('.gp-screen--solo .gp-wcard',{hasText:arme}).click();await p.waitForTimeout(250);
     return p.evaluate(()=>{const w=document.querySelector('.gp-screen--solo .gp-wpick');w.querySelector('.gp-skins')?.scrollIntoView({block:'end',behavior:'instant'});
       return [...w.querySelectorAll('.gp-skins, .gp-skins *')].filter(e=>window.__vis(e)&&!e.children.length).map(e=>e.textContent.replace(/\s+/g,' ').trim()).join(' | ')});};
-  const t=await lire('Rafale corail');
-  console.log('[menu] Rafale corail :',t);
+  const t=await lire('Requin');
+  console.log('[menu] Requin :',t);
   await p.evaluate(()=>document.querySelector('.gp-screen--solo .gp-skins').scrollIntoView({block:'end',behavior:'instant'}));await p.waitForTimeout(200);
   await shot(p,'p6-menu-points');
   for(const m of ['+5 par match','+2 par élimination','+5 si victoire','B à 25 pts','C à 70 pts'])if(!t.includes(m))bugs.push(`[menu] sous les skins, il manque « ${m} »`);

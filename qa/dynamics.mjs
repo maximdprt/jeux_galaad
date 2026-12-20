@@ -1,5 +1,6 @@
 import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
+import {shot} from './shot.mjs';
 const b=await chromium.launch({channel:'chrome',args:['--force_high_performance_gpu','--force-high-performance-gpu','--use-angle=d3d11']});
 try{
  const p=await b.newPage({viewport:{width:1440,height:900}});
@@ -11,7 +12,7 @@ try{
  await p.getByText('Jouer contre des bots',{exact:true}).first().click();
  await p.getByRole('button',{name:'Stand de tir'}).click();
  await p.waitForTimeout(1000);
- await p.screenshot({path:'atelier/Stand.jpg'});
+ await shot(p,'atelier/Stand.jpg');
  console.log(await p.evaluate(()=>{
  const g=__game;
  g.renderer.setAnimationLoop(null);

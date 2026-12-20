@@ -1,6 +1,7 @@
 import {chromium} from 'playwright-core';
 import {tmpdir} from 'node:os';
 import assert from 'node:assert/strict';
+import {shot} from './shot.mjs';
 const b=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});
 const errors=[];
 try{
@@ -30,15 +31,12 @@ await p.evaluate(()=>{
  const before=g.renderScale;
  for(let i=0;i<500;i++)g._adaptResolution(1/75);
  if(g.renderScale<=before||g.post.target.width!==g.renderer.domElement.width)throw Error('resolution recovery');
+ // Mode libre (brief de reprise) : les trois skins de chaque famille sont choisissables d'office.
  for(const id of [5,0,1,2,6,8,10]){
  g.local.weaponType=id;
  g.ui.soloWeapon.set(id);
- const locks=()=>[...g.ui.soloWeapon.skins.querySelectorAll('button')].map(btn=>Number(btn.disabled)).join('');
- if(locks()!=='011')throw Error('initial unlock');
- for(let i=1;i<=15;i++){
-   g._creditKill(g.local);g.ui.soloWeapon.refresh();
-   if(locks()!==(i<5?'011':i<15?'001':'000'))throw Error('progress '+id+' '+i);
- }
+ const locks=[...g.ui.soloWeapon.skinRow.querySelectorAll('button[data-skin]')].map(btn=>Number(btn.disabled)).join('');
+ if(locks!=='000')throw Error('skins libres '+id+' '+locks);
  }
 });
 await p.reload();await stop();
@@ -46,7 +44,7 @@ await p.getByText('Jouer contre des bots',{exact:true}).first().click();
 for(const id of [5,0,1,2,6,8,10]){
  for(let n=0;n<3;n++){
  await p.evaluate(([id,n])=>{
- const g=__game;g.ui.soloWeapon.set(id);g.ui.soloWeapon.skins.querySelectorAll('button')[n].click();
+ const g=__game;g.ui.soloWeapon.set(id);g.ui.soloWeapon.skinRow.querySelectorAll('button[data-skin]')[n].click();
  if(g.mode!=='match')g.startSolo({weapon:id,hero:0,mapIndex:0});
  g.matchState='playing';
  const c=g.local;c.weaponType=id;g.viewmodel.setWeapon(id);
@@ -63,7 +61,7 @@ for(const id of [5,0,1,2,6,8,10]){
  if(w.mesh.userData.skin!==n)throw Error('Skin '+id+' '+n);
  if(g.errors.length)throw Error(g.errors[0]);
  },[id,n]);
- if(n===0)await p.screenshot({path:tmpdir()+'/gun'+id+'.jpg'});
+ if(n===0)await shot(p,tmpdir()+'/gun'+id+'.jpg');
  }
 }
 console.log(await p.evaluate(()=>__game.arena.root.children.filter(c=>c.material?.map).map(c=>[c.material.map.image?.width,c.material.type,c.position.y])));
