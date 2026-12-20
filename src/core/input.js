@@ -20,6 +20,7 @@ export class Input {
     this.touch = { active: false, moveId: null, lookId: null, mx: 0, my: 0, ox: 0, oy: 0, lx: 0, ly: 0, buttons: new Set(), pressed: new Set() };
     this.gpPrev = [];
     this.onPauseRequest = null;
+    this.onTouchActive = null;
 
     addEventListener('keydown', (e) => {
       if (e.repeat) return;
@@ -82,10 +83,18 @@ export class Input {
     const t = this.touch;
     const el = this.canvas;
     const opts = { passive: false };
-    el.addEventListener('touchstart', (e) => {
+    // Any finger, anywhere (menus too), turns touch mode on: the match HUD needs it before the canvas is touched.
+    const activate = () => {
+      if (t.active) return;
       t.active = true;
-      this.lastDevice = 'touch';
       document.body.classList.add('touch');
+      this.onTouchActive?.();
+    };
+    addEventListener('touchstart', activate, { capture: true, passive: true });
+    addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') activate(); }, { capture: true, passive: true });
+    el.addEventListener('touchstart', (e) => {
+      activate();
+      this.lastDevice = 'touch';
       for (const tc of e.changedTouches) {
         if (tc.clientX < innerWidth * 0.45 && t.moveId === null) {
           t.moveId = tc.identifier; t.ox = tc.clientX; t.oy = tc.clientY; t.mx = 0; t.my = 0;

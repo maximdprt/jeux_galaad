@@ -144,6 +144,8 @@ export class Game {
     this.fx = new FX(this.scene);
     this.input = new Input(renderer.domElement);
     this.input.onPauseRequest = () => this._onPointerLost();
+    // First finger anywhere (menus included) switches the HUD to touch controls, mid-match too.
+    this.input.onTouchActive = () => this.ui.setTouchMode?.(true);
     this.audio = new AudioEngine();
     this.projectiles = new Projectiles(this.scene, this.fx, this);
     this.viewmodel = new Viewmodel();
@@ -871,8 +873,11 @@ export class Game {
   }
 
   _globalInput(inp) {
+    // The UI already used this Escape to resume: don't let the same press reopen the pause.
+    const resumedByUi = this._resumedByUi;
+    this._resumedByUi = false;
     if (this.mode !== 'match') return;
-    if (inp.pausePressed && this.matchState !== 'results') {
+    if (inp.pausePressed && !resumedByUi && this.matchState !== 'results') {
       if (this.ui.currentScreen === 'none') this._openPause();
       else if (this.ui.currentScreen === 'pause') this._resume();
     }
@@ -1200,7 +1205,7 @@ export class Game {
       onStartOnline: () => { if (this.net?.isHost) this.net.startMatch(); },
       onLobbyOptions: (o) => { if (this.net?.isHost) { this.matchOpts = { ...this.matchOpts, ...o }; this.net.setLobbyOptions(this.matchOpts); } },
       onLeaveRoom: () => this._leaveRoom(),
-      onResume: () => this._resume(),
+      onResume: () => { this._resumedByUi = true; this._resume(); },
       onQuitMatch: () => this._quitMatch(),
       onRematch: () => {
         if (this.online) { if (this.net?.isHost) this.net.startMatch(); }
