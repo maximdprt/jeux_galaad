@@ -52,6 +52,12 @@ export class Body {
   }
 
   placeAt(pos, up) {
+    this.dashCd=0;
+    this.dashTime=0;
+    this.dashDir=new THREE.Vector3();
+    this.airUsed=false;this.extraUsed=false;
+    this.slamming=false;
+    this.padLock=false;
     this.pos.copy(pos);
     this.prevPos.copy(pos);
     this.vel.set(0, 0, 0);
@@ -118,6 +124,7 @@ export class Body {
   step(input, arena, dt) {
     this.prevPos.copy(this.pos);
     const wasGrounded = this.grounded;
+    this.dashCd=Math.max(0,this.dashCd-dt);
     this.inkCd = Math.max(0, this.inkCd - dt);
     this.floatT = Math.max(0, this.floatT - dt);
     const g = this.grapple;
@@ -148,8 +155,8 @@ export class Body {
     // ---------- squid / swim state
     const wasSwimming = this.swimming;
     this.inkUnder = input.inkUnder || 0;
-    this.squid = !!input.swimHeld && g.state !== 'attached';
-    if (this.squid && this.grounded && this.inkUnder === 1) this.swimGrace = 0.12;
+    this.squid = !!input.swimHeld && !input.fireHeld && g.state !== 'attached';
+    if (this.squid && this.grounded) this.swimGrace = 0.12;
     else this.swimGrace = Math.max(0, this.swimGrace - dt);
     this.swimming = this.squid && this.grounded && this.swimGrace > 0;
     if (this.swimming && !wasSwimming) this.events.push({ type: 'dive' });
@@ -203,6 +210,23 @@ export class Body {
       this.swimGrace = 0;
       this.events.push({ type: launch ? 'inkLaunch' : 'jump' });
     }
+    // A second jump redirects momentum. Diving on the way down commits to a slam.
+    if(wasGrounded){this.airUsed=false;this.extraUsed=false;}
+    if(!wasGrounded && this.jumpBuffer>0 && (!this.airUsed || (this.hero===3&&!this.extraUsed)) && !this.slamming && g.state==='idle'){
+      this.extraUsed=this.airUsed;this.airUsed=true;
+      this.vel.y=9;
+      if(wishLen>.1){
+        this.vel.x=wish.x*9;
+        this.vel.z=wish.z*9;
+      }
+      this.jumping=false;
+      this.jumpBuffer=0;
+      this.events.push({type:'inkLaunch'});
+    }
+    if(!wasGrounded && this.airT>.2 && input.swimHeld && this.vel.y<0 && this.pos.y>2 && g.state==='idle'){
+      this.slamming=true;
+      this.vel.y=-26;
+    }
     if (this.jumping) {
       const r = this.vel.clone().sub(_pv).dot(up);
       if (!input.jumpHeld && r > 0 && !this.launched) {
@@ -211,8 +235,24 @@ export class Body {
       } else if (r <= 0) this.jumping = false;
     }
 
+    // The dash replaces horizontal momentum, keeping gravity and collision response.
+    if(input.dashPressed && !this.dashCd && !this.slamming && g.state==='idle'){
+      this.dashDir.copy(wishLen>.1?wish:fwd).normalize();
+      this.dashTime=TUNE.dashDuration;
+      this.dashCd=this.hero===0?1.5:TUNE.dashCooldown;
+      this.events.push({type:'dash'});
+    }
+    if(this.dashTime>0){
+      this.vel.x=this.dashDir.x*TUNE.dashSpeed;
+      this.vel.z=this.dashDir.z*TUNE.dashSpeed;
+      this.dashTime-=dt;
+      if(this.dashTime<=0){
+        this.vel.x=this.dashDir.x*speedCap;
+        this.vel.z=this.dashDir.z*speedCap;
+      }
+    }
     // ---------- grapple
-    if (input.grapplePressed && g.state === 'idle') this.tryGrapple(arena, input.eye, input.look);
+    if (this.dashTime<=0 && input.grapplePressed && g.state === 'idle') this.tryGrapple(arena, input.eye, input.look);
     if (g.state === 'shoot' || g.state === 'attached') {
       if (g.planet) g.point.copy(g.local).add(g.planet.center);
       if (g.anchor) g.point.copy(g.anchor.pos);
@@ -238,7 +278,7 @@ export class Body {
         if (wishLen > 0.01) this.vel.addScaledVector(wish, TUNE.airAccel * 0.5 * dt);
         const sp = this.vel.length();
         const cap = TUNE.grappleMaxSpeed;
-        if (sp > cap) this.vel.multiplyScalar(1 - Math.min(1, (sp - cap) / sp) * damp(6, dt) * 2);
+        if (sp > cap) this.vel.multiplyScalar(cap/sp);
         if (this.grounded && to.dot(up) > -0.3) {
           this.grounded = false;
           this.vel.addScaledVector(up, 2);
@@ -281,6 +321,8 @@ export class Body {
       }
     }
     if (grounded && !wasGrounded) {
+      if(this.slamming && this.pos.y<1)this.events.push({type:'slam'});
+      this.slamming=false;
       this.events.push({ type: 'land', impact: c.impact, airT: this.airT });
     }
     this.grounded = grounded;

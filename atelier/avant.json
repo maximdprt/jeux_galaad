@@ -1,0 +1,84 @@
+{
+  "errors": [],
+  "maps": [
+    {
+      "mapIndex": 0,
+      "players": [
+        5,
+        5
+      ],
+      "shots": [
+        96,
+        56
+      ],
+      "fps": 116.7,
+      "p99ms": 29.2,
+      "worst": 38,
+      "long": 2,
+      "firstWorst": 1025,
+      "cpu": 2.54,
+      "calls": 125.01,
+      "tris": 567595.79,
+      "buffer": [
+        1948,
+        1064
+      ],
+      "errors": []
+    },
+    {
+      "mapIndex": 1,
+      "players": [
+        5,
+        5
+      ],
+      "shots": [
+        87,
+        65
+      ],
+      "fps": 119.2,
+      "p99ms": 29.3,
+      "worst": 38,
+      "long": 6,
+      "firstWorst": 729,
+      "cpu": 2.28,
+      "calls": 116.72,
+      "tris": 516228.83,
+      "buffer": [
+        1948,
+        1064
+      ],
+      "errors": []
+    },
+    {
+      "mapIndex": 2,
+      "players": [
+        5,
+        5
+      ],
+      "shots": [
+        105,
+        62
+      ],
+      "fps": 117,
+      "p99ms": 29.2,
+      "worst": 38,
+      "long": 4,
+      "firstWorst": 450,
+      "cpu": 2.32,
+      "calls": 121.25,
+      "tris": 565288.13,
+      "buffer": [
+        1948,
+        1064
+      ],
+      "errors": []
+    }
+  ],
+  "screen": [
+    true,
+    1707,
+    932,
+    1.5,
+    "ANGLE (Intel, Intel(R) Graphics (0x00007D67) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+  ]
+}

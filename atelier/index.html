@@ -1,0 +1,32 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gravipoulpe · Atelier</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#e3e7fb;background:#090e1e;font:16px system-ui}main{max-width:1480px;margin:auto;padding:24px}header{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:0 0 24px}header h1{font-size:26px;margin:0}header span{color:#a7b6dc}section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}article{position:relative;background:radial-gradient(ellipse at 50% 45%,#283356,#111831 72%);border:1px solid #293555;border-radius:20px;overflow:hidden}canvas{display:block;width:100%;aspect-ratio:1.75}h2{font-size:20px;position:absolute;top:14px;left:20px;margin:0;pointer-events:none}i{font-style:normal;font-weight:400;color:#93aedc;margin-right:10px}a{position:absolute;bottom:15px;right:18px;color:#a8f7ef;text-decoration:none;font-size:14px}button{position:absolute;left:18px;bottom:12px;background:none;border:0;color:#d4def9;cursor:pointer}@media(max-width:750px){section{grid-template-columns:1fr}main{padding:10px}h2{font-size:16px}}
+</style>
+<main><header><h1>Gravipoulpe / Atelier</h1><span>Glisse pour tourner · Molette pour zoomer</span></header><section></section></main>
+<script type="module">
+import * as T from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+const loader=new GLTFLoader();
+const names=['Résonance','Méduse','Éclipse','Naja'];
+for(const [i,name] of names.entries()){
+ const file='./0'+(i+1)+'-'+name.normalize('NFD').replace(/[\u0300-\u036f]/g,'')+'.glb';
+ const a=document.createElement('article');
+ a.innerHTML='<h2><i>0'+(i+1)+'</i>'+name+'</h2><button>Recentrer</button><a download href="'+file+'">GLB ↓</a>';
+ document.querySelector('section').append(a);
+ const r=new T.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});
+ r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=.78; r.setPixelRatio(2);r.setSize(630,360,false);a.append(r.domElement);
+ const scene=new T.Scene(),cam=new T.PerspectiveCamera(26,1.75,.01,20);
+ const env=new T.PMREMGenerator(r);scene.environment=env.fromScene(new RoomEnvironment()).texture;
+ const light=new T.DirectionalLight(0xffeddb,2.1);light.position.set(-1,4,3);scene.add(light);
+ const rim=new T.DirectionalLight(0x9deaff,3);rim.position.set(1,2,-3);scene.add(rim);
+ const model=(await loader.loadAsync(file)).scene;
+ const bounds=new T.Box3().setFromObject(model);
+ model.position.sub(bounds.getCenter(new T.Vector3()));
+ scene.add(model);cam.position.set(.47,.32,i===2?1.64:1.45);
+ const control=new OrbitControls(cam,r.domElement);control.minDistance=.5;control.maxDistance=3;control.enablePan=false;
+ control.saveState();control.addEventListener('change',()=>r.render(scene,cam));a.querySelector('button').onclick=()=>control.reset();r.render(scene,cam);
+}
+document.body.dataset.ready='true';
+</script></html>

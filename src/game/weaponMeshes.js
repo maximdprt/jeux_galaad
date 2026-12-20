@@ -1,3 +1,5 @@
+import { relic } from './relics.js';
+import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as THREE from 'three';
 import { softDotTexture } from '../util/textures.js';
 
@@ -48,45 +50,6 @@ function grip(x, y, z, ax, ay, az) {
   return { pos: new THREE.Vector3(x, y, z), axis: new THREE.Vector3(ax, ay, az).normalize() };
 }
 
-let _drumTex = null;
-/** Grayscale "soaked fleece" map for the roller drum: streaks around the axis + blotches, tinted by the ink colour. */
-function drumTexture() {
-  if (_drumTex) return _drumTex;
-  const W = 256, H = 128;
-  const c = document.createElement('canvas');
-  c.width = W; c.height = H;
-  const g = c.getContext('2d');
-  g.fillStyle = '#d8d8d8';
-  g.fillRect(0, 0, W, H);
-  let s = 1234567;
-  const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
-  // u runs around the drum, v along its width
-  for (let i = 0; i < 90; i++) {
-    const x = rnd() * W, y = rnd() * H, r = 6 + rnd() * 20;
-    const light = rnd() < 0.5;
-    const grd = g.createRadialGradient(x, y, 0, x, y, r);
-    grd.addColorStop(0, light ? 'rgba(255,255,255,0.75)' : 'rgba(70,70,70,0.6)');
-    grd.addColorStop(1, light ? 'rgba(255,255,255,0)' : 'rgba(70,70,70,0)');
-    g.fillStyle = grd;
-    for (const ox of [-W, 0, W]) { g.beginPath(); g.ellipse(x + ox, y, r, r * 0.7, 0, 0, Math.PI * 2); g.fill(); }
-  }
-  // four fat seams across the width so the spin reads from far away
-  for (let k = 0; k < 4; k++) {
-    const x = (k + 0.5) * (W / 4);
-    const grd = g.createLinearGradient(x - 9, 0, x + 9, 0);
-    grd.addColorStop(0, 'rgba(40,40,40,0)');
-    grd.addColorStop(0.5, 'rgba(40,40,40,0.55)');
-    grd.addColorStop(1, 'rgba(40,40,40,0)');
-    g.fillStyle = grd;
-    g.fillRect(x - 9, 0, 18, H);
-  }
-  _drumTex = new THREE.CanvasTexture(c);
-  _drumTex.colorSpace = THREE.SRGBColorSpace;
-  _drumTex.wrapS = THREE.RepeatWrapping;
-  _drumTex.anisotropy = 4;
-  return _drumTex;
-}
-
 /** Re-tint a weapon (or bomb) built by this module. */
 export function setWeaponInk(group, color) {
   const ud = group.userData;
@@ -98,6 +61,81 @@ export function setWeaponInk(group, color) {
   if (ud.glowMats) for (const m of ud.glowMats) m.color.set(color).lerp(_white, 0.35);
 }
 const _white = new THREE.Color(0xffffff);
+
+// Extra close-up parts only rendered for the player holding the weapon.
+export function fitInstruments(g,type) {
+  const ink=g.userData.inkMats[0];
+  const part=(parent,geometry,mat,x,y,z)=>{
+    const mesh=new THREE.Mesh(geometry,mat);
+    mesh.position.set(x,y,z);
+    parent.add(mesh);
+    return mesh;
+  };
+  const hoop=(parent,r,width,material,x,y,z)=>
+    part(parent,new THREE.TorusGeometry(r,width,10,40),material,x,y,z);
+  const tube=(points,r,material)=>{
+    const path=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
+    return part(g,new THREE.TubeGeometry(path,24,r,8),material,0,0,0);
+  };
+  const dial=new THREE.Group();
+  dial.position.set(type===6?-.12:-.097,type===1?.035:.051,type===1?.105:.071);
+  part(g,new THREE.BoxGeometry(.115,.048,.045),BRASS,-.05,.03,.046);
+  dial.rotation.set(-.26,-.44,0);
+  g.add(dial);
+  part(dial,new THREE.CylinderGeometry(.065,.061,.044,40),SHELL,0,0,-.015).rotation.x=Math.PI/2;
+  part(dial,new THREE.CircleGeometry(.057,40),DARK,0,0,.009);
+  hoop(dial,.058,.007,BRASS,0,0,.008);
+  hoop(dial,.049,.002,CREAM,0,0,.01);
+  for(let i=0;i<13;i++){
+    const a=-2.23+i*4.46/12;
+    part(dial,new THREE.BoxGeometry(.004,i%3?.006:.012,.003),i<3?ink:CREAM,
+      Math.sin(a)*.041,Math.cos(a)*.041,.012).rotation.z=-a;
+  }
+  const needle=new THREE.Group();
+  dial.add(needle);
+  part(needle,new THREE.BoxGeometry(.005,.042,.003),ink,0,.013,.016);
+  part(dial,new THREE.SphereGeometry(.008,12,8),BRASS,0,0,.018);
+  g.userData.needle=needle;
+  if(type===0){
+    // Nautilus: segmented enamel shell around the ink reservoir.
+    for(let i=0;i<6;i++) {
+      const a=i*Math.PI/3;
+      part(g,new THREE.TorusGeometry(.111,.005,8,24,Math.PI),i%2?BRASS:CREAM,0,.13,-.08).rotation.y=a;
+    }
+    part(g,new THREE.CylinderGeometry(.034,.051,.022,24),BRASS,0,.244,-.08);
+    part(g,new THREE.CylinderGeometry(.025,.025,.009,20),ink,0,.258,-.08);
+    for(let i=0;i<5;i++)hoop(g,.087,.006,i===2?ink:BRASS,0,0,-.04-i*.033);
+    tube([[-.05,0,.01],[-.145,.01,-.11],[-.127,.04,-.3],[-.06,.02,-.43]],.014,CREAM);
+  }else if(type===1){
+    for(let i=0;i<5;i++)hoop(g,.061,.009,i%2?BRASS:ink,0,0,.063-i*.043);
+    for(const s of [-1,1]){
+      tube([[0,.032,-.17],[s*.14,.065,-.29],[s*.2,.04,-.47],[s*.24,0,-.61]],.013,BRASS);
+      hoop(g,.058,.009,CREAM,s*.295,0,-.8).rotation.y=Math.PI/2;
+    }
+  }else if(type===2){
+    for(const s of [-1,1]){
+      tube([[s*.04,0,-.18],[s*.11,.045,-.41],[s*.075,.06,-.81],[s*.04,.02,-1.13]],.018,CREAM);
+      for(let i=0;i<5;i++)hoop(g,.023,.005,ink,s*(.105-.006*i),.055,-.48-i*.065);
+    }
+    hoop(g,.058,.009,BRASS,0,.105,-.86);
+    part(g,new THREE.SphereGeometry(.009,12,8),ink,0,.104,-.86);
+  }else if(type===5){
+    for(let i=0;i<5;i++){
+      const z=-.05-i*.045;
+      part(g,new THREE.BoxGeometry(.126,.022,.023),i===2?ink:CREAM,0,.117,z).rotation.x=.32;
+    }
+    for(const s of [-1,1])tube([[s*.04,.02,.025],[s*.085,.132,-.04],[s*.08,.14,-.24],[s*.04,.06,-.35]],.011,BRASS);
+    hoop(g,.081,.009,BRASS,-.085,.04,-.14).rotation.y=Math.PI/2;
+  }else{
+    for(let i=0;i<10;i++){
+      const a=Math.PI*i/5;
+      const line=[[.08,.015],[.135,-.1],[.12,-.32],[.175,-.485],[.186,-.535]];
+      tube(line.map(([r,z])=>[r*Math.cos(a),r*Math.sin(a),z]),.011,i%2?ink:CREAM);
+    }
+    hoop(g,.138,.009,BRASS,0,0,-.4);
+    hoop(g,.165,.009,ink,0,0,-.47);
+  }
+}
 
 /* ------------------------------------------------------------------ Gicleur */
 
@@ -113,6 +151,15 @@ export function makeSquirter(inkColor) {
   const tip = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.012, 8, 16), BRASS);
   tip.position.z = -0.59;
   g.add(tip);
+  for (let i=0;i<3;i++) {
+    const band = cyl(.093,.093,.025,24,i===1 ? inkMat : CREAM);
+    band.position.z = -.26 - i*.058;
+    g.add(band);
+  }
+  const cage = new THREE.Mesh(new THREE.TorusGeometry(.111,.008,10,40),BRASS);
+  cage.rotation.x=Math.PI/2;
+  cage.position.set(0,.13,-.08);
+  g.add(cage);
   // glass ink tank on top
   const tank = new THREE.Mesh(new THREE.SphereGeometry(0.11, 20, 14), glassMaterial());
   tank.position.set(0, 0.13, -0.08);
@@ -155,113 +202,53 @@ export const ROLLER_DRUM_Z = -0.8;
 export const ROLLER_DRUM_R = 0.19;
 
 export function makeRoller(inkColor) {
+  // A captive ink sphere inside a brass gyroscope, suspended between forked rails.
   const g = new THREE.Group();
-  const col = new THREE.Color(inkColor);
-  const inkMat = inkMaterial(col);
-  const drumMat = new THREE.MeshPhysicalMaterial({
-    color: col,
-    emissive: col,
-    emissiveIntensity: 0.28,
-    map: drumTexture(),
-    emissiveMap: drumTexture(),
-    roughness: 0.22,
-    clearcoat: 1,
-    clearcoatRoughness: 0.12,
-  });
-
-  // handle: rubber grip, pommel, navy shaft
-  const handle = cyl(0.034, 0.03, 0.36, 12, DARK);
-  handle.position.z = -0.05;
-  g.add(handle);
-  for (const z of [0.06, -0.02, -0.1, -0.18]) {
-    const rib = new THREE.Mesh(new THREE.TorusGeometry(0.034, 0.008, 6, 14), DARK);
-    rib.position.z = z;
-    g.add(rib);
-  }
-  const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.045, 14, 10), BRASS);
-  pommel.position.z = 0.15;
-  g.add(pommel);
-  const shaft = cyl(0.024, 0.024, 0.34, 10, SHELL);
-  shaft.position.z = -0.4;
-  g.add(shaft);
-  const collar = cyl(0.036, 0.036, 0.04, 12, BRASS);
-  collar.position.z = -0.235;
-  g.add(collar);
-
-  // little glass ink vial clipped on the shaft
-  const vial = new THREE.Mesh(new THREE.SphereGeometry(0.058, 16, 12), glassMaterial());
-  vial.position.set(0, 0.07, -0.36);
-  g.add(vial);
-  const ink = new THREE.Mesh(new THREE.SphereGeometry(0.044, 14, 10), inkMat);
-  ink.position.copy(vial.position);
-  g.add(ink);
-
-  // yoke: cross bar + two arms down to the drum axle
-  const W = 1.3;
-  const yokeZ = -0.57;
-  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, W + 0.12, 10), SHELL);
-  bar.rotation.z = Math.PI / 2;
-  bar.position.z = yokeZ;
-  g.add(bar);
-  const hub = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 10), BRASS);
-  hub.position.z = yokeZ;
-  g.add(hub);
-  for (const s of [-1, 1]) {
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.045, Math.abs(ROLLER_DRUM_Z - yokeZ) + 0.05), SHELL);
-    arm.position.set(s * (W / 2 + 0.045), 0, (ROLLER_DRUM_Z + yokeZ) / 2);
-    g.add(arm);
-    const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 8), BRASS);
-    elbow.position.set(s * (W / 2 + 0.045), 0, yokeZ);
-    g.add(elbow);
-  }
-
-  // drum: fat ink-soaked cylinder along X, spins around X
+  const mat = inkMaterial(new THREE.Color(inkColor));
   const drum = new THREE.Group();
+  const handle = new THREE.Mesh(new THREE.BoxGeometry(.072,.2,.08),SHELL);
+  handle.position.set(0,-.12,0);
+  handle.rotation.x=.25;
+  g.add(handle);
   drum.position.z = ROLLER_DRUM_Z;
-  const tube = new THREE.Mesh(new THREE.CylinderGeometry(ROLLER_DRUM_R, ROLLER_DRUM_R, W, 28, 1), drumMat);
-  tube.rotation.z = Math.PI / 2;
-  drum.add(tube);
-  for (const s of [-1, 1]) {
-    // soft rounded ends + brass axle caps
-    const end = new THREE.Mesh(new THREE.SphereGeometry(ROLLER_DRUM_R, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2), drumMat);
-    end.rotation.z = -s * Math.PI / 2;
-    end.scale.y = 0.22;
-    end.position.x = s * (W / 2);
-    drum.add(end);
-    const capM = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.035, 12), BRASS);
-    capM.rotation.z = Math.PI / 2;
-    capM.position.x = s * (W / 2 + 0.045);
-    drum.add(capM);
-  }
-  // ink blobs clinging to the fleece (make the rotation readable in silhouette)
-  let s = 99;
-  const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
-  const blobGeo = new THREE.SphereGeometry(1, 10, 8);
-  for (let i = 0; i < 12; i++) {
-    const pivot = new THREE.Group();
-    pivot.rotation.x = (i / 12) * Math.PI * 2 + rnd() * 0.5;
-    const blob = new THREE.Mesh(blobGeo, inkMat);
-    const r = 0.03 + rnd() * 0.028;
-    blob.scale.set(r * (1.2 + rnd() * 0.8), r * 0.7, r);
-    blob.position.set((rnd() - 0.5) * (W - 0.14), ROLLER_DRUM_R + r * 0.1, 0);
-    pivot.add(blob);
-    drum.add(pivot);
-  }
   g.add(drum);
-
+  const ink = new THREE.Mesh(new THREE.IcosahedronGeometry(.12, 3), mat);
+  ink.position.copy(drum.position);
+  g.add(ink);
+  for (let i=0; i<3; i++) {
+    const hoop = new THREE.Mesh(new THREE.TorusGeometry(.164+i*.033,.013,10,48), [mat,BRASS,CREAM][i]);
+    hoop.rotation.set(i*.84, i*.46, 0);
+    drum.add(hoop);
+    const moon = new THREE.Mesh(new THREE.SphereGeometry(.034,12,8), i===1 ? CREAM : mat);
+    moon.position.x = .164+i*.033;
+    hoop.add(moon);
+  }
+  for(const side of [-1,1]) {
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0,0,-.26),new THREE.Vector3(.17*side,0,-.46),
+      new THREE.Vector3(.27*side,0,-.63),new THREE.Vector3(.255*side,0,-.8)]);
+    const fork = new THREE.Mesh(new THREE.TubeGeometry(curve,24,.03,10,false),SHELL);
+    g.add(fork);
+    const strip = new THREE.Mesh(new THREE.TubeGeometry(curve,24,.008,8,false),mat);
+    strip.position.y=.029;
+    g.add(strip);
+    const hub = cyl(.046,.046,.08,16,BRASS);
+    hub.rotation.y=Math.PI/2;
+    hub.position.set(.255*side,0,-.8);
+    g.add(hub);
+  }
+  for(const [z,r,h,m] of [[-.12,.056,.48,DARK],[-.22,.075,.22,CREAM],[-.14,.079,.04,BRASS],[-.24,.081,.065,mat],[-.35,.082,.05,SHELL]]) {
+    const part=cyl(r,r,h,18,m);
+    part.position.z=z;
+    g.add(part);
+  }
   const muzzle = new THREE.Object3D();
-  muzzle.position.set(0, 0, ROLLER_DRUM_Z - ROLLER_DRUM_R);
+  muzzle.position.z=-1;
   g.add(muzzle);
-  g.userData = {
-    muzzle, ink, drum,
-    drumRadius: ROLLER_DRUM_R, drumZ: ROLLER_DRUM_Z, drumWidth: W,
-    inkMats: [inkMat, drumMat],
-    grips: [grip(0, 0, 0.04, 0, 0, 1), grip(0, 0, -0.16, 0, 0, 1)],
-  };
+  g.userData={muzzle,ink,drum,drumRadius:ROLLER_DRUM_R,drumZ:ROLLER_DRUM_Z,drumWidth:.56,
+    inkMats:[mat],grips:[grip(0,0,.04,0,0,1),grip(0,0,-.16,0,0,1)]};
   return g;
 }
-
-/* ------------------------------------------------------------ Harpon-charge */
 
 export function makeCharger(inkColor) {
   const g = new THREE.Group();
@@ -559,4 +546,34 @@ export function makeBomb(inkColor) {
 
 export const WEAPON_MESH_BUILDERS = [makeSquirter, makeRoller, makeCharger];
 /** Builders indexed by `weaponType` (3 = bombe, 4 = spéciale : pas d'arme en main). */
-export const WEAPON_MESH_BY_TYPE = { 0: makeSquirter, 1: makeRoller, 2: makeCharger, 5: makeSmg, 6: makeBlaster };
+export const WEAPON_MESH_BY_TYPE = { 0: makeSquirter, 1: makeRoller, 2: makeCharger, 5: makeSmg, 6: makeBlaster, 7:()=>relic(7), 8:()=>relic(8), 9:()=>relic(9), 10:()=>relic(10) };
+
+export function batchWeapon(mesh) {
+  // Merge within moving subassemblies without freezing their transforms.
+  if(mesh.userData.animate) for(const child of mesh.children){
+    if(child.isGroup) batchWeapon(child);
+  }
+  // Animate the gauge, ink and rotating groups independently.
+  const moving=new Set(Object.values(mesh.userData).flat());
+  const batches=new Map();
+  for(const child of mesh.children){
+    if(!child.isMesh || child.children.length || moving.has(child) || child.material.transparent)continue;
+    if(!batches.has(child.material))batches.set(child.material,[]);
+    batches.get(child.material).push(child);
+  }
+  for(const [material,parts] of batches){
+    if(parts.length<2)continue;
+    const indexed=parts.every(p=>p.geometry.index);
+    const geometries=parts.map(part=>{
+      part.updateMatrix();
+      const geo=!indexed && part.geometry.index?part.geometry.toNonIndexed():part.geometry.clone();
+      return geo.applyMatrix4(part.matrix);
+    });
+    const merged=mergeGeometries(geometries);
+    if(merged){
+      for(const part of parts){part.removeFromParent();part.geometry.dispose();}
+      mesh.add(new THREE.Mesh(merged,material));
+    }
+    for(const geo of geometries)geo.dispose();
+  }
+}

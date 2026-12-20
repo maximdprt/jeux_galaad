@@ -1,0 +1,36 @@
+GRAVIPOULPE  •  5 contre 5
+
+Extrais tout le dossier avant de lancer le jeu.
+Sous Windows, double-clique sur Jouer-RTX.cmd. Chrome doit être installé.
+Garde le dossier dist à côté du lanceur.
+
+Le jeu demande à Chrome d’utiliser le GPU haute performance. Vérifie le nom
+en haut à gauche en partie. Le profil de jeu Windows est conservé dans
+%LocalAppData%\Gravipoulpe\Profil-RTX. Les sauvegardes des autres profils
+ne sont pas transférées. Pour garder tes déblocages, joue toujours depuis le
+même emplacement et avec le même lanceur.
+
+Alt + F4 ferme la fenêtre plein écran.
+Pour jouer avec un autre navigateur, ouvre dist/index.html directement.
+Le choix de la carte graphique dépendra alors de ton navigateur et du système.
+
+DANS L’ARÈNE
+
+ZQSD ou WASD     Se déplacer
+Souris           Viser
+Clic gauche      Tirer, ou maintenir puis relâcher pour charger
+Clic droit       Maintenir le grappin
+Maj              Glisser au sol et recharger
+Maj + Espace     Bondir en sortie de glisse
+Espace en vol    Double saut avec changement de direction
+Maj en descente  Frappe au sol
+E                Dash directionnel
+F                Signaler une position à l’équipe
+Tab              Scores
+Échap ou P       Pause
+
+Choisis « Jouer contre des bots », puis ton arme et « Stand de tir » pour
+tester les cibles à 5, 15 et 30 m. Les cibles ne donnent pas de déblocages.
+Dans les parties normales, les sept armes marines ont trois finitions.
+A est disponible dès le départ. B et C se débloquent à 5 et 15 éliminations
+avec l’arme correspondante.

@@ -1,3 +1,4 @@
+import {skin} from '../game/fleet.js';
 /**
  * GRAVIPOULPE — couche réseau (Guerre d'encre en équipes, façon Splatoon).
  *
@@ -60,8 +61,8 @@ const SH_MAX_AGE = 2500, BS_MAX_AGE = 2500, DT_MAX_AGE = 15000, BD_MAX_AGE = 150
 const SNAP_KEEP = 32;
 const POS_LIM = 5000, VEL_LIM = 600;
 const OFF_CREEP = 0.01; // dérive autorisée de l'estimation de décalage d'horloge (10 ms/s)
-const W_MAX = 6; // index d'arme le plus grand accepté pour un tir (0..6)
-const MAIN_WEAPONS = [0, 1, 2, 5, 6]; // Gicleur, Rouleau, Harpon-charge, Mitraillette, Tromblon
+const W_MAX = 10; // index d'arme le plus grand accepté pour un tir (0..6)
+const MAIN_WEAPONS = [0,1,2,5,6,7,8,9,10]; // Gicleur, Rouleau, Harpon-charge, Mitraillette, Tromblon
 const MAX_COLORS = 10;
 const wpOk = (x, def = 0) => (Number.isInteger(x) && MAIN_WEAPONS.includes(x) ? x : def);
 const GRAPPLE_STATES = ['idle', 'shoot', 'attached', 'retract'];
@@ -201,6 +202,9 @@ export async function detectRoom(timeoutMs = 6000) {
       if (typeof BroadcastChannel === 'function') return { kind: 'local', api: createLocalRoomApi(), message: '' };
       return none('Ce navigateur ne permet pas le test local entre onglets.');
     }
+    if (globalThis.document?.querySelector('meta[name="gravipoulpe-lan"]')) {
+      return { kind: 'lan', api: { join: joinLan }, message: '' };
+    }
     const claude = typeof window !== 'undefined' ? window.claude : undefined;
     let use = null;
     try { use = claude && (typeof claude === 'object' || typeof claude === 'function') ? claude.use : null; } catch { use = null; }
@@ -259,8 +263,26 @@ export function createLocalRoomApi() {
   });
 }
 
+async function joinLan(name) {
+  if (!ROOM_RE.test(name)) throw new Error('Salon invalide');
+  const ws = new WebSocket('ws://' + location.host + '/' + name);
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => ws.close(), 5000);
+    ws.onopen = () => { clearTimeout(timer); resolve(); };
+    ws.onclose = () => { clearTimeout(timer); reject(new Error('Salon complet ou inaccessible')); };
+  });
+  const channel = {
+    postMessage(data) { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data)); },
+    close() { ws.close(); },
+  };
+  const room = new LocalRoom(name, channel);
+  ws.onmessage = e => room.onMsg(JSON.parse(e.data));
+  ws.onclose = () => room.close();
+  return room.api;
+}
+
 class LocalRoom {
-  constructor(name) {
+  constructor(name, channel) {
     this.peer = tabPeer();
     this.mine = deepFreeze({});
     this.myUpdatedAt = Date.now();
@@ -275,7 +297,7 @@ class LocalRoom {
     this.lastSend = -1e9;
     this.waiters = [];
     this.debug = { calls: 0, sends: 0, maxBytes: 2, lastBytes: 2, rejected: 0, callTimes: [] };
-    this.bc = new BroadcastChannel(LOCAL_PREFIX + name);
+    this.bc = channel || new BroadcastChannel(LOCAL_PREFIX + name);
     this.bc.onmessage = (e) => this.onMsg(e.data);
     this.hb = setInterval(() => this.post('state'), LOCAL_HEARTBEAT);
     this.sw = setInterval(() => this.sweep(), 500);
@@ -577,6 +599,8 @@ function parseM(m) {
     ep: intS(m.ep, 0, 2 ** 31, 0),
     map: intC(m.map, 0, MAPS_COUNT() - 1, 0),
     diff: intC(m.diff, 0, 2, 1),
+    rule:intC(m.rule,0,2,0),zone:intC(m.zone,0,3,0),
+    points:[num(m.points?.[0],0,100,0),num(m.points?.[1],0,100,0)],
     tl: num(m.tl, 0, 86400, matchTime()),
     w: intS(m.w, -1, 2, -1),
     tc: intC(m.tc, 0, TEAM_COLOR_COUNT() - 1, 0),
@@ -595,7 +619,7 @@ function parsePresence(raw) {
     t0: isNum(raw.t0) && raw.t0 > 0 && raw.t0 < 1e14 ? raw.t0 : null,
     ph: raw.ph === 'play' ? 'play' : 'lobby',
     r: typeof raw.r === 'string' ? raw.r.slice(0, 16) : '',
-    wp: wpOk(raw.wp),
+    wp: wpOk(raw.wp),skin:intC(raw.skin,0,2,0),hero:intC(raw.hero,0,4,0),
     ts: num(raw.ts, 0, 1e13, null),
     k: intC(raw.k, 0, 99999, 0),
     d: intC(raw.d, 0, 99999, 0),
@@ -745,7 +769,7 @@ function makeRec(peer) {
 }
 
 function defaultMatch() {
-  return { st: 'lobby', ep: 0, map: 0, diff: 1, tl: matchTime(), w: -1, tc: 0, tm: new Map(), res: null };
+  return { st: 'lobby', rule:0,zone:0,points:[15,15], ep: 0, map: 0, diff: 1, tl: matchTime(), w: -1, tc: 0, tm: new Map(), res: null };
 }
 
 function botIndex(id) {
@@ -879,7 +903,7 @@ export class NetSession {
     const tm = {};
     for (const [k, v] of m.tm) tm[k] = v;
     return {
-      st: m.st, ep: m.ep, map: m.map, diff: m.diff,
+      st: m.st, ep: m.ep, map: m.map, diff: m.diff, rule:m.rule,zone:m.zone,points:m.points,
       tl: m.st === 'playing' ? Math.max(0, m.tl - (nowMs() - this._mStamp) / 1000) : m.tl,
       w: m.w >= 0 ? m.w : null,
       tc: m.tc,
@@ -907,6 +931,7 @@ export class NetSession {
     const c = typeof code === 'string' ? code.trim().toLowerCase() : '';
     const roomName = 'gp-' + c;
     if (!c || !ROOM_RE.test(roomName)) throw new Error('Code de salon invalide : utilise seulement des lettres et des chiffres.');
+    this._hero=intC(opts.hero,0,4,0);
     this._name = sanitizeName(opts?.name ?? this.game?.localName, 'Poulpe');
     if (isNum(opts?.weapon)) this._wp = wpOk(opts.weapon, this._wp);
     let room;
@@ -1001,6 +1026,7 @@ export class NetSession {
     if (!this._syncHost() || !this._m) return false;
     const m = this._m;
     if (opts.mapIndex !== undefined) m.map = intC(opts.mapIndex, 0, MAPS_COUNT() - 1, m.map);
+    if(opts.rule!==undefined)m.rule=intC(opts.rule,0,2,0);
     if (opts.difficulty !== undefined) m.diff = intC(opts.difficulty, 0, 2, m.diff);
     this._urgent = true;
     return true;
@@ -1016,6 +1042,7 @@ export class NetSession {
     this._assignTeams(true);
     m.st = 'playing';
     m.ep = ep;
+    m.points=m.rule===0?[15,15]:[0,0];m.zone=0;
     m.tl = matchTime();
     m.w = -1;
     m.res = null;
@@ -1250,7 +1277,7 @@ export class NetSession {
     rec.name = p.n;
     rec.t0 = p.t0;
     rec.colorIndex = p.c;
-    rec.wp = p.wp;
+    rec.wp = p.wp;rec.hero=p.hero;rec.skin=p.skin;
     rec.valid = p.t0 != null && p.c >= 0;
   }
 
@@ -1388,7 +1415,7 @@ export class NetSession {
     rec.kills = p.k;
     rec.deaths = p.d;
     rec.ph = p.ph;
-    rec.wp = p.wp;
+    rec.wp = p.wp;rec.hero=p.hero;rec.skin=p.skin;
     if (p.s) {
       rec.inPlay = true;
       if (newer) this._pushPlayerSnap(rec, p.s, stamp);
@@ -1448,11 +1475,11 @@ export class NetSession {
   }
 
   _acceptMatch(rec, m, tr, t) {
-    const json = JSON.stringify([m.st, m.ep, m.map, m.diff, m.tl, m.w, m.tc, [...m.tm], m.res, m.ta]);
+    const json = JSON.stringify([m.st, m.ep, m.map, m.diff,m.rule,m.points,m.zone, m.tl, m.w, m.tc, [...m.tm], m.res, m.ta]);
     if (json === rec.mJson && this._mFrom === rec.peer) return;
     rec.mJson = json;
     const stamp = m.ta != null && rec.off != null ? m.ta + rec.off : tr;
-    this._m = { st: m.st, ep: m.ep, map: m.map, diff: m.diff, tl: m.tl, w: m.w, tc: m.tc, tm: m.tm, res: m.res };
+    this._m = { st: m.st, ep: m.ep, map: m.map, diff: m.diff, rule:m.rule,zone:m.zone,points:m.points, tl: m.tl, w: m.w, tc: m.tc, tm: m.tm, res: m.res };
     this._mStamp = Math.min(stamp, t);
     this._mFrom = rec.peer;
   }
@@ -1612,6 +1639,10 @@ export class NetSession {
       const m = this._m;
       if (m.st === 'playing') {
         const tlNow = this._hostTlNow(t);
+        const pvp=this.game?.pvp;
+        if(pvp&&pvp.rule===m.rule){
+          m.points=[Math.floor(pvp.score[0]),Math.floor(pvp.score[1])];m.zone=pvp.zone;
+        }
         const pred = m.tl - (t - this._mStamp) / 1000;
         if (Math.abs(tlNow - pred) > 0.5) { m.tl = r1(Math.max(0, tlNow)); this._mStamp = t; }
       }
@@ -1629,7 +1660,7 @@ export class NetSession {
     const m = this._m;
     const tm = m ? m.tm : null;
     const lobby = !m || m.st !== 'playing';
-    let key = `${this._hostPeer}|${m ? m.map + ',' + m.diff : ''}|${this._myPeer}:${this._name}:${this._colorIndex}:${(tm && tm.get(this._myPeer)) || 0}:${this._currentWp()}`;
+    let key = `${this._hostPeer}|${m ? m.map + ',' + m.diff + ',' + m.rule : ''}|${this._myPeer}:${this._name}:${this._colorIndex}:${(tm && tm.get(this._myPeer)) || 0}:${this._currentWp()}`;
     for (const rec of this._recs.values()) {
       if (!rec.valid || rec.pendingLeave) continue;
       key += `|${rec.peer}:${rec.name}:${rec.colorIndex}:${(tm && tm.get(rec.peer)) || 0}:${rec.wp}`;
@@ -1643,7 +1674,7 @@ export class NetSession {
 
   _addRemote(rec, t) {
     const c = this._cb('netAddRemote', rec.peer, {
-      name: rec.name, colorIndex: rec.colorIndex, team: this.teamOf(rec.peer), weaponType: rec.wp,
+      name: rec.name, colorIndex: rec.colorIndex, team: this.teamOf(rec.peer), weaponType: rec.wp,hero:rec.hero,
     });
     if (c && typeof c === 'object' && c.body && c.body.pos && c.renderPos && c.look) {
       if (c !== rec.combatant) {
@@ -1708,7 +1739,7 @@ export class NetSession {
     }
     c.name = rec.name;
     c.team = this.teamOf(rec.peer);
-    c.weaponType = rec.wp;
+    c.weaponType = rec.wp;c.skin=rec.skin;c.hero=rec.hero??0;
     c.kills = rec.kills;
     c.deaths = rec.deaths;
     if (!c.net || typeof c.net !== 'object') c.net = {};
@@ -1812,7 +1843,7 @@ export class NetSession {
   _buildPresence(t) {
     const L = this.game?.local;
     const m = this._m;
-    const P = { v: PROTO, r: this._nonce, n: this._name, c: this._colorIndex, t0: this._t0, ph: 'lobby', wp: this._currentWp(), k: 0, d: 0 };
+    const P = { v: PROTO, r: this._nonce, n: this._name, c: this._colorIndex, t0: this._t0, ph: 'lobby', wp: this._currentWp(),skin:skin(this._currentWp()),hero:this._hero, k: 0, d: 0 };
     if (L) { P.k = intC(L.kills, 0, 99999, 0); P.d = intC(L.deaths, 0, 99999, 0); }
     if (m && m.st === 'playing' && L && L.body && L.body.pos) {
       P.ph = 'play';
@@ -1825,7 +1856,7 @@ export class NetSession {
     if (this._isHost && m) {
       const tm = {};
       for (const [k, v] of m.tm) tm[k] = v;
-      P.m = { st: m.st, ep: m.ep, map: m.map, diff: m.diff, tl: r1(m.tl), w: m.w, tc: m.tc, tm, res: m.res, ta: Math.round(this._mStamp) };
+      P.m = { st: m.st, ep: m.ep, map: m.map, diff: m.diff, rule:m.rule,zone:m.zone,points:m.points, tl: r1(m.tl), w: m.w, tc: m.tc, tm, res: m.res, ta: Math.round(this._mStamp) };
       if (m.st !== 'lobby') {
         const b = this._buildBots();
         if (b && b.length) P.b = b;

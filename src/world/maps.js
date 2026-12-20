@@ -109,7 +109,7 @@ export const BOT_NAMES = [
   'Nautile', 'Moule Rouge', 'Pieuvre-Lune', 'Abysso', 'Céphalo', 'Gloups', 'Plancton', 'Mollusca',
 ];
 
-export const WEAPON_NAMES = ['Gicleur', 'Rouleau', 'Harpon-charge', 'Bombe', 'Trou noir', 'Mitraillette', 'Tromblon'];
+export const WEAPON_NAMES = ['Nautilus', 'Gyroflux', 'Harpon boréal', 'Bombe', 'Trou noir', 'Rafale corail', 'Canon abyssal'];
 
 /** Kept for compatibility with older modules (UI previews); team colours are used in matches. */
 export const PLAYER_COLORS = ['#ff6a1f', '#3a6bff', '#ff3fa4', '#2fe07a', '#ffd21f', '#8a3bff', '#ff4a4a', '#22d3ee'];

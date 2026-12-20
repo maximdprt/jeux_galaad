@@ -23,21 +23,20 @@ import { clamp, damp, makeTangent, mulberry32 } from '../util/math.js';
 const DIFFS = [
   // facile
   { reaction: 0.6, turn: 3.0, noise: 0.075, settle: 0.65, lead: 0.5, fireK: 1.9, strafe: 0.5, fovCos: 0.2,
-    scan: 0.5, lowInk: 0.1, fullInk: 0.7, swimTravel: 0.3, bomb: 0.3, bombGap: 18, specialGap: 30, specialDelay: 7,
+    scan: 0.5, lowInk: 0.1, fullInk: 0.7, swimTravel: 0.3,
     fleeHp: 20, wellDodge: 0.3, harpoonStable: 0.4, chargeK: 0.75, leap: 0.3, paintRate: 0.75, mates: 0.4 },
   // normal
   { reaction: 0.35, turn: 4.8, noise: 0.038, settle: 0.42, lead: 0.88, fireK: 1.35, strafe: 0.85, fovCos: -0.15,
-    scan: 0.3, lowInk: 0.22, fullInk: 0.88, swimTravel: 0.85, bomb: 0.7, bombGap: 10, specialGap: 16, specialDelay: 2.5,
+    scan: 0.3, lowInk: 0.22, fullInk: 0.88, swimTravel: 0.85,
     fleeHp: 34, wellDodge: 0.8, harpoonStable: 0.22, chargeK: 1, leap: 0.7, paintRate: 1, mates: 1 },
   // coriace
   { reaction: 0.18, turn: 7.5, noise: 0.018, settle: 0.3, lead: 1.0, fireK: 1.0, strafe: 1.0, fovCos: -0.4,
-    scan: 0.2, lowInk: 0.28, fullInk: 0.95, swimTravel: 1, bomb: 1, bombGap: 7, specialGap: 9, specialDelay: 0.8,
+    scan: 0.2, lowInk: 0.28, fullInk: 0.95, swimTravel: 1,
     fleeHp: 42, wellDodge: 1, harpoonStable: 0.12, chargeK: 1.08, leap: 1, paintRate: 1, mates: 1.3 },
 ];
 
 // weapon classes (index into the tables below) — several main weapons can share a class
 const SHOOTER = 0, ROLLER = 1, CHARGER = 2, BLASTER = 3;
-const BOMB = 3, SPECIAL = 4; // WEAPONS indices
 const CLASS_OF = { shooter: SHOOTER, roller: ROLLER, charger: CHARGER, blaster: BLASTER };
 const ENGAGE = [17, 10.5, 36, 14]; // distance at which each weapon class picks a fight (Mitraillette: 11.5)
 const SCAN_D = [[2.6, 5, 7.5], [1.5, 3, 5], [2.6, 5.5, 8.5], [3, 5.5, 8]]; // frontier sampling distances per weapon
@@ -120,8 +119,6 @@ export class BotBrain {
       sweep: 0.45 + r() * 0.4, // yaw amplitude of the painting sweep (rad)
       sweepHz: 0.9 + r() * 0.8,
       tidy: r(), // 1: finishes a planet before leaving, 0: roams
-      bomber: 0.5 + r(),
-      special: 0.6 + r() * 0.8,
       swimmer: 0.7 + r() * 0.6,
       contest: r(), // likes repainting enemy turf
       jumpy: 0.6 + r() * 0.8,
@@ -134,7 +131,7 @@ export class BotBrain {
       fwd: new THREE.Vector3(0, 0, -1),
       look: new THREE.Vector3(0, 0, -1),
       jumpPressed: false, jumpHeld: false, swimHeld: false, grapplePressed: false, grappleHeld: false,
-      fireHeld: false, firePressed: false, bombPressed: false, specialPressed: false,
+      fireHeld: false, firePressed: false,
     };
     this.mem = new Map(); // enemy id -> memory record
     this.look = new THREE.Vector3(0, 0, -1);
@@ -162,7 +159,6 @@ export class BotBrain {
     this.sol = { ok: false, blocked: true, t: 0, miss: 99, weapon: -1, dir: new THREE.Vector3() };
     this.tsol = { ok: false, blocked: true, t: 0, miss: 99, dir: new THREE.Vector3() };
     this.now = 0;
-    this.lastSpecialT = -99;
     this.reset();
   }
 
@@ -223,10 +219,6 @@ export class BotBrain {
     this.wantFire = false;
     this.wantPress = false;
     this.wantSwim = false;
-    this.throw = null;
-    this.bombT = 2 + this.rng() * 6;
-    this.utilT = this.rng() * 0.3;
-    this.specialReadyT = 0;
     this.avoidSide = this.rng() < 0.5 ? -1 : 1;
     this.sidestepT = 0;
     this.wanderT = 0;
@@ -291,7 +283,7 @@ export class BotBrain {
     this.now += dt;
     _eye.copy(b.pos).addScaledVector(b.up, TUNE.eyeHeight);
 
-    inp.jumpPressed = inp.grapplePressed = inp.firePressed = inp.bombPressed = inp.specialPressed = false;
+    inp.jumpPressed = inp.grapplePressed = inp.firePressed = false;
     inp.jumpHeld = inp.fireHeld = inp.grappleHeld = inp.swimHeld = false;
     inp.moveX = inp.moveY = 0;
     this.wish.set(0, 0, 0);
@@ -305,7 +297,6 @@ export class BotBrain {
     this.wantPad = null;
     this.hopCool = Math.max(0, this.hopCool - dt);
     this.flickCd = Math.max(0, this.flickCd - dt);
-    this.bombT = Math.max(0, this.bombT - dt);
     if (this.jumpHold > 0) { this.jumpHold -= dt; inp.jumpHeld = true; }
 
     const cur = this._curPlanet();
@@ -336,7 +327,6 @@ export class BotBrain {
     else if (this.mode === 'refill') this._refill(dt, cur);
     else if (this.mode === 'travel') this._travel(dt, cur);
     else this._paint(dt, cur);
-    if (b.grounded && !this.hop) this._utility(dt, cur);
     this._safety(dt, cur);
     this._steer(dt, cur);
     this._turn(dt);
@@ -1111,119 +1101,6 @@ export class BotBrain {
     this.flickCd = (WEAPONS[ROLLER].interval + 0.05 + this.rng() * 0.25) * (0.7 + 0.3 * this.diff.fireK);
   }
 
-  /* ------------------------------------------------------- bombs & special */
-
-  _startThrow(kind, point, planet) {
-    this.throw = { kind, planet, local: planet ? point.clone().sub(planet.center) : point.clone(), t: 0, solveT: 0, ok: false, lob: null };
-  }
-
-  /** Throw without a precise target: lobbed along tangent `dir` (turf bombs and specials). */
-  _startLob(kind, dir, pitch) {
-    this.throw = { kind, planet: null, local: null, t: 0, solveT: 0, ok: true, lob: dir.clone(), pitch };
-  }
-
-  _utility(dt, cur) {
-    const s = this.self, b = s.body, D = this.diff, P = this.persona, up = b.up;
-    if (this.throw) {
-      const th = this.throw;
-      th.t += dt;
-      const w = WEAPONS[th.kind === 'bomb' ? BOMB : SPECIAL];
-      if (th.lob) {
-        this._lookDir(makeTangent(_s1.copy(th.lob), up), th.pitch, this.tsol.dir);
-      } else {
-        const pt = th.planet ? _s1.copy(th.local).add(th.planet.center) : _s1.copy(th.local);
-        th.solveT -= dt;
-        if (th.solveT <= 0) {
-          th.solveT = 0.12;
-          th.ok = false;
-          const tol = th.kind === 'bomb' ? 2.2 : 4.5;
-          for (const el of [0, 0.35, 0.75, 1.1]) {
-            this._solve(_eye, pt, w, up, el, this.tsol);
-            if (!this.tsol.blocked && this.tsol.miss < tol) { th.ok = true; break; }
-          }
-        }
-      }
-      if (th.ok) {
-        this._setLook(this.tsol.dir, Math.max(9, D.turn * 2));
-        this.wantFire = false;
-        this.wantCharge = 0;
-        this.wantSwim = false;
-        th.armed = true;
-      }
-      if (th.t > 1.1 || (!th.ok && th.t > 0.3) || b.swimming) this.throw = null;
-      return;
-    }
-    if (!cur || this.mode === 'flee' || this.inner) return;
-    this.utilT -= dt;
-    if (this.utilT > 0) return;
-    this.utilT = 0.3;
-    const paint = this.game.paint, team = this.team;
-    const left = this.game.matchTimeLeft ? this.game.matchTimeLeft() : 999;
-    const special = s.special ?? 0;
-    const tgt = this.target, m = tgt ? this.mem.get(tgt.id) : null;
-    const tDist = m ? m.pos.distanceTo(b.pos) : Infinity;
-
-    // ---------- special: black hole on enemies, or on a big patch that is not ours
-    if (special >= 1) {
-      this.specialReadyT += 0.3;
-      const gapOk = this.now - this.lastSpecialT > D.specialGap / P.special || left < 12;
-      if (gapOk && this.specialReadyT > D.specialDelay) {
-        if (m && m.visible && tDist > 9 && tDist < 22) {
-          const tp = tgt.body.groundPlanet || cur;
-          this._startThrow('special', _s2.copy(m.pos).addScaledVector(m.vel, 0.5), tp);
-          return;
-        }
-        if (!tgt || tDist > 26) {
-          // turf: 12 u ahead in the direction with the most ground to take
-          const dir = this.frontScore > 1 ? this.frontDir : makeTangent(_s3.copy(this.moveDir), up);
-          let n = 0;
-          const pt = this._surfAhead(cur, dir, Math.min(11, cur.r * 1.3), _s2);
-          const ld = _s4.subVectors(pt, cur.center).normalize();
-          for (let i = 0; i < 5; i++) {
-            _a.set(this.rng() - 0.5, this.rng() - 0.5, this.rng() - 0.5).multiplyScalar(0.7).add(ld).normalize();
-            if (paint.teamAt(cur.surfacePoint(_a, _b, 0), 1.2) !== team) n++;
-          }
-          const wait = this.specialReadyT - D.specialDelay;
-          if ((n >= 4 || (n >= 2 && wait > 5) || wait > 14 || left < 10) && this._dirSafe(cur, ld, 4)) {
-            this._startLob('special', dir, 0.3);
-            return;
-          }
-        }
-      }
-    } else this.specialReadyT = 0;
-
-    // ---------- ink bomb
-    if (this.bombT > 0 || this.ink < 0.72 || this.rng() > D.bomb * P.bomber) return;
-    if (m && tDist > 5.5 && tDist < 17 && this.now - m.seenT < 1.5) {
-      // a group, someone standing still (charging), or someone hidden behind the horizon
-      let near = 0;
-      for (const c of this.game.combatants) {
-        if (this._isEnemy(c) && c.alive && c !== tgt && c.body.pos.distanceTo(m.pos) < 4.5) near++;
-      }
-      const slow = m.vel.length() < 3.5;
-      if (near >= 1 || slow || !m.visible || this.rng() < 0.15 * D.bomb) {
-        this._startThrow('bomb', _s2.copy(m.pos).addScaledVector(m.vel, 0.6), tgt.body.groundPlanet || cur);
-        this.bombT = D.bombGap * (0.7 + this.rng() * 0.6) / P.bomber;
-        return;
-      }
-    }
-    if (!tgt && this.mode === 'paint') {
-      // turf: a patch of enemy ink ahead
-      const dir = this.frontScore > 0.5 ? this.frontDir : makeTangent(_s3.copy(this.moveDir), up);
-      const pt = this._surfAhead(cur, dir, Math.min(10, cur.r * 1.4), _s2);
-      const ld = _s4.subVectors(pt, cur.center).normalize();
-      let foe = 0, free = 0;
-      for (let i = 0; i < 5; i++) {
-        _a.set(this.rng() - 0.5, this.rng() - 0.5, this.rng() - 0.5).multiplyScalar(0.45).add(ld).normalize();
-        const t = paint.teamAt(cur.surfacePoint(_a, _b, 0), 1.2);
-        if (t === 0) free++; else if (t !== team) foe++;
-      }
-      if (foe >= 3 || (foe + free >= 5 && this.ink > 0.93 && P.bomber > 1)) {
-        this._startLob('bomb', dir, 0.28);
-        this.bombT = D.bombGap * (0.7 + this.rng() * 0.6) / P.bomber;
-      }
-    }
-  }
 
   /* ============================================================ navigation */
 
@@ -1784,16 +1661,6 @@ export class BotBrain {
     inp.swimHeld = this.wantSwim && !busy && b.grapple.state !== 'attached';
     if (inp.swimHeld) { this.wantFire = false; this.wantCharge = 0; this.flickStep = 0; }
 
-    // ---- bomb / special
-    const th = this.throw;
-    if (th && th.armed && !busy && !inp.swimHeld) {
-      if (this.aimErr < 0.07) {
-        if (th.kind === 'bomb') inp.bombPressed = true;
-        else { inp.specialPressed = true; this.lastSpecialT = this.now; this.specialReadyT = 0; }
-        this.throw = null;
-      }
-      th.armed = false;
-    }
 
     // ---- main weapon
     if (busy) { this.wantFire = false; this.wantCharge = 0; }

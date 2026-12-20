@@ -1,3 +1,9 @@
+import {progress,skin,selectSkin,limits,species} from '../game/fleet.js';
+import {RULES,GOALS} from '../game/pvp.js';
+import {CREW} from '../game/crew.js';
+const art=import.meta.glob('./icons/{hero,w}*.webp',{eager:true,query:'?url',import:'default'});
+const thumb=id=>art['./icons/'+id+'.webp'];
+import { MAPS as COURTS } from '../world/courts.js';
 /**
  * GRAVIPOULPE : Guerre d'encre — interface DOM (menus + HUD).
  *
@@ -18,27 +24,27 @@ import './ui.css';
 const DIFF_LABELS = ['Facile', 'Normal', 'Coriace'];
 const NAME_MAX = 14;
 const DEFAULT_NAME = 'Poulpe';
-const STAT_LABELS = ['Portée', 'Peinture', 'Puissance'];
+const STAT_LABELS = ['Portée', 'Cadence', 'Puissance'];
 /** Armes principales, identifiées par leur index de jeu (0, 1, 2, 5, 6). */
 const WEAPONS = [
-  { idx: 0, id: 'squirt', name: 'Gicleur', tip: 'Maintiens pour arroser en continu.', stats: [2, 3, 2], color: '#ff6b55' },
-  { idx: 1, id: 'roller', name: 'Rouleau', tip: 'Maintiens au sol pour rouler, clic bref pour gicler.', stats: [1, 5, 4], color: '#2fe0c8' },
-  { idx: 2, id: 'charger', name: 'Harpon-charge', tip: 'Maintiens pour charger, relâche pour tirer.', stats: [5, 2, 5], color: '#ffc23d' },
-  { idx: 5, id: 'smg', name: 'Mitraillette', tip: 'Rafale très rapide, courte portée.', stats: [1, 3, 2], color: '#ff7ad9' },
-  { idx: 6, id: 'blunder', name: 'Tromblon', tip: 'Boule d\'encre qui explose, lente mais redoutable.', stats: [2, 2, 5], color: '#8fe36a' },
+  {idx:7,id:'resonance',name:'Résonance',tip:'Une impulsion qui rebondit une fois sur le sol ou un mur.',stats:[4,3,3],color:'#5be8fc'},
+  {idx:8,id:'meduse',name:'Anguille',tip:'Un arc frappe un deuxième adversaire proche de ta cible.',stats:[2,3,4],color:'#ed86ff'},
+  {idx:9,id:'eclipse',name:'Éclipse',tip:'Charge puis relâche un disque qui dévie vers les ennemis.',stats:[5,4,5],color:'#ff9546'},
+  {idx:10,id:'naja',name:'Hippocampe',tip:'Tire trois balles en rafale serrée.',stats:[4,5,3],color:'#48f5bc'},
+  { idx: 0, id: 'squirt', name: 'Dauphins', tip: 'Deux pistolets à tir alterné.', stats: [2, 3, 2], color: '#ff6b55' },
+  { idx: 1, id: 'roller', name: 'Manta', tip: 'Sept projectiles en éventail à courte portée.', stats: [1, 5, 4], color: '#2fe0c8' },
+  { idx: 2, id: 'charger', name: 'Espadon', tip: 'Maintiens pour charger, relâche pour tirer.', stats: [5, 2, 5], color: '#ffc23d' },
+  { idx: 5, id: 'smg', name: 'Requin', tip: 'Rafale très rapide, courte portée.', stats: [1, 3, 2], color: '#ff7ad9' },
+  { idx: 6, id: 'blunder', name: 'Homard', tip: 'Obus à détonation de proximité.', stats: [2, 2, 5], color: '#8fe36a' },
 ];
-const WEAPON_IDX = [0, 1, 2, 5, 6];
+const WEAPON_IDX = WEAPONS.map(w=>w.idx);
 const TEAM_SIZE = 5;
 const wInfo = (i) => WEAPONS.find((w) => w.idx === +i) || WEAPONS[0];
 const wIndex = (i) => (WEAPON_IDX.includes(+i) ? +i : 0);
-const DEFAULT_MAPS = [
-  { id: 'lagon', name: 'Le Lagon', blurb: 'Deux bases de sable face à face, un grand astre d’algues au milieu.' },
-  { id: 'recif', name: 'Le Récif', blurb: 'Un récif corallien entouré de quatre îles flottantes.' },
-  { id: 'siphon', name: 'Le Siphon', blurb: 'Un trou noir au centre, des planètes en orbite autour.' },
-];
+const DEFAULT_MAPS = COURTS;
 const DEFAULT_SETTINGS = {
   sensitivity: 1, invertY: false, fov: 80, master: 0.8, music: 0.6, sfx: 0.9,
-  quality: 'high', showFps: false, name: '',
+  showFps: false, name: '',
 };
 const DEFAULT_TEAM_COLORS = ['#ff7a2f', '#3f7bff'];
 const SCREENS = ['loading', 'title', 'solo', 'online', 'lobby', 'settings', 'controls', 'pause', 'results'];
@@ -98,23 +104,26 @@ const fmtNum = (v, d) => v.toFixed(d).replace('.', ',');
 const fmtPct = (p) => fmtNum(Math.max(0, +p || 0), 1) + '\u202f%';
 const fmtPts = (p) => Math.round(+p || 0).toLocaleString('fr-FR');
 
-/** « au Rouleau », « à la Bombe », « au Harpon-charge »… */
+/** « au Manta », « à la Bombe », « au Espadon »… */
 function withWeapon(name) {
   const n = cleanName(name, 40);
   if (!n) return '';
   const l = n.toLowerCase();
+  if (['résonance','méduse','éclipse','naja'].includes(l))return 'avec '+n;
   if (l.startsWith('bombe')) return 'à la ' + n;
   if (/^[aeiouyéèêàâîôû]/.test(l)) return 'à l’' + n;
   return 'au ' + n;
 }
 
 function weaponKind(name) {
+  const entry=WEAPONS.find(w=>w.idx===name||w.name===name);
+  if(entry)return entry.id;
   if (typeof name === 'number') return ({ 0: 'squirt', 1: 'roller', 2: 'charger', 3: 'bomb', 4: 'swirl', 5: 'smg', 6: 'blunder' })[name] || null;
   const l = String(name || '').toLowerCase();
-  if (l.includes('gicl')) return 'squirt';
-  if (l.includes('mitra')) return 'smg';
-  if (l.includes('tromb')) return 'blunder';
-  if (l.includes('roul') || l.includes('écras')) return 'roller';
+  if (l.includes('nautil') || l.includes('gicl')) return 'squirt';
+  if (l.includes('rafale') || l.includes('mitra')) return 'smg';
+  if (l.includes('abyssal') || l.includes('tromb')) return 'blunder';
+  if (l.includes('gyro') || l.includes('roul') || l.includes('écras')) return 'roller';
   if (l.includes('harp') || l.includes('charg')) return 'charger';
   if (l.includes('bomb')) return 'bomb';
   if (l.includes('trou') || l.includes('noir') || l.includes('spécial') || l.includes('siphon')) return 'swirl';
@@ -172,24 +181,24 @@ const ICON_PATHS = {
 };
 
 function icon(name, cls = 'gp-ic') {
+  const entry=WEAPONS.find(w=>w.id===name);
+  if(entry&&entry.idx>=7)return '<img alt="" class="'+cls+'" src="'+thumb('w'+entry.idx)+'">';
   return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICON_PATHS[name] || ''}</svg>`;
 }
 
 /** Grandes illustrations d'armes (96×64). L'encre prend la couleur --c. */
 function weaponArt(kind) {
+  const item=WEAPONS.find(w=>w.id===kind);
+  if(item)return '<img alt="" class="gp-wart" src="'+thumb('w'+item.idx+(skin(item.idx)?'-'+skin(item.idx):''))+'">';
   const o = 'stroke="#0a1430" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"';
   if (kind === 'roller') {
-    return `<svg class="gp-wart" viewBox="0 0 96 64" aria-hidden="true" focusable="false">
-  <path d="M60 20h8a4 4 0 0 1 4 4v10a4 4 0 0 1-3.2 3.9L46 42v6" fill="none" ${o} stroke-width="4.6"/>
-  <path d="M60 20h8a4 4 0 0 1 4 4v10a4 4 0 0 1-3.2 3.9L46 42v6" fill="none" stroke="#e9eefc" stroke-width="2" stroke-linecap="round"/>
-  <rect x="40.5" y="46" width="11" height="15" rx="4.5" fill="#2d3f66" ${o}/>
-  <path d="M43.5 50.5h5M43.5 55h5" stroke="#6f87b8" stroke-width="1.6" stroke-linecap="round"/>
-  <rect x="6" y="9" width="56" height="22" rx="10" class="gp-ink-fill" ${o}/>
-  <rect x="11" y="12.5" width="44" height="5" rx="2.5" fill="#fff" opacity=".42"/>
-  <rect x="3" y="11" width="7" height="18" rx="3" fill="#e9eefc" ${o}/>
-  <rect x="58" y="11" width="7" height="18" rx="3" fill="#e9eefc" ${o}/>
-  <path d="M22 31c0 4 2.4 5.6 2.4 8a2.4 2.4 0 0 1-4.8 0c0-2.4 2.4-4 2.4-8zM38 31c0 2.6 1.8 3.8 1.8 5.6a1.8 1.8 0 0 1-3.6 0c0-1.8 1.8-3 1.8-5.6z" class="gp-ink-fill" ${o} stroke-width="2"/>
-</svg>`;
+    return `<svg class="gp-wart" viewBox="0 0 96 64" aria-hidden="true">
+      <path d="M7 40L42 28 45 39 10 51Z" fill="#ffcb64" ${o}/>
+      <path d="M27 29Q54 0 74 9L75 15Q52 10 35 33L38 39Q63 53 81 30L87 34Q70 63 31 48Z" fill="#f3f5ff" ${o}/>
+      <circle cx="65" cy="27" r="15" class="gp-ink-fill" ${o}/>
+      <ellipse cx="65" cy="27" rx="26" ry="9" transform="rotate(-35 65 27)" stroke="#ffce69" stroke-width="4" fill="none"/>
+      <circle cx="61" cy="20" r="3" fill="white"/>
+    </svg>`;
   }
   if (kind === 'smg') {
     return `<svg class="gp-wart" viewBox="0 0 96 64" aria-hidden="true" focusable="false">
@@ -301,77 +310,17 @@ const JUDGE_SVG = `<svg class="gp-judge__svg" viewBox="0 0 150 150" aria-hidden=
 /* ------------------------------------------------------------------------------------------ */
 
 function mapThumb(kind) {
-  const u = uid('t');
-  const splats = (pts) => pts.map(([x, y, r, c]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}" opacity=".9"/>`).join('');
-  const A = '#ff8a3d';
-  const B = '#4d8bff';
-  if (kind === 'siphon') {
-    return `<svg class="gp-thumb" viewBox="0 0 160 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-<defs>
-<radialGradient id="${u}a" cx=".5" cy=".52" r=".75"><stop offset="0" stop-color="#123a6b"/><stop offset=".55" stop-color="#081a3a"/><stop offset="1" stop-color="#020611"/></radialGradient>
-<radialGradient id="${u}g" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#46f0e4" stop-opacity=".55"/><stop offset=".6" stop-color="#1b7fa8" stop-opacity=".18"/><stop offset="1" stop-color="#1b7fa8" stop-opacity="0"/></radialGradient>
-<linearGradient id="${u}d" x1="0" x2="1"><stop offset="0" stop-color="#46f0e4"/><stop offset=".5" stop-color="#f4f8ff"/><stop offset="1" stop-color="#ff7a5c"/></linearGradient>
-<radialGradient id="${u}p" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#bfefff"/><stop offset=".6" stop-color="#4aa3d8"/><stop offset="1" stop-color="#1b3f7a"/></radialGradient>
-<radialGradient id="${u}q" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#ffd2a8"/><stop offset=".6" stop-color="#c9684a"/><stop offset="1" stop-color="#5e2422"/></radialGradient>
-</defs>
-<rect width="160" height="100" fill="url(#${u}a)"/>
-<circle cx="80" cy="52" r="46" fill="url(#${u}g)"/>
-<g fill="none" stroke="#7fe9ff" stroke-linecap="round" opacity=".35" stroke-width="1.4">
-<path d="M80 52c22-2 34-14 30-28"/><path d="M80 52c-20 4-30 18-24 30"/><path d="M80 52c-18-8-36-6-44 4"/><path d="M80 52c16 10 36 10 46 0"/>
-</g>
-<ellipse cx="80" cy="54" rx="66" ry="24" fill="none" stroke="#e8f0ff" stroke-opacity=".22" stroke-dasharray="2 5" transform="rotate(-10 80 54)"/>
-<path d="M45 54a35 10 0 0 1 70 0" fill="none" stroke="url(#${u}d)" stroke-width="3.5" opacity=".75" transform="rotate(-12 80 54)"/>
-<circle cx="80" cy="52" r="12.5" fill="#000"/>
-<circle cx="80" cy="52" r="13.4" fill="none" stroke="#f4f8ff" stroke-opacity=".75" stroke-width="1.2"/>
-<path d="M115 54a35 10 0 0 1-70 0" fill="none" stroke="url(#${u}d)" stroke-width="5" transform="rotate(-12 80 54)"/>
-<circle cx="20" cy="64" r="9" fill="url(#${u}p)"/>
-<circle cx="140" cy="38" r="9" fill="url(#${u}q)"/>
-<circle cx="112" cy="84" r="5.5" fill="url(#${u}p)"/>
-<circle cx="44" cy="18" r="5" fill="url(#${u}q)"/>
-${splats([[16, 60, 4, A], [22, 68, 3, A], [24, 59, 2, A], [138, 34, 4, B], [144, 41, 3, B], [110, 82, 2.4, A], [46, 17, 2.2, B]])}
-</svg>`;
-  }
-  if (kind === 'recif') {
-    return `<svg class="gp-thumb" viewBox="0 0 160 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-<defs>
-<linearGradient id="${u}a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f6a9a"/><stop offset=".55" stop-color="#0d2f5c"/><stop offset="1" stop-color="#071735"/></linearGradient>
-<radialGradient id="${u}b" cx=".36" cy=".3" r=".8"><stop offset="0" stop-color="#ffd0bd"/><stop offset=".55" stop-color="#ff6b78"/><stop offset="1" stop-color="#8c2a46"/></radialGradient>
-<radialGradient id="${u}c" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff0c8"/><stop offset=".6" stop-color="#e9c27e"/><stop offset="1" stop-color="#94673a"/></radialGradient>
-<radialGradient id="${u}d" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#e6fbff"/><stop offset=".6" stop-color="#6fdcf2"/><stop offset="1" stop-color="#1f6c96"/></radialGradient>
-</defs>
-<rect width="160" height="100" fill="url(#${u}a)"/>
-<g fill="#bff6ff" opacity=".07"><path d="M20 0h14L10 100H0V60z"/><path d="M96 0h12L82 100H70z"/></g>
-<ellipse cx="80" cy="54" rx="64" ry="22" fill="none" stroke="#7fe9ff" stroke-opacity=".38" stroke-dasharray="3 5"/>
-<circle cx="80" cy="16" r="7" fill="url(#${u}d)"/>
-<g stroke="#ffb7c0" stroke-width="2.4" fill="none" stroke-linecap="round">
-<path d="M68 35v-8m0 4l-4-4m4 4l4-3"/><path d="M82 31v-9m0 5l-5-5m5 5l5-4"/><path d="M95 37v-7m0 3l4-4"/>
-</g>
-<circle cx="80" cy="56" r="23" fill="url(#${u}b)"/>
-<g fill="#fff" opacity=".22"><circle cx="72" cy="48" r="3"/><circle cx="90" cy="62" r="4"/></g>
-<circle cx="22" cy="56" r="11" fill="url(#${u}c)"/>
-<circle cx="138" cy="56" r="11" fill="url(#${u}c)"/>
-<circle cx="80" cy="90" r="7" fill="url(#${u}d)"/>
-${splats([[18, 52, 5, A], [26, 60, 4, A], [20, 63, 2.6, A], [140, 52, 5, B], [134, 60, 4, B], [142, 62, 2.6, B], [70, 60, 3.4, A], [90, 52, 3.4, B], [78, 88, 2.4, A]])}
-<g fill="none" stroke="#fff" opacity=".5"><circle cx="146" cy="24" r="2.4"/><circle cx="150" cy="16" r="1.5"/><circle cx="12" cy="84" r="2"/></g>
-</svg>`;
-  }
-  return `<svg class="gp-thumb" viewBox="0 0 160 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-<defs>
-<linearGradient id="${u}a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5fe0dc"/><stop offset=".45" stop-color="#1a87ad"/><stop offset="1" stop-color="#0a3463"/></linearGradient>
-<radialGradient id="${u}b" cx=".38" cy=".3" r=".78"><stop offset="0" stop-color="#fff3d1"/><stop offset=".55" stop-color="#f1c47e"/><stop offset="1" stop-color="#a86f38"/></radialGradient>
-<radialGradient id="${u}c" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#d9ffb8"/><stop offset=".6" stop-color="#5cc27a"/><stop offset="1" stop-color="#206347"/></radialGradient>
-</defs>
-<rect width="160" height="100" fill="url(#${u}a)"/>
-<g fill="#fff" opacity=".1"><path d="M30 0h16L18 100H2z"/><path d="M80 0h10L66 100H54z"/><path d="M120 0h20l-30 100H94z"/></g>
-<circle cx="24" cy="58" r="13" fill="url(#${u}b)"/>
-<circle cx="136" cy="58" r="13" fill="url(#${u}b)"/>
-<g stroke="#4dbf72" stroke-width="2.6" fill="none" stroke-linecap="round">
-<path d="M70 30q-3-7 0-12"/><path d="M80 27q2-8-2-13"/><path d="M90 30q4-6 2-12"/>
-</g>
-<circle cx="80" cy="56" r="25" fill="url(#${u}c)"/>
-${splats([[18, 54, 5, A], [27, 62, 4, A], [22, 66, 2.6, A], [140, 54, 5, B], [132, 62, 4, B], [138, 67, 2.6, B], [68, 52, 4, A], [74, 66, 3, A], [92, 58, 4, B], [86, 46, 3, B]])}
-<g fill="none" stroke="#fff" opacity=".6"><circle cx="112" cy="22" r="3"/><circle cx="118" cy="14" r="2"/><circle cx="50" cy="20" r="1.6"/></g>
-</svg>`;
+  const map=COURTS.find(m=>m.id===kind)||COURTS[0];
+  const color='#'+map.accent.toString(16).padStart(6,'0');
+  return `<svg class="gp-thumb" viewBox="0 0 160 96" aria-hidden="true">
+    <rect width="160" height="96" fill="#061a34"/>
+    <path d="M12 5H148V91H12Z" stroke="${color}" fill="#173958"/>
+    <path d="M80 5V91" stroke="white" opacity=".45" stroke-dasharray="3 3"/>
+    <path d="M19 11V85" stroke="#ff7622" stroke-width="8"/>
+    <path d="M141 11V85" stroke="#488aff" stroke-width="8"/>
+    ${map.towers.map(([x,z,r])=>`<circle cx="${80+z*2}" cy="${48+x*1.72}" r="${r*2}" stroke="#fff" fill="${color}"/>`).join('')}
+    ${map.blocks.map(([x,z,w,d])=>`<rect x="${80+(z-d/2)*2}" y="${48+(x-w/2)*1.72}" width="${d*2}" height="${w*1.72}" rx="2" fill="${color}" stroke="#061a34"/>`).join('')}
+  </svg>`;
 }
 
 /* ------------------------------------------------------------------------------------------ */
@@ -405,15 +354,48 @@ class WeaponPicker {
       this.value = +e.target.value;
       if (this.onChange) this.onChange(this.value);
     });
-    this.set(0);
+    this.note=el('p','gp-weapon-note');
+    if(!compact)this.root.append(this.note);
+    this.root.addEventListener('change',()=>this.note.textContent=wInfo(this.value).tip);
+    this.skins=el('div','gp-skins');
+    this.root.append(this.skins);
+    this.root.addEventListener('change',()=>this.refresh());
+    this.set(5);
   }
 
   set(v) {
     const n = wIndex(v);
     this.value = n;
+    this.refresh();
+    this.note.textContent=wInfo(n).tip;
     for (const i of this.inputs) i.checked = +i.value === n;
   }
 
+  refresh(){
+    const id=this.value;
+    this.skins.replaceChildren();
+    for(const input of this.inputs){
+      const key=+input.value,n=skin(key);
+      const img=input.closest('label').querySelector('img');
+      if(img)img.src=thumb('w'+key+(n?'-'+n:''));
+    }
+    this.skins.hidden=!species[id];
+    if(!species[id])return;
+    const k=progress(id);
+    this.skins.append(el('span',null,'Skins · '+k+' élim.'));
+    limits.forEach((v,i)=>{
+      const btn=el('button',null,'ABC'[i]+(v>k?' · '+v+' élim.':''));
+      const preview=document.createElement('img');
+      preview.alt='';
+      preview.src=thumb('w'+id+(i?'-'+i:''));
+      btn.prepend(preview);
+      btn.type='button';btn.disabled=v>k;
+      btn.title=v>k?'Obtiens '+v+' éliminations avec cette arme':'Équiper';
+      btn.setAttribute('aria-pressed',String(skin(id)===i));
+      btn.onclick=()=>{selectSkin(id,i);this.refresh()};
+      this.skins.append(btn);
+    });
+  }
   get() { return this.value; }
 }
 
@@ -426,8 +408,15 @@ class OptionsForm {
     const p = uid('o');
     this.p = p;
     this.onChange = onChange;
-    this.value = { mapIndex: 0, difficulty: 1 };
+    this.value = { mapIndex: 0, difficulty: 1,rule:0 };
     this.root = tpl(`<div class="gp-opts${compact ? ' gp-opts--compact' : ''}">
+  <fieldset class="gp-fieldset gp-rule">
+    <legend class="gp-label">Mode 5v5</legend>
+    <div class="gp-seg" data-ref="rules">
+      ${RULES.map((label,i)=>`<label class="gp-seg__opt"><input class="gp-sr" type="radio" name="${p}-rule" value="${i}"><span>${label}</span></label>`).join('')}
+    </div>
+    <small data-ref="goal"></small>
+  </fieldset>
   <fieldset class="gp-fieldset gp-maps">
     <legend class="gp-label">Carte</legend>
     <div class="gp-cq"><div class="gp-maps__grid" data-ref="maps"></div></div>
@@ -440,6 +429,7 @@ class OptionsForm {
   </fieldset>
 </div>`);
     this.r = refs(this.root);
+    this.r.rules.addEventListener('change',e=>{this.set({rule:+e.target.value});this._changed()});
     this.r.diff.addEventListener('change', (e) => { this.value.difficulty = +e.target.value; this._changed(); });
     this.r.maps.addEventListener('change', (e) => { this.value.mapIndex = +e.target.value; this._changed(); });
     this.setMaps(DEFAULT_MAPS);
@@ -472,12 +462,15 @@ class OptionsForm {
     const n = { ...this.value, ...(v || {}) };
     n.difficulty = Math.max(0, Math.min(2, Math.round(n.difficulty ?? 1) || 0));
     n.mapIndex = Math.max(0, Math.round(n.mapIndex ?? 0) || 0);
+    n.rule=n.rule??0;
+    this.r.goal.textContent=GOALS[n.rule];
+    for(const i of this.r.rules.querySelectorAll('input'))i.checked=+i.value===n.rule;
     this.value = n;
     for (const i of this.r.maps.querySelectorAll('input')) i.checked = +i.value === n.mapIndex;
     for (const i of this.r.diff.querySelectorAll('input')) i.checked = +i.value === n.difficulty;
   }
 
-  get() { return { mapIndex: this.value.mapIndex, difficulty: this.value.difficulty }; }
+  get() { return { rule:this.value.rule,mapIndex: this.value.mapIndex, difficulty: this.value.difficulty }; }
 
   setDisabled(on) {
     this.disabled = !!on;
@@ -534,11 +527,10 @@ const KF_FLIP = [
 
 const TOUCH_BTNS = [
   ['fire', 'fire', 'Tir'],
-  ['swim', 'swim', 'Nager'],
+  ['swim', 'swim', 'Glisser'],
   ['jump', 'jump', 'Saut'],
+  ['dash', 'play', 'Dash'],
   ['grapple', 'tentacle', 'Tentacule'],
-  ['bomb', 'bomb', 'Bombe'],
-  ['special', 'swirl', 'Trou noir'],
 ];
 
 const HUD_HTML = `<div class="gp-hud" data-weapon="squirt">
@@ -558,7 +550,7 @@ const HUD_HTML = `<div class="gp-hud" data-weapon="squirt">
       <div class="gp-timer" data-ref="timer" role="timer" aria-label="Temps restant">3:00</div>
       <div class="gp-squad gp-squad--en" data-ref="squadEn" aria-label="Équipe adverse">${('<span class="gp-mate">' + HEAD_SVG + '</span>').repeat(TEAM_SIZE)}</div>
     </div>
-    <div class="gp-planets" data-ref="planets" aria-label="Contrôle des planètes"></div>
+    <div class="gp-planets" data-ref="planets" aria-label="Score des équipes"></div>
   </div>
 
   <div class="gp-kf" data-ref="kf" aria-live="polite"></div>
@@ -574,13 +566,14 @@ const HUD_HTML = `<div class="gp-hud" data-weapon="squirt">
     </div>
     <div class="gp-swim">${icon('swim')}</div>
     <div class="gp-hit" data-ref="hit"><i style="--r:45deg"></i><i style="--r:135deg"></i><i style="--r:225deg"></i><i style="--r:315deg"></i></div>
-    <div class="gp-tank" data-ref="tank"><div class="gp-tank__glass"><i class="gp-tank__fill" data-ref="tankFill"></i><i class="gp-tank__cost" data-ref="tankCost"></i></div>${icon('drop', 'gp-ic gp-tank__ic')}</div>
+    <div class="gp-tank" data-ref="tank"><div class="gp-tank__glass"><i class="gp-tank__fill" data-ref="tankFill"></i></div>${icon('drop', 'gp-ic gp-tank__ic')}</div>
     <div class="gp-grap" data-ref="grap" data-state="none"><i></i></div>
     <div class="gp-aim" data-ref="aim"></div>
   </div>
 
   <div class="gp-vitals" data-ref="vitals" data-tier="0">
     <div class="gp-protect">${icon('bubble')}<span>Bulle de protection</span></div>
+    <div class="gp-dash" data-ref="dash"><kbd>E</kbd><b data-ref="dashText">Dash</b><i data-ref="dashFill"></i></div>
     <div class="gp-hp">
       <div class="gp-hp__ic">${icon('plus')}</div>
       <div class="gp-hp__num" data-ref="hpNum">100</div>
@@ -589,33 +582,25 @@ const HUD_HTML = `<div class="gp-hud" data-weapon="squirt">
   </div>
 
   <div class="gp-kit">
-    <div class="gp-wpn"><span class="gp-wpn__ic" data-ref="wpnIc">${icon('squirt')}</span><span data-ref="wpnName">Gicleur</span></div>
-    <div class="gp-kit__row">
-      <div class="gp-bomb" data-ref="bomb">${icon('bomb', 'gp-ic gp-bomb__ic')}<kbd class="gp-key gp-key--xs" data-ref="bombKey">Q</kbd></div>
-      <div class="gp-special" data-ref="special">
-        <div class="gp-special__orb"><i class="gp-special__liquid" data-ref="specFill"></i>${icon('swirl', 'gp-ic gp-special__ic')}</div>
-        <kbd class="gp-key gp-key--xs gp-special__key" data-ref="specKey">F</kbd>
-        <span class="gp-special__ready">Prêt !</span>
-      </div>
-    </div>
+    <div class="gp-pilot" data-ref="pilot"></div><div class="gp-wpn"><span class="gp-wpn__ic" data-ref="wpnIc">${icon('squirt')}</span><span data-ref="wpnName">Dauphins</span></div>
   </div>
 
   <div class="gp-touch">
     <div class="gp-joy" aria-hidden="true"><i class="gp-joy__knob"></i></div>
     <div class="gp-tpad">
-      ${TOUCH_BTNS.map(([n, ic, lab]) => `<button type="button" tabindex="-1" class="gp-tb gp-tb--${n}" data-touch="${n}" aria-label="${lab}">${n === 'special' ? `<svg class="gp-tb__ring" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="27" class="gp-tb__track"/><circle cx="32" cy="32" r="27" class="gp-tb__prog" data-ref="tSpecProg" stroke-dasharray="${RING_C.toFixed(2)}" stroke-dashoffset="${RING_C.toFixed(2)}" transform="rotate(-90 32 32)"/></svg>` : ''}${icon(ic)}<span class="gp-tb__lab">${lab}</span></button>`).join('')}
+      ${TOUCH_BTNS.map(([n, ic, lab]) => `<button type="button" tabindex="-1" class="gp-tb gp-tb--${n}" data-touch="${n}" aria-label="${lab}">${icon(ic)}<span class="gp-tb__lab">${lab}</span></button>`).join('')}
     </div>
   </div>
 
-  <div class="gp-sb" data-ref="sb" role="dialog" aria-label="Carte des planètes et scores">
-    <div class="gp-sb__head"><h3 class="gp-sb__title">${icon('planet')}Carte des planètes</h3><span class="gp-sb__info" data-ref="sbInfo"></span></div>
+  <div class="gp-sb" data-ref="sb" role="dialog" aria-label="Contrôle du terrain et scores">
+    <div class="gp-sb__head"><h3 class="gp-sb__title">${icon('planet')}Contrôle du terrain</h3><span class="gp-sb__info" data-ref="sbInfo"></span></div>
     <div class="gp-sb__planets" data-ref="sbPlanets"></div>
     <div class="gp-sb__teams">
       <section class="gp-sb__team gp-sb__team--my"><h4 class="gp-sb__th"><i class="gp-swatch"></i>Ton équipe</h4>
-        <table class="gp-table gp-table--sb"><thead><tr><th scope="col" class="gp-c-name">Joueur</th><th scope="col" class="gp-c-num">Points</th><th scope="col" class="gp-c-num">Élim.</th><th scope="col" class="gp-c-num">Morts</th><th scope="col" class="gp-c-ping">Ping</th></tr></thead><tbody data-ref="sbMy"></tbody></table>
+        <table class="gp-table gp-table--sb"><thead><tr><th scope="col" class="gp-c-name">Joueur</th><th scope="col" class="gp-c-num">Écart</th><th scope="col" class="gp-c-num">Élim.</th><th scope="col" class="gp-c-num">Morts</th><th scope="col" class="gp-c-ping">Ping</th></tr></thead><tbody data-ref="sbMy"></tbody></table>
       </section>
       <section class="gp-sb__team gp-sb__team--en"><h4 class="gp-sb__th"><i class="gp-swatch"></i>Équipe adverse</h4>
-        <table class="gp-table gp-table--sb"><thead><tr><th scope="col" class="gp-c-name">Joueur</th><th scope="col" class="gp-c-num">Points</th><th scope="col" class="gp-c-num">Élim.</th><th scope="col" class="gp-c-num">Morts</th><th scope="col" class="gp-c-ping">Ping</th></tr></thead><tbody data-ref="sbEn"></tbody></table>
+        <table class="gp-table gp-table--sb"><thead><tr><th scope="col" class="gp-c-name">Joueur</th><th scope="col" class="gp-c-num">Écart</th><th scope="col" class="gp-c-num">Élim.</th><th scope="col" class="gp-c-num">Morts</th><th scope="col" class="gp-c-ping">Ping</th></tr></thead><tbody data-ref="sbEn"></tbody></table>
       </section>
     </div>
   </div>
@@ -657,6 +642,36 @@ class Hud {
     this._bindTouch();
   }
 
+  // Warm the browser's 2D compositor separately from the WebGL scene.
+  // Never send synthetic hits, scores or timers to the live HUD.
+  primeCombat(){
+    if(this.primed)return;
+    this.primed=true;
+    const sample=new Hud(this.ui);
+    const layer=sample.root;
+    layer.inert=true;
+    layer.setAttribute('aria-hidden','true');
+    layer.style.cssText='opacity:.005;visibility:visible;transition:none;pointer-events:none;z-index:20';
+    this.root.after(layer);
+    sample.update({ink:.65,health:84,dashCd:1,weaponIndex:5,hero:0});
+    sample.damageNumber(18);
+    sample.hitmarker(false);
+    sample.damage(.7);
+    sample.killfeed({killer:'Volt',victim:'Atlas',weapon:'Requin',mine:true});
+    const start=performance.now();
+    const tick=now=>{
+      if(now-start>900||!layer.isConnected){
+        for(const timer of sample.kfTimers)clearTimeout(timer);
+        layer.remove();
+        return;
+      }
+      sample.update({ink:.6-(now-start)/2000,health:44,spread:.65,dashCd:.8,weaponIndex:5,hero:0,lowHealth:true,swimming:true});
+      if(now-start>250&&!sample.c.hitKill)sample.hitmarker(true);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
   get reduced() { return this.ui.reducedMotion; }
 
   _setTeamVars(tc, myTeam) {
@@ -690,12 +705,24 @@ class Hud {
     this._squad(this.headsMy, myTeam === 2 ? s.team2 : s.team1);
     this._squad(this.headsEn, myTeam === 2 ? s.team1 : s.team2);
 
-    // Planètes (camemberts)
-    if (Array.isArray(s.planets)) {
-      this.planetsRef = s.planets;
-      this._pies(this.planetEls, r.planets, s.planets, myTeam, 'gp-pl');
+    if(s.pvp){
+      const {rule,zone,score}=s.pvp;
+      const a=Math.floor(score[myTeam-1]),b=Math.floor(score[2-myTeam]);
+      const status=s.range?'Cibles · '+s.rangeHits:s.aboveZone?'Descends pour capturer':rule===0?('Survie · '+s.lives+(s.lives>1?' vies':' vie')):rule===1?'Éliminations / 100':
+        (zone===3?'Contestée':!zone?'Centre libre':zone===myTeam?'Sous contrôle':'Zone adverse')+' / 100 s';
+      if(c.status!==status||c.aPct!==a||c.bPct!==b){
+        c.status=status;c.aPct=a;c.bPct=b;
+        r.planets.innerHTML='<b>'+a+'</b><strong>'+status+'</strong><b>'+b+'</b>';
+      }
     }
 
+    const dash=Math.ceil((s.dashCd||0)*10);
+    if(c.dash!==dash){
+      c.dash=dash;
+      r.dashText.textContent=dash?(dash/10).toFixed(1)+' s':'Dash';
+      r.dashFill.style.transform='scaleX('+(1-dash/(10*(s.dashMax||2.4)))+')';
+      r.dash.classList.toggle('charging',dash>0);
+    }
     // Vie
     const maxH = s.maxHealth > 0 ? s.maxHealth : 100;
     const health = s.health > 0 ? s.health : 0;
@@ -717,33 +744,19 @@ class Hud {
     const ink = clamp01(s.ink ?? 1);
     const inkQ = Math.round(ink * 300) / 300;
     if (inkQ !== c.ink) { c.ink = inkQ; r.tankFill.style.transform = 'scaleY(' + inkQ + ')'; }
-    const cost = s.bombCost > 0 ? clamp01(s.bombCost) : 0.55;
-    if (cost !== c.cost) { c.cost = cost; r.tankCost.style.transform = 'translateY(' + ((1 - cost) * 100).toFixed(1) + '%)'; }
     this._flag('inkLow', !!s.inkLow, 'is-inklow');
-    this._flag('noBomb', ink < cost, 'no-bomb');
-
-    // Super-attaque
-    const sp = Math.round(clamp01(s.special ?? 0) * 200) / 200;
-    if (sp !== c.sp) {
-      c.sp = sp;
-      r.specFill.style.transform = 'translateY(' + ((1 - sp) * 100).toFixed(1) + '%)';
-      r.tSpecProg.style.strokeDashoffset = (RING_C * (1 - sp)).toFixed(1);
-    }
-    const ready = !!s.specialReady || sp >= 1;
-    if (ready !== c.spReady) {
-      const first = c.spReady === undefined;
-      c.spReady = ready;
-      root.classList.toggle('is-special', ready);
-      if (ready && !first && !this.reduced) r.special.animate(KF_PULSE, { duration: 520, easing: 'ease-out' });
-    }
-
     // Arme + états
+    if(s.hero!==undefined && c.hero!==s.hero){
+      c.hero=s.hero;
+      r.pilot.innerHTML='<img alt="" src="'+thumb('hero'+s.hero)+'">'+CREW[s.hero][0]+' · '+CREW[s.hero][2];
+    }
     const wi = wIndex(s.weaponIndex | 0);
-    if (wi !== c.wi) {
+    if (wi !== c.wi || c.skin!==skin(wi)) {
+      c.skin=skin(wi);
       c.wi = wi;
       const w = wInfo(wi);
       root.dataset.weapon = w.id;
-      r.wpnIc.innerHTML = icon(w.id);
+      r.wpnIc.innerHTML = weaponArt(w.id);
     }
     const wn = s.weaponName || wInfo(wi).name;
     if (wn !== c.wn) { c.wn = wn; r.wpnName.textContent = wn; }
@@ -763,10 +776,12 @@ class Hud {
 
     // Chrono
     const t = Math.max(0, Math.ceil(s.timeLeft ?? 0));
-    if (t !== c.t) {
+    if (t !== c.t || c.rule!==s.pvp?.rule || c.range!==s.range) {
+      c.range=s.range;
+      c.rule=s.pvp?.rule;
       c.t = t;
-      r.timer.textContent = fmtClock(t);
-      this._flag('urgent', t <= 30, 'is-urgent');
+      r.timer.textContent = s.range?'Stand de tir':s.pvp?RULES[s.pvp.rule]:fmtClock(t);
+      this._flag('urgent', !s.pvp && t <= 30, 'is-urgent');
     }
 
     // Réticule
@@ -787,7 +802,7 @@ class Hud {
     this._flag('fpsOn', fps !== null, 'has-fps');
     if (fps !== null && fps !== c.fps) {
       const now = performance.now();
-      if (!(now - (c.fpsT || 0) < 250)) { c.fpsT = now; c.fps = fps; r.fps.textContent = fps + ' fps'; }
+      if (!(now - (c.fpsT || 0) < 250)) { c.fpsT = now; c.fps = fps; r.fps.textContent = fps + ' fps' + (s.gpu?' · '+s.gpu:''); }
     }
 
     // En ligne
@@ -856,6 +871,14 @@ class Hud {
   }
 
   /* ----------------------------- événements ----------------------------- */
+  damageNumber(value) {
+    const n=document.createElement('strong');
+    n.className='gp-dmg-num';
+    n.textContent=Math.round(value);
+    this.r.xh.parentNode.append(n);
+    setTimeout(()=>n.remove(),540);
+  }
+
   hitmarker(kill) {
     const h = this.r.hit;
     const k = !!kill;
@@ -951,7 +974,7 @@ class Hud {
     if (this.planetsRef) this._sbPies(this.planetsRef);
     if (!Array.isArray(rows)) return;
     const myTeam = this.c.myTeam || 1;
-    const byPaint = (a, b) => (+b.paint || 0) - (+a.paint || 0) || (b.kills | 0) - (a.kills | 0);
+    const byPaint = (a, b) => b.kills-a.kills || a.deaths-b.deaths;
     this._sbTable(this.sbRows.my, this.r.sbMy, rows.filter((x) => (x.team === 2 ? 2 : 1) === myTeam).sort(byPaint));
     this._sbTable(this.sbRows.en, this.r.sbEn, rows.filter((x) => (x.team === 2 ? 2 : 1) !== myTeam).sort(byPaint));
   }
@@ -1000,7 +1023,7 @@ class Hud {
       if (cc.wk !== wk) { cc.wk = wk; x.wi.innerHTML = wk ? icon(wk) : ''; }
       const me = !!row.isMe;
       if (cc.me !== me) { cc.me = me; tr.classList.toggle('is-me', me); x.tag.textContent = me ? 'toi' : ''; }
-      const pt = fmtPts(row.paint);
+      const pt = String(row.kills-row.deaths);
       if (cc.pt !== pt) { cc.pt = pt; x.paint.textContent = pt; }
       const k = row.kills | 0;
       if (cc.k !== k) { cc.k = k; x.kills.textContent = k; }
@@ -1050,7 +1073,7 @@ class Hud {
     if (sec !== this.c.dSec) {
       this.c.dSec = sec;
       r.dCount.textContent = sec > 0 ? sec : '';
-      r.dHint.textContent = sec > 0 ? 'Retour à la base dans ' + sec + ' s' : 'Plongeon !';
+      r.dHint.textContent = info.eliminated?'Éliminé · Vue équipe':sec > 0 ? 'Retour à la base dans ' + sec + ' s' : 'Plongeon !';
     }
     const p = this.deathTotal > 0 ? 1 - left / this.deathTotal : 1;
     const q = Math.round(p * 100);
@@ -1121,7 +1144,7 @@ export class UI {
     this.touchMode = false;
     this.lobbyState = null;
     this.onlineStatus = 'checking';
-    this.weapon = 0;
+    this.weapon = 5;this.hero=0;
     this.resultAnims = [];
     this.keyLabels = { KeyQ: 'Q', KeyW: 'W', KeyA: 'A', KeyS: 'S', KeyD: 'D', KeyE: 'E', KeyF: 'F' };
     const mq = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
@@ -1257,8 +1280,6 @@ export class UI {
         const v = map.get(code);
         if (v && /^[a-z]$/i.test(v)) this.keyLabels[code] = v.toUpperCase();
       }
-      this.hud.r.bombKey.textContent = this.keyLabels.KeyQ;
-      this.hud.r.specKey.textContent = this.keyLabels.KeyF;
       this._renderKeyboardRows();
     } catch { /* API absente ou refusée : on garde les libellés par défaut */ }
   }
@@ -1272,6 +1293,9 @@ export class UI {
       this.backTarget = prev && prev !== 'none' && prev !== 'loading' ? prev : this.inGame ? 'pause' : 'title';
     }
     this.screen = name;
+    if(name==='solo')this.soloWeapon?.refresh();
+    if(name==='online')this.onlineWeapon?.refresh();
+    if(name==='lobby')this.lobbyWeapon?.refresh();
     this.root.dataset.screen = name;
     for (const key of SCREENS) {
       const s = this.screens[key];
@@ -1332,6 +1356,25 @@ export class UI {
     if (!on) this.hud._releaseTouch();
   }
 
+  _crew(parent){
+    const box=el('div','gp-crew');
+    box.innerHTML='<div class="gp-label">Ton poulpe</div><div class="gp-lineup">'+CREW.map(([name,color],i)=>
+      '<button type="button" style="--accent:'+color+'" data-diver="'+i+'"><img alt="" src="'+thumb('hero'+i)+'">'+name+'</button>'
+    ).join('')+'</div><p></p>';
+    parent.prepend(box);
+    this.crews??=[];
+    this.crews.push(box);
+    const select=id=>{
+      this.hero=id;
+      for(const row of this.crews){
+        for(const b of row.querySelectorAll('button'))b.setAttribute('aria-pressed',String(+b.dataset.diver===id));
+        row.querySelector('p').textContent=CREW[id][2]+' · '+CREW[id][3];
+      }
+    };
+    box.addEventListener('click',e=>{const b=e.target.closest('button');if(b)select(+b.dataset.diver);});
+    select(this.hero);
+  }
+
   _setWeapon(w, except) {
     this.weapon = wIndex(w);
     for (const p of [this.soloWeapon, this.onlineWeapon, this.lobbyWeapon]) if (p && p !== except) p.set(this.weapon);
@@ -1361,7 +1404,7 @@ export class UI {
       <div class="gp-logo__octo" style="--c:#ff6b55">${octoSVG('gp-octo--logo')}</div>
       <h1 class="gp-logo__h" aria-label="GRAVIPOULPE"><span class="gp-logo__a" aria-hidden="true">${letters('GRAVI', 0)}</span><span class="gp-logo__b" aria-hidden="true">${letters('POULPE', 5)}</span></h1>
     </div>
-    <p class="gp-tagline">Guerre d'encre <i aria-hidden="true"></i> gravité + poulpe</p>
+    <p class="gp-tagline">Arènes abyssales <i aria-hidden="true"></i> 5 contre 5</p>
     <nav class="gp-title__menu" aria-label="Menu principal">
       <button type="button" class="gp-btn gp-btn--primary gp-btn--xl" data-ref="solo" data-autofocus><span class="gp-btn__ic">${icon('play')}</span><span>Jouer contre des bots</span></button>
       <button type="button" class="gp-btn gp-btn--cyan gp-btn--lg" data-ref="online"><span class="gp-btn__ic">${icon('online')}</span><span>Multijoueur en ligne</span></button>
@@ -1371,7 +1414,6 @@ export class UI {
       </div>
     </nav>
   </div>
-  <footer class="gp-title__foot">Game jam : Gravité + Poulpe</footer>
 </div>`));
     const r = refs(s);
     r.solo.addEventListener('click', () => this.showScreen('solo'));
@@ -1427,7 +1469,7 @@ export class UI {
     const nid = uid('name');
     s.append(tpl(`<div class="gp-sheet">
 <form class="gp-panel" data-ref="form" novalidate autocomplete="off">
-  ${this._head('Jouer contre des bots', 'Guerre de territoire : 5 contre 5, 3 minutes. L\'équipe qui peint le plus gagne.')}
+  ${this._head('Prépare ton équipe', '5 contre 5 · Choisis ton mode, ton arme et ton poulpe.')}
   <div class="gp-panel__body gp-split">
     <div class="gp-split__col">
       ${this._nameField(nid)}
@@ -1436,14 +1478,19 @@ export class UI {
     <div class="gp-split__col" data-ref="opts"></div>
   </div>
   <footer class="gp-foot">
-    <p class="gp-foot__hint"><kbd class="gp-key gp-key--xs">Entrée</kbd> pour lancer</p>
+    <button class="gp-btn" type="button" data-ref="range">Stand de tir</button>
     <button type="submit" class="gp-btn gp-btn--primary gp-btn--xl" data-autofocus><span class="gp-btn__ic">${icon('play')}</span><span>C'est parti</span></button>
   </footer>
 </form></div>`));
     const r = this.soloR = refs(s);
+    r.range.addEventListener('click',()=>{
+      this._lock();
+      this._emit('onPlaySolo',{range:true,name:this._readName(r.name),hero:this.hero,weapon:this.weapon});
+    });
     this.soloWeapon = new WeaponPicker({ onChange: (w) => this._setWeapon(w, this.soloWeapon) });
     r.weapon.replaceWith(this.soloWeapon.root);
     this.soloOpts = new OptionsForm({});
+    this._crew(r.opts);
     r.opts.append(this.soloOpts.root);
     this._bindName(r.name, r.nameCount);
     r.back.addEventListener('click', () => this.showScreen('title'));
@@ -1451,7 +1498,7 @@ export class UI {
       e.preventDefault();
       this._lock();
       const o = this.soloOpts.get();
-      this._emit('onPlaySolo', { name: this._readName(r.name), mapIndex: o.mapIndex, weapon: this.weapon, difficulty: o.difficulty });
+      this._emit('onPlaySolo', { name: this._readName(r.name), rule:o.rule,mapIndex: o.mapIndex, hero:this.hero, weapon: this.weapon, difficulty: o.difficulty });
     });
   }
 
@@ -1495,6 +1542,7 @@ export class UI {
 </form></div>`));
     const r = this.onlineR = refs(s);
     this.onlineWeapon = new WeaponPicker({ onChange: (w) => this._setWeapon(w, this.onlineWeapon) });
+    this._crew(r.weapon.parentElement);
     r.weapon.replaceWith(this.onlineWeapon.root);
     this.onlineOpts = new OptionsForm({ compact: true });
     r.opts.replaceWith(this.onlineOpts.root);
@@ -1512,12 +1560,12 @@ export class UI {
       if (this.onlineStatus !== 'available') return;
       this._setBusy(r.create, r.createTxt, 'Création…');
       const o = this.onlineOpts.get();
-      this._emit('onCreateRoom', { name: this._readName(r.name), mapIndex: o.mapIndex, weapon: this.weapon, difficulty: o.difficulty });
+      this._emit('onCreateRoom', { name: this._readName(r.name), rule:o.rule,mapIndex: o.mapIndex, hero:this.hero, weapon: this.weapon, difficulty: o.difficulty });
     });
     r.join.addEventListener('click', () => {
       if (this.onlineStatus !== 'available' || r.code.value.length !== 4) return;
       this._setBusy(r.join, r.joinTxt, 'Connexion…');
-      this._emit('onJoinRoom', { name: this._readName(r.name), code: r.code.value, weapon: this.weapon });
+      this._emit('onJoinRoom', { name: this._readName(r.name), code: r.code.value, hero:this.hero, weapon: this.weapon });
     });
     r.form.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -1718,7 +1766,7 @@ export class UI {
     else this.lobbyWeapon.set(this.weapon);
 
     const host = !!l.isHost;
-    this.lobbyOpts.set({ mapIndex: l.mapIndex, difficulty: l.difficulty });
+    this.lobbyOpts.set({ rule:l.rule,mapIndex: l.mapIndex, difficulty: l.difficulty });
     r.opts.hidden = !host;
     r.read.hidden = host;
     if (!host) this._renderLobbyRead();
@@ -1740,7 +1788,7 @@ export class UI {
     t.append(el('dt', null, 'Carte'), el('dd', 'gp-ro__mapname', cleanName(m && m.name, 40)));
     if (m && m.blurb) t.append(el('dd', 'gp-ro__blurb', String(m.blurb)));
     mapRow.append(t);
-    r.read.append(mapRow);
+    r.read.append(mapRow,el('div','gp-ro__row',RULES[v.rule]+' · '+GOALS[v.rule]));
     const d = el('div', 'gp-ro__row');
     d.append(el('dt', null, 'Difficulté des bots'), el('dd', null, DIFF_LABELS[v.difficulty] || 'Normal'));
     r.read.append(d);
@@ -1773,14 +1821,6 @@ export class UI {
     </section>
     <section class="gp-card">
       <h3 class="gp-h3">${icon('eye')}Affichage</h3>
-      <fieldset class="gp-fieldset gp-field">
-        <legend class="gp-label">Qualité graphique</legend>
-        <div class="gp-seg" data-ref="quality">
-          <label class="gp-seg__opt"><input class="gp-sr" type="radio" name="${u}-q" value="low"><span>Basse</span></label>
-          <label class="gp-seg__opt"><input class="gp-sr" type="radio" name="${u}-q" value="medium"><span>Moyenne</span></label>
-          <label class="gp-seg__opt"><input class="gp-sr" type="radio" name="${u}-q" value="high"><span>Haute</span></label>
-        </div>
-      </fieldset>
       ${sw('showFps', 'Afficher les FPS')}
     </section>
   </div>
@@ -1810,10 +1850,6 @@ export class UI {
         this._emit('onSettings', { ...this.settings });
       });
     }
-    r.quality.addEventListener('change', (e) => {
-      this.settings.quality = e.target.value;
-      this._emit('onSettings', { ...this.settings });
-    });
     const back = () => this.showScreen(this.backTarget || 'title');
     r.back.addEventListener('click', back);
     r.form.addEventListener('submit', (e) => { e.preventDefault(); back(); });
@@ -1843,7 +1879,6 @@ export class UI {
     }
     r.invertY.checked = !!st.invertY;
     r.showFps.checked = !!st.showFps;
-    for (const i of r.quality.querySelectorAll('input')) i.checked = i.value === st.quality;
     this.settings.name = cleanName(st.name, NAME_MAX);
     this._syncNames(null);
   }
@@ -1885,12 +1920,11 @@ export class UI {
       ['Se déplacer', [['Stick gauche']]],
       ['Caméra', [['Stick droit']]],
       ['Tirer, rouler, charger', [['RT', 'R2']]],
-      ['Plonger et nager (maintenu)', [['LT', 'L2']]],
-      ['Sauter (grand bond depuis l\'encre)', [['A', 'croix']]],
+      ['Glisser et recharger (maintenu)', [['LT', 'L2']]],
+      ['Double saut · LT/L2 en chute pour écraser', [['A', 'croix']]],
+      ['Dash directionnel', [['B', 'rond']]],
       ['Tentacule-grappin (maintenu)', [['LB', 'L1'], null, ['X', 'carré']]],
-      ['Bombe d\'encre', [['RB', 'R1']]],
-      ['Super-attaque Trou noir', [['Y', 'triangle']]],
-      ['Carte des planètes et scores', [['Affichage', 'Share']]],
+      ['Contrôle du terrain et scores', [['Affichage', 'Share']]],
       ['Menu', [['Menu', 'Options']]],
     ], 'Noms des boutons Xbox, avec l\'équivalent PlayStation en petit.'));
     r.panel2.append(this._touchList());
@@ -1919,12 +1953,12 @@ export class UI {
       ['Se déplacer', move],
       ['Caméra', [['Souris']]],
       ['Tirer, rouler, charger', [['Clic gauche']]],
-      ['Plonger et nager dans ton encre (maintenu)', [['Maj']]],
-      ['Sauter (grand bond depuis l\'encre)', [['Espace']]],
-      ['Tentacule-grappin (maintenu)', [['Clic droit'], null, [k.KeyE]]],
-      ['Bombe d\'encre', [[k.KeyQ]]],
-      ['Super-attaque Trou noir', [[k.KeyF]]],
-      ['Carte des planètes et scores (maintenu)', [['Tab']]],
+      ['Glisser et recharger (maintenu)', [['Maj']]],
+      ['Signaler une position', [['F']]],
+      ['Double saut · Maj en chute pour écraser', [['Espace']]],
+      ['Tentacule-grappin (maintenu)', [['Clic droit']]],
+      ['Dash directionnel', [[k.KeyE]]],
+      ['Contrôle du terrain et scores (maintenu)', [['Tab']]],
       ['Menu', [['Échap']]],
     ]));
   }
@@ -1955,11 +1989,10 @@ export class UI {
       ['Se déplacer', null, 'Glisse à gauche de l\'écran'],
       ['Caméra', null, 'Glisse à droite'],
       ['Tirer, rouler, charger', 'fire', 'Tir'],
-      ['Plonger et nager (maintenu)', 'swim', 'Nager'],
+      ['Glisser et recharger (maintenu)', 'swim', 'Glisser'],
       ['Sauter', 'jump', 'Saut'],
+      ['Dash directionnel', 'play', 'Dash'],
       ['Tentacule-grappin (maintenu)', 'tentacle', 'Tentacule'],
-      ['Bombe d\'encre', 'bomb', 'Bombe'],
-      ['Super-attaque Trou noir', 'swirl', 'Trou noir'],
     ];
     const wrap = el('div', 'gp-keys');
     const list = el('ul', 'gp-keys__list');
@@ -2072,29 +2105,29 @@ export class UI {
     panel.style.setProperty('--flag', outcome === 'tie' ? '#f4f1ff' : outcome === 'win' ? cMy : cEn);
     panel.dataset.outcome = outcome;
     panel.classList.remove('is-revealed');
-    r.map.textContent = res.mapName ? 'Guerre de territoire · ' + cleanName(res.mapName, 40) : 'Guerre de territoire';
+    r.map.textContent = RULES[res.rule??0]+' · '+cleanName(res.mapName,40);
     const verdictText = outcome === 'win' ? 'VICTOIRE !' : outcome === 'lose' ? 'DÉFAITE…' : 'ÉGALITÉ';
     r.verdict.textContent = '';
     r.srTitle.textContent = 'Résultats : ' + verdictText;
-    r.pctMy.textContent = fmtPct(pMy);
-    r.pctEn.textContent = fmtPct(pEn);
+    r.pctMy.textContent = String(pMy);
+    r.pctEn.textContent = String(pEn);
     r.say.textContent = 'Le juge compte…';
 
     // Hauteurs : la barre la plus haute atteint presque le sommet
-    const top = Math.max(pMy, pEn, 50);
+    const top = Math.max(pMy,pEn,1);
     const hMy = Math.min(1, pMy / top) * 0.94;
     const hEn = Math.min(1, pEn / top) * 0.94;
 
     // Tableaux d'équipe
     const rows = Array.isArray(res.rows) ? res.rows : [];
-    const byPaint = (a, b) => (+b.paint || 0) - (+a.paint || 0) || (b.kills | 0) - (a.kills | 0);
+    const byPaint = (a, b) => b.kills-a.kills || a.deaths-b.deaths;
     r.teams.textContent = '';
     const mkTable = (team, label, col) => {
       const sec = el('section', 'gp-rteam');
       sec.style.setProperty('--tc', col);
       const h = el('h3', 'gp-rteam__h');
       h.append(el('i', 'gp-swatch'), el('span', null, label));
-      const table = tpl('<table class="gp-table gp-table--res"><thead><tr><th scope="col" class="gp-c-name">Joueur</th><th scope="col" class="gp-c-num">Points</th><th scope="col" class="gp-c-num">Élim.</th><th scope="col" class="gp-c-num">Morts</th></tr></thead><tbody></tbody></table>');
+      const table = tpl('<table class="gp-table gp-table--res"><thead><tr><th scope="col" class="gp-c-name">Joueur</th><th scope="col" class="gp-c-num">Écart</th><th scope="col" class="gp-c-num">Élim.</th><th scope="col" class="gp-c-num">Morts</th></tr></thead><tbody></tbody></table>');
       const tb = table.querySelector('tbody');
       rows.filter((x) => (x.team === 2 ? 2 : 1) === team).sort(byPaint).forEach((p) => {
         const tr = el('tr', p.isMe ? 'is-me' : '');
@@ -2107,7 +2140,7 @@ export class UI {
         name.append(el('span', 'gp-nm', cleanName(p.name, 18)));
         if (p.isMe) name.append(el('span', 'gp-tag', 'toi'));
         else if (p.isBot) name.append(el('span', 'gp-tag gp-tag--bot', 'bot'));
-        tr.append(name, el('td', 'gp-c-num gp-c-paint', fmtPts(p.paint)), el('td', 'gp-c-num', String(p.kills | 0)), el('td', 'gp-c-num', String(p.deaths | 0)));
+        tr.append(name, el('td', 'gp-c-num gp-c-paint', String(p.kills-p.deaths)), el('td', 'gp-c-num', String(p.kills | 0)), el('td', 'gp-c-num', String(p.deaths | 0)));
         tb.append(tr);
       });
       sec.append(h, table);

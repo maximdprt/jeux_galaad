@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { softDotTexture, bubbleTexture, inkPuffTexture, sparkleTexture } from '../util/textures.js';
+import { softDotTexture, inkPuffTexture } from '../util/textures.js';
 
 const VERT = /* glsl */ `
 attribute float aSize;
@@ -9,7 +9,8 @@ uniform float uScale;
 void main() {
   vColor = aColor;
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  gl_PointSize = aSize * uScale / max(-mv.z, 0.05);
+  vColor.a *= smoothstep(.5,2.0,-mv.z);
+  gl_PointSize = min(45.0,aSize * uScale / max(-mv.z, 0.05));
   gl_Position = projectionMatrix * mv;
 }`;
 
@@ -216,11 +217,8 @@ export class FX {
     this.scene = scene;
     this.ink = new Pool(1400, softDotTexture(), THREE.NormalBlending, scene);
     this.mist = new Pool(260, inkPuffTexture(), THREE.NormalBlending, scene);
-    this.glow = new Pool(900, softDotTexture(), THREE.AdditiveBlending, scene);
-    this.bubbles = new Pool(500, bubbleTexture(), THREE.AdditiveBlending, scene);
-    this.sparkles = new Pool(200, sparkleTexture(), THREE.AdditiveBlending, scene);
     this.splats = new Splats(scene);
-    this.pools = [this.ink, this.mist, this.glow, this.bubbles, this.sparkles];
+    this.pools = [this.ink, this.mist];
     this._c = new THREE.Color();
   }
 
@@ -244,11 +242,10 @@ export class FX {
       this.ink.emit({
         x: pos.x, y: pos.y, z: pos.z, vx, vy, vz,
         ax: grav ? grav.x : 0, ay: grav ? grav.y : 0, az: grav ? grav.z : 0,
-        life: 0.35 + Math.random() * 0.4, s0: 0.16 + Math.random() * 0.12, s1: 0.05,
+        life: 0.12 + Math.random() * 0.16, s0: 0.055 + Math.random() * 0.05, s1: 0.01,
         r: c.r, g: c.g, b: c.b, a: 1, drag: 1.5,
       });
     }
-    this.glow.emit({ x: pos.x, y: pos.y, z: pos.z, life: 0.18, s0: 1.2, s1: 2.2, r: c.r * 1.5, g: c.g * 1.5, b: c.b * 1.5, a: 0.8 });
   }
 
   /** Dark ink cloud (dash, death). */
@@ -262,67 +259,21 @@ export class FX {
         vx: dir.x * (2 + Math.random() * 4) + (Math.random() - 0.5) * 2 * spread,
         vy: dir.y * (2 + Math.random() * 4) + (Math.random() - 0.5) * 2 * spread,
         vz: dir.z * (2 + Math.random() * 4) + (Math.random() - 0.5) * 2 * spread,
-        life: 0.9 + Math.random() * 0.9, s0: size * (0.6 + Math.random() * 0.5), s1: size * (2 + Math.random()),
-        r: c.r, g: c.g, b: c.b, a: 0.85, drag: 2.5,
+        life: 0.2 + Math.random() * 0.2, s0: size * (0.6 + Math.random() * 0.5), s1: size * (2 + Math.random()),
+        r: c.r, g: c.g, b: c.b, a: 0.32, drag: 2.5,
       });
     }
   }
 
-  bubblesAt(pos, up, count = 6, spread = 0.5) {
-    for (let i = 0; i < count; i++) {
-      this.bubbles.emit({
-        x: pos.x + (Math.random() - 0.5) * spread,
-        y: pos.y + (Math.random() - 0.5) * spread,
-        z: pos.z + (Math.random() - 0.5) * spread,
-        vx: up.x * (1 + Math.random() * 2) + (Math.random() - 0.5),
-        vy: up.y * (1 + Math.random() * 2) + (Math.random() - 0.5),
-        vz: up.z * (1 + Math.random() * 2) + (Math.random() - 0.5),
-        ax: up.x * 2, ay: up.y * 2, az: up.z * 2,
-        life: 0.8 + Math.random() * 1.2, s0: 0.08 + Math.random() * 0.14, s1: 0.18,
-        r: 0.8, g: 0.95, b: 1, a: 0.9, drag: 1.2,
-      });
-    }
-  }
-
-  sparkle(pos, color, count = 10, speed = 4) {
-    const c = this._c.set(color);
-    for (let i = 0; i < count; i++) {
-      const rx = Math.random() * 2 - 1, ry = Math.random() * 2 - 1, rz = Math.random() * 2 - 1;
-      this.sparkles.emit({
-        x: pos.x, y: pos.y, z: pos.z, vx: rx * speed, vy: ry * speed, vz: rz * speed,
-        life: 0.5 + Math.random() * 0.5, s0: 0.5, s1: 0.1, r: c.r * 2, g: c.g * 2, b: c.b * 2, a: 1, drag: 3,
-      });
-    }
-  }
-
-  /** Short tracer glow left behind a projectile. */
-  trail(pos, color, size = 0.35, life = 0.25) {
-    const c = this._c.set(color);
-    this.glow.emit({ x: pos.x, y: pos.y, z: pos.z, life, s0: size, s1: size * 0.3, r: c.r * 1.3, g: c.g * 1.3, b: c.b * 1.3, a: 0.7 });
-  }
+  // Simulation hooks for cosmetic effects disabled in the combat renderer.
+  bubblesAt() {}
+  sparkle() {}
+  trail() {}
+  wellSwirl() {}
 
   /** Big ink explosion. */
   explosion(pos, normal, color, radius = 4, grav = null) {
     this.splash(pos, normal, color, 40, 12, grav);
     this.cloud(pos, normal, color, 18, radius * 0.6, 2.2);
-    const c = this._c.set(color);
-    this.glow.emit({ x: pos.x, y: pos.y, z: pos.z, life: 0.35, s0: radius * 1.2, s1: radius * 2.6, r: c.r * 2, g: c.g * 2, b: c.b * 2, a: 1 });
-    this.bubblesAt(pos, normal, 14, radius * 0.5);
-  }
-
-  /** Particles spiralling into a gravity well. */
-  wellSwirl(pos, radius, color) {
-    const c = this._c.set(color);
-    for (let i = 0; i < 3; i++) {
-      const a = Math.random() * Math.PI * 2, b = Math.acos(Math.random() * 2 - 1);
-      const r = radius * (0.6 + Math.random() * 0.4);
-      const x = pos.x + Math.sin(b) * Math.cos(a) * r, y = pos.y + Math.cos(b) * r, z = pos.z + Math.sin(b) * Math.sin(a) * r;
-      const k = 1.8;
-      this.glow.emit({
-        x, y, z,
-        vx: (pos.x - x) * k + (pos.z - z) * 0.8, vy: (pos.y - y) * k, vz: (pos.z - z) * k - (pos.x - x) * 0.8,
-        life: 0.55, s0: 0.25, s1: 0.05, r: c.r * 1.6, g: c.g * 1.6, b: c.b * 1.6, a: 0.9, fadeIn: 0.1,
-      });
-    }
   }
 }

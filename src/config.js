@@ -4,10 +4,10 @@
  */
 export const TUNE = {
   // movement
-  runSpeed: 9,
-  swimSpeed: 16,
-  groundAccel: 70,
-  airAccel: 18,
+  runSpeed: 7.8,
+  swimSpeed: 12.2,
+  groundAccel: 79,
+  airAccel: 24,
   groundFriction: 12,
   airDrag: 0.08,
   // jump & gravity
@@ -20,7 +20,7 @@ export const TUNE = {
   maxFallSpeed: 45,
   // ink tank
   inkRefillSwim: 0.42,
-  inkRefillIdle: 0.07,
+  inkRefillIdle: 0.12,
   inkRefillDelay: 0.6,
   bombCost: 0.55,
   // enemy ink
@@ -31,12 +31,15 @@ export const TUNE = {
   specialPerArea: 1 / 55, // gauge per u² of newly painted surface
   specialPerKill: 0.15,
   // grapple
-  grappleRange: 36,
-  grapplePull: 42,
-  grappleMaxSpeed: 27,
-  grappleMaxTime: 2.6,
-  grappleCooldown: 0.45,
-  grappleShootTime: 0.08,
+  dashDuration: .17,
+  dashSpeed: 18,
+  dashCooldown: 2.15,
+  grappleRange: 19,
+  grapplePull: 26,
+  grappleMaxSpeed: 15,
+  grappleMaxTime: 1.65,
+  grappleCooldown: 1.25,
+  grappleShootTime: 0.18,
   // camera (third person)
   fov: 70,
   camDistance: 4.6,
@@ -50,7 +53,7 @@ export const TUNE = {
   maxHealth: 100,
   regenDelay: 2.5,
   regenRate: 18,
-  respawnTime: 4,
+  respawnTime: 3,
   spawnProtect: 2,
   // match
   matchTime: 180,

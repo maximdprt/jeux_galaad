@@ -1,0 +1,95 @@
+{
+  "errors": [],
+  "maps": [
+    {
+      "mapIndex": 2,
+      "ready": 3692,
+      "cpuMax": 10,
+      "medianMs": 4.2,
+      "players": [
+        5,
+        5
+      ],
+      "shots": [
+        85,
+        42
+      ],
+      "fps": 219.8,
+      "p99ms": 8.4,
+      "worst": 13,
+      "long": 0,
+      "firstWorst": 17,
+      "cpu": 2.4,
+      "calls": 112.31,
+      "tris": 562390.68,
+      "buffer": [
+        1821,
+        1138
+      ],
+      "errors": []
+    },
+    {
+      "mapIndex": 1,
+      "ready": 3456,
+      "cpuMax": 10,
+      "medianMs": 4.2,
+      "players": [
+        5,
+        5
+      ],
+      "shots": [
+        83,
+        51
+      ],
+      "fps": 227,
+      "p99ms": 8.4,
+      "worst": 17,
+      "long": 0,
+      "firstWorst": 17,
+      "cpu": 2.37,
+      "calls": 115.92,
+      "tris": 542095.97,
+      "buffer": [
+        1821,
+        1138
+      ],
+      "errors": []
+    },
+    {
+      "mapIndex": 0,
+      "ready": 3375,
+      "cpuMax": 10,
+      "medianMs": 4.2,
+      "players": [
+        5,
+        5
+      ],
+      "shots": [
+        87,
+        32
+      ],
+      "fps": 228.3,
+      "p99ms": 8.4,
+      "worst": 13,
+      "long": 0,
+      "firstWorst": 17,
+      "cpu": 2.36,
+      "calls": 117.81,
+      "tris": 565452.99,
+      "buffer": [
+        1821,
+        1138
+      ],
+      "errors": []
+    }
+  ],
+  "screen": [
+    true,
+    1707,
+    1067,
+    1707,
+    1067,
+    1.5,
+    "ANGLE (NVIDIA, NVIDIA GeForce RTX 5070 Ti Laptop GPU (0x00002F18) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+  ]
+}

@@ -101,7 +101,7 @@ export function octopusSkinTexture(base = '#ff6b55') {
     g.fillRect(0, 0, W, H);
     const rnd = mulberry32(42);
     const dark = new THREE.Color(base).offsetHSL(0, 0.05, -0.3);
-    for (let i = 0; i < 520; i++) {
+    for (let i = 0; i < 125; i++) {
       const x = rnd() * W, y = Math.pow(rnd(), 1.6) * H * 0.85;
       const r = 1.5 + rnd() * 5.5;
       g.fillStyle = `rgba(${(dark.r * 255) | 0},${(dark.g * 255) | 0},${(dark.b * 255) | 0},${0.25 + rnd() * 0.35})`;
@@ -138,24 +138,26 @@ export function tentacleSkinTexture(base = '#ff6b55') {
     g.fillRect(0, 0, W, H);
     const rnd = mulberry32(9);
     const dark = new THREE.Color(base).offsetHSL(0, 0.05, -0.3);
-    for (let i = 0; i < 300; i++) {
+    for (let i = 0; i < 105; i++) {
       const x = rnd() * W, y = rnd() * H * 0.45;
       g.fillStyle = `rgba(${(dark.r * 255) | 0},${(dark.g * 255) | 0},${(dark.b * 255) | 0},${0.2 + rnd() * 0.3})`;
       g.beginPath();
       g.arc(x, y, 1 + rnd() * 3.2, 0, Math.PI * 2);
       g.fill();
     }
-    const rows = [0.68, 0.86];
+    const rows = [0.65, 0.86];
     for (let r = 0; r < rows.length; r++) {
       let x = 10 + r * 9;
       while (x < W - 4) {
         const k = x / W;
-        const rad = Math.max(1.6, 9 * (1 - k * 0.8));
+        const rad = Math.max(1.6, 12 * (1 - k * 0.8));
         const y = rows[r] * H;
         const sg = g.createRadialGradient(x, y, rad * 0.2, x, y, rad);
-        sg.addColorStop(0, shade(base, 0, -0.2, -0.05));
+        sg.addColorStop(0, '#ab493f');
+        sg.addColorStop(.24, '#f59877');
+        sg.addColorStop(.36, '#ffd4bc');
         sg.addColorStop(0.55, '#fff1ea');
-        sg.addColorStop(0.8, shade(base, 0.02, -0.3, 0.2));
+        sg.addColorStop(0.8, '#f8aa92');
         sg.addColorStop(1, 'rgba(255,255,255,0)');
         g.fillStyle = sg;
         g.beginPath();
@@ -229,5 +231,23 @@ export function sparkleTexture() {
     g.moveTo(2, 32); g.lineTo(62, 32);
     g.stroke();
     return tex(c, false);
+  });
+}
+
+// One seamless highlight and machining pattern shared by the FPS gun finishes.
+export function enamelTexture(){
+  return cached('enamel',()=>{
+    const c=canvas(256,256),g=c.getContext('2d');
+    const grad=g.createLinearGradient(0,0,0,256);
+    for(const [t,col] of [[0,'#d7dcf6'],[.23,'#ffffff'],[.5,'#e3e8fa'],[.79,'#fffdf9'],[1,'#d7dcf6']])grad.addColorStop(t,col);
+    g.fillStyle=grad;g.fillRect(0,0,256,256);
+    g.strokeStyle='rgba(47,45,95,.15)';
+    for(let i=-256;i<256;i+=32){
+      g.beginPath();g.moveTo(i,0);g.lineTo(i+256,256);g.stroke();
+      g.fillStyle='rgba(255,255,255,.55)';g.fillRect(i+128,127,3,3);
+    }
+    const map=tex(c);
+    map.wrapS=map.wrapT=THREE.RepeatWrapping;
+    return map;
   });
 }

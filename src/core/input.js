@@ -144,17 +144,16 @@ export class Input {
     let lookX = this.lookDX, lookY = this.lookDY;
     let fireHeld = this.mouseButtons.has(0) && (this.locked || this.lockFailed);
     let firePressed = this.mousePressed.has(0) && (this.locked || this.lockFailed);
-    let grappleHeld = this.mouseButtons.has(2) || kd('KeyE');
-    let grapplePressed = this.mousePressed.has(2) || kp('KeyE');
+    let grappleHeld = this.mouseButtons.has(2);
+    let grapplePressed = this.mousePressed.has(2);
+    let dashPressed = kp('KeyE');
     let jumpHeld = kd('Space');
     let jumpPressed = kp('Space');
     let swimHeld = kd('ShiftLeft', 'ShiftRight');
-    let bombPressed = kp('KeyQ', 'KeyG');
-    let specialPressed = kp('KeyF');
     let scoreHeld = kd('Tab');
     let pausePressed = kp('Escape', 'KeyP');
 
-    // gamepad (standard mapping): RT fire, LT swim, A jump, X/LB grapple, RB bomb, Y special
+    // gamepad (standard mapping): RT fire, LT swim, A jump, X/LB grapple
     const gp = this._gamepad();
     if (gp) {
       const dz = (v) => (Math.abs(v) < 0.15 ? 0 : (v - Math.sign(v) * 0.15) / 0.85);
@@ -175,8 +174,7 @@ export class Input {
       grapplePressed ||= bp(2) || bp(4);
       jumpHeld ||= b(0);
       jumpPressed ||= bp(0);
-      bombPressed ||= bp(5);
-      specialPressed ||= bp(3) || bp(11);
+      dashPressed ||= bp(1);
       scoreHeld ||= b(8);
       pausePressed ||= bp(9);
       this.gpPrev = gp.buttons.map((x) => x.pressed);
@@ -195,8 +193,7 @@ export class Input {
       grapplePressed ||= tp('grapple');
       jumpHeld ||= tb('jump');
       jumpPressed ||= tp('jump');
-      bombPressed ||= tp('bomb');
-      specialPressed ||= tp('special');
+      dashPressed ||= tp('dash');
       t.pressed.clear();
     }
 
@@ -208,8 +205,8 @@ export class Input {
       fireHeld, firePressed,
       grappleHeld, grapplePressed,
       jumpHeld, jumpPressed,
-      swimHeld, bombPressed, specialPressed,
-      scoreHeld, pausePressed,
+      swimHeld, dashPressed,
+      scoreHeld, pausePressed, pingPressed:kp("KeyF"),
     };
     this.pressed.clear();
     this.mousePressed.clear();

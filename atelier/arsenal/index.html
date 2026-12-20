@@ -1,0 +1,63 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gravipoulpe • L’arsenal</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:white;background:#031324;font:16px system-ui;height:100dvh;display:grid;grid-template-rows:auto 1fr auto}header,footer{padding:18px 4vw;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+b{color:#5df6ea;letter-spacing:2px;font-size:14px}small{color:#bed3e4}main{position:relative;background:radial-gradient(ellipse at 50% 40%,#216281,#091f39 60%,#031324);min-height:0}
+canvas{position:absolute;width:100%;height:100%;cursor:grab}h1{position:absolute;margin:0;left:4vw;top:3%;font-size:clamp(28px,5vw,76px);letter-spacing:-.05em;pointer-events:none}
+button{color:#d8eaf4;border:1px solid #264961;border-radius:20px;padding:10px 17px;background:#10293e;cursor:pointer;font:600 15px system-ui}
+button:hover{border-color:white}button[aria-pressed=true]{background:var(--ink);color:#071228}nav{display:flex;gap:7px;flex-wrap:wrap}
+@media(max-width:740px){button{padding:8px 10px;font-size:13px}header,footer{padding:12px}nav{gap:4px}h1{top:0}}
+</style>
+<header><b>GRAVIPOULPE</b><small>Glisse pour tourner · Molette pour zoomer</small></header>
+<main><canvas></canvas><h1></h1></main>
+<footer><nav></nav><nav id="variants"></nav><nav><button id="pause">Pause</button><button id="reset">Recentrer</button></nav></footer>
+<script type="module">
+import * as T from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+const loader=new GLTFLoader(),canvas=document.querySelector('canvas'),scene=new T.Scene(),cam=new T.PerspectiveCamera(28,1,.05,60);
+const r=new T.WebGLRenderer({canvas,antialias:true,alpha:true});
+r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=.96;r.setPixelRatio(Math.min(2,devicePixelRatio));
+const env=new T.PMREMGenerator(r);scene.environment=env.fromScene(new RoomEnvironment()).texture;env.dispose();
+for(const [x,y,z,c,p] of [[-3,5,4,0xffeee0,2.1],[2,4,-3,0x90eeff,4],[4,0,3,0x88ccff,.65]]){
+ const l=new T.DirectionalLight(c,p);l.position.set(x,y,z);scene.add(l);
+}
+const control=new OrbitControls(cam,canvas);control.enablePan=false;control.minDistance=.5;control.maxDistance=32;
+function reset(){
+ cam.aspect=canvas.clientWidth/canvas.clientHeight;r.setSize(canvas.clientWidth,canvas.clientHeight,false);
+ control.target.set(0,0,0);cam.position.set(Math.max(1.5,2.85/cam.aspect),.28,-.43);cam.updateProjectionMatrix();control.update();
+}
+window.onresize=reset;reset();
+const names=['Requin','Dauphins','Manta','Espadon','Homard','Anguille','Hippocampe'];
+const cache=new Map();
+let type=0,skin=0,active,playing=true;
+async function pick(){
+ const file='./'+names[type]+'-'+'ABC'[skin]+'.glb';
+ const index=type;
+ document.querySelectorAll('footer nav:first-child button').forEach((el,i)=>el.setAttribute('aria-pressed',i===type));
+ document.querySelectorAll('#variants button').forEach((el,i)=>el.setAttribute('aria-pressed',i===skin));
+ document.querySelector('h1').textContent=names[type]+' · '+'ABC'[skin];
+ if(!cache.has(file)){
+   const asset=await loader.loadAsync(typeof files==='undefined'?file:files[file]);
+   const obj=asset.scene;
+   if(index===1){const twin=obj.children[0].clone();twin.position.set(.13,-.31,-.15);obj.add(twin)}
+   obj.position.sub(new T.Box3().setFromObject(obj).getCenter(new T.Vector3()));
+   const group=new T.Group();group.add(obj);cache.set(file,group);
+ }
+ if(file!=='./'+names[type]+'-'+'ABC'[skin]+'.glb')return;
+ active?.removeFromParent();active=cache.get(file);active.rotation.y=0;scene.add(active);
+ document.body.dataset.ready='true';
+}
+for(const [list,where] of [[names,'nav'],[['A','B','C'],'#variants']]){
+ list.forEach((v,i)=>{
+   const el=document.createElement('button');el.style.setProperty('--ink','#5df6ea');el.textContent=v;
+   el.onclick=()=>{if(where==='nav')type=i;else skin=i;pick()};
+   document.querySelector(where).append(el);
+ });
+}
+await pick();
+document.querySelector('#pause').onclick=e=>{playing=!playing;e.target.textContent=playing?'Pause':'Reprendre'};
+document.querySelector('#reset').onclick=()=>{active.rotation.y=0;reset()};
+let last=0;
+r.setAnimationLoop(t=>{if(playing)active.rotation.y+=Math.min(.06,(t-last)/1000)*.46;last=t;r.render(scene,cam)});
+</script></html>
