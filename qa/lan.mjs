@@ -50,7 +50,16 @@ try {
     assert.ok(await p.evaluate(()=>__game.combatants.filter(c=>/^bot-/.test(c.id)).every(c=>c.skin===+c.id.split('-')[1]%3)));
     await p.evaluate(()=>{__game.qaInput={fireHeld:true,moveY:1}});
   }
-  await host.waitForFunction(()=>__game.paint.coverage().t1>0 && __game.paint.coverage().t2>0);
+  await host.evaluate(()=>{
+    const g=__game,launch=g._launch;
+    g.shotsSeen=new Set();
+    g._launch=function(c,...args){this.shotsSeen.add(c.team);return launch.call(this,c,...args)};
+  });
+  await host.waitForFunction(()=>__game.shotsSeen.size===2);
+  const peer=host===a?b:a;
+  await peer.evaluate(()=>__game._globalInput({pingPressed:true}));
+  await host.waitForFunction(()=>__game.marker?.until>__game.time);
+  assert.equal(await host.evaluate(()=>__game.arena.pin.visible&&__game.marker.team!==__game.local.team),false);
   await host.evaluate(()=>{__game.local.kills=100;__game._checkWin()});
   for(const p of [a,b]) {
     await p.waitForFunction(()=>__game.matchState==='results');

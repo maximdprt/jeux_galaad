@@ -5,7 +5,7 @@ import { URLP } from '../config.js';
  * Skins d'armes à débloquer en jouant. Progression locale (localStorage), par famille :
  *   +2 points par élimination avec l'arme, +5 par match terminé, +5 de plus en cas de victoire.
  * Skin A d'office, B à 25 points (2 à 3 matchs), C à 70 points (5 à 6 matchs).
- * ?skins=all débloque tout (tests).
+ * Par défaut tout est débloqué (essais) ; ?skins=lock active le déblocage par points.
  */
 
 const KEY = 'gravipoulpe.skins.v1';
@@ -36,7 +36,8 @@ export function saveSkins(s) {
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* ignore */ }
 }
 
-const ALL = URLP.get('skins') === 'all';
+// Brief de reprise : tous les skins restent libres pendant les essais. ?skins=lock rétablit le déblocage en jouant.
+const ALL = URLP.get('skins') !== 'lock';
 
 export function isUnlocked(s, type, skin) {
   if (!FAMILY_BY_TYPE[type]) return skin === 0;

@@ -74,7 +74,7 @@ try{
    if(f>.01){ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w*Math.min(1,f),10,5);ctx.fill();}
  }
  window.poster=()=>{
-   g._clearCombatants();g.paint.reset();g.paint.update();
+   g._clearCombatants();
    for(let i=0;i<5;i++){
      const a=player((i-2)*1.99,1,ink[i],i,arm[i],'bot');
      a.look.set(.18,.03,1).normalize();
@@ -90,13 +90,12 @@ try{
      const x=W*(.5+i)/5;
      text(titles[i],x,535,37,ink[i],700,'center');
      text(CREW[i][2],x,572,23,'#fff',500,'center');
-     text(['Dash • 1,5 s','Soins × 2','Dégâts −18 %','Triple saut','Encre +35 %'][i],x,607,19,'#b1c9de',400,'center');
+     text(['Dash • 1,5 s','Soins × 2','Dégâts −18 %','Triple saut','Munitions +35 %'][i],x,607,19,'#b1c9de',400,'center');
    }
    return canvas.toDataURL('image/png').split(',')[1];
  };
  window.setup=i=>{
-  seenWell=false;idx=i;t=0;step=0;g._clearCombatants();g.fx.clear();g.projectiles.clear();g.paint.reset();
-  g.paint.setTeamColors(ink[i],'#ff4a73');
+  seenWell=false;idx=i;t=0;step=0;g._clearCombatants();g.fx.clear();g.projectiles.clear();
   g.arena.setTeamColors(ink[i],'#ff4a73');
   c=g.local=player(X[i],1,ink[i],i%5,arm[i],'local');
   c.look.set(.86,0,.51).normalize();
@@ -104,7 +103,6 @@ try{
   foe=other=null;
   if(i===1){
     c.health=21;c.lastHitT=g.time;
-    for(let x=-3;x<=3;x+=.6)g.paint.splat(new V(x,0,z),1.55,1);
   }
   if(i>=2&&i!==3&&i!==6){
     foe=player([0,0,2.5,0,3.55,4,0,.8,4,4][i],2,'#ff496a',0,0,'bot');
@@ -141,7 +139,7 @@ try{
    for(let k=0;k<n;k++)simulate();
    dt=n/120;
    for(const a of g.combatants)pose(a,dt);
-   if(skip)return null;g.paint.update();
+   if(skip)return null;
    const heights=[.65,.53,.72,3.5,.65,1.05,.81,.65,1.18,.7];
    camera(i===1?-.22:0,heights[i],[10.7,7.2,8.7,16.9,10.3,17,13,12.7,13,12.8][i],i===8?.77:i===3?.06:.28);
    ctx.drawImage(r.domElement,0,0);fade();

@@ -1,3 +1,4 @@
+import {progress,skin,selectSkin,limits,species} from '../game/fleet.js';
 import {RULES,GOALS} from '../game/pvp.js';
 import {CREW} from '../game/crew.js';
 const art=import.meta.glob('./icons/{hero,w}*.webp',{eager:true,query:'?url',import:'default'});
@@ -15,7 +16,8 @@ import { MAPS as COURTS } from '../world/courts.js';
  *    textContent quand la valeur change.
  */
 import './ui.css';
-import { FAMILY_BY_TYPE } from '../game/arsenal.js';
+import { FAMILY_BY_TYPE, FAMILIES } from '../game/arsenal.js';
+const FAMILY_BY_ID = Object.fromEntries(FAMILIES.map((f) => [f.id, f.type]));
 import { POINTS, UNLOCK_AT } from '../game/skins.js';
 
 /* Comment gagner les points de skin (mêmes constantes que le jeu). */
@@ -23,7 +25,7 @@ const SKIN_HOW = `+${POINTS.match} par match, +${POINTS.kill} par élimination, 
 
 /* Vignettes des skins : rendus des vrais modèles du jeu (qa/arsenal-thumbs.html). */
 const SKIN_THUMBS = import.meta.glob('./skins/*.webp', { eager: true, import: 'default' });
-const skinThumb = (fam, i) => SKIN_THUMBS[`./skins/${fam}-${i}.webp`] || '';
+const skinThumb = (fam, i) => { const t = FAMILY_BY_ID[fam]; return (t != null && thumb('w' + t + (i ? '-' + i : ''))) || SKIN_THUMBS[`./skins/${fam}-${i}.webp`] || ''; };
 let SKIN_SRC = null; // (type) => skinInfo | null, fourni par le jeu
 let SKIN_PICK = null; // (type, skin) => bool
 const PICKERS = new Set();
@@ -35,18 +37,18 @@ const PICKERS = new Set();
 const DIFF_LABELS = ['Facile', 'Normal', 'Coriace'];
 const NAME_MAX = 14;
 const DEFAULT_NAME = 'Poulpe';
-const STAT_LABELS = ['Portée', 'Peinture', 'Puissance'];
+const STAT_LABELS = ['Portée', 'Cadence', 'Puissance'];
 /** Armes principales, identifiées par leur index de jeu (0, 1, 2, 5, 6). */
 const WEAPONS = [
   {idx:7,id:'resonance',name:'Résonance',tip:'Une impulsion qui rebondit une fois sur le sol ou un mur.',stats:[4,3,3],color:'#5be8fc'},
-  {idx:8,id:'meduse',name:'Méduse',tip:'Un arc frappe un deuxième adversaire proche de ta cible.',stats:[2,3,4],color:'#ed86ff'},
+  {idx:8,id:'meduse',name:'Anguille',tip:'Un arc frappe un deuxième adversaire proche de ta cible.',stats:[2,3,4],color:'#ed86ff'},
   {idx:9,id:'eclipse',name:'Éclipse',tip:'Charge puis relâche un disque qui dévie vers les ennemis.',stats:[5,4,5],color:'#ff9546'},
-  {idx:10,id:'naja',name:'Naja',tip:'Chaque pression lance trois crocs qui tracent un chemin d’encre.',stats:[4,5,3],color:'#48f5bc'},
-  { idx: 0, id: 'squirt', name: 'Nautilus', tip: 'Maintiens pour arroser en continu.', stats: [2, 3, 2], color: '#ff6b55' },
-  { idx: 1, id: 'roller', name: 'Gyroflux', tip: 'Clic pour une salve, maintiens pour tracer un sillage.', stats: [1, 5, 4], color: '#2fe0c8' },
-  { idx: 2, id: 'charger', name: 'Harpon boréal', tip: 'Maintiens pour charger, relâche pour tirer.', stats: [5, 2, 5], color: '#ffc23d' },
-  { idx: 5, id: 'smg', name: 'Rafale corail', tip: 'Rafale très rapide, courte portée.', stats: [1, 3, 2], color: '#ff7ad9' },
-  { idx: 6, id: 'blunder', name: 'Canon abyssal', tip: 'Boule d\'encre qui explose, lente mais redoutable.', stats: [2, 2, 5], color: '#8fe36a' },
+  {idx:10,id:'naja',name:'Hippocampe',tip:'Tire trois balles en rafale serrée.',stats:[4,5,3],color:'#48f5bc'},
+  { idx: 0, id: 'squirt', name: 'Dauphins', tip: 'Deux pistolets à tir alterné.', stats: [2, 3, 2], color: '#ff6b55' },
+  { idx: 1, id: 'roller', name: 'Manta', tip: 'Sept projectiles en éventail à courte portée.', stats: [1, 5, 4], color: '#2fe0c8' },
+  { idx: 2, id: 'charger', name: 'Espadon', tip: 'Maintiens pour charger, relâche pour tirer.', stats: [5, 2, 5], color: '#ffc23d' },
+  { idx: 5, id: 'smg', name: 'Requin', tip: 'Rafale très rapide, courte portée.', stats: [1, 3, 2], color: '#ff7ad9' },
+  { idx: 6, id: 'blunder', name: 'Homard', tip: 'Obus à détonation de proximité.', stats: [2, 2, 5], color: '#8fe36a' },
 ];
 const WEAPON_IDX = WEAPONS.map(w=>w.idx);
 const TEAM_SIZE = 5;
@@ -55,7 +57,7 @@ const wIndex = (i) => (WEAPON_IDX.includes(+i) ? +i : 0);
 const DEFAULT_MAPS = COURTS;
 const DEFAULT_SETTINGS = {
   sensitivity: 1, invertY: false, fov: 80, master: 0.8, music: 0.6, sfx: 0.9,
-  quality: 'high', showFps: false, name: '',
+  showFps: false, name: '',
 };
 const DEFAULT_TEAM_COLORS = ['#ff7a2f', '#3f7bff'];
 const SCREENS = ['loading', 'title', 'solo', 'online', 'lobby', 'settings', 'controls', 'pause', 'results'];
@@ -115,7 +117,7 @@ const fmtNum = (v, d) => v.toFixed(d).replace('.', ',');
 const fmtPct = (p) => fmtNum(Math.max(0, +p || 0), 1) + '\u202f%';
 const fmtPts = (p) => Math.round(+p || 0).toLocaleString('fr-FR');
 
-/** « au Gyroflux », « à la Bombe », « au Harpon boréal »… */
+/** « au Manta », « à la Bombe », « au Espadon »… */
 function withWeapon(name) {
   const n = cleanName(name, 40);
   if (!n) return '';
@@ -201,7 +203,7 @@ function icon(name, cls = 'gp-ic') {
 /** Grandes illustrations d'armes (96×64). L'encre prend la couleur --c. */
 function weaponArt(kind) {
   const item=WEAPONS.find(w=>w.id===kind);
-  if(item)return '<img alt="" class="gp-wart" src="'+thumb('w'+item.idx)+'">';
+  if(item)return '<img alt="" class="gp-wart" src="'+thumb('w'+item.idx+(skin(item.idx)?'-'+skin(item.idx):''))+'">';
   const o = 'stroke="#0a1430" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"';
   if (kind === 'roller') {
     return `<svg class="gp-wart" viewBox="0 0 96 64" aria-hidden="true">
@@ -377,7 +379,7 @@ class WeaponPicker {
     });
     PICKERS.add(this);
     this.root.addEventListener('change',()=>{this.note.textContent=wInfo(this.value).tip;this.renderSkins();});
-    this.set(7);
+    this.set(5);
   }
 
   /** Rangée A/B/C du skin de l'arme choisie, avec cadenas et points restants. */
@@ -412,6 +414,31 @@ class WeaponPicker {
     this.renderSkins();
   }
 
+  refresh(){
+    const id=this.value;
+    this.skins.replaceChildren();
+    for(const input of this.inputs){
+      const key=+input.value,n=skin(key);
+      const img=input.closest('label').querySelector('img');
+      if(img)img.src=thumb('w'+key+(n?'-'+n:''));
+    }
+    this.skins.hidden=!species[id];
+    if(!species[id])return;
+    const k=progress(id);
+    this.skins.append(el('span',null,'Skins · '+k+' élim.'));
+    limits.forEach((v,i)=>{
+      const btn=el('button',null,'ABC'[i]+(v>k?' · '+v+' élim.':''));
+      const preview=document.createElement('img');
+      preview.alt='';
+      preview.src=thumb('w'+id+(i?'-'+i:''));
+      btn.prepend(preview);
+      btn.type='button';btn.disabled=v>k;
+      btn.title=v>k?'Obtiens '+v+' éliminations avec cette arme':'Équiper';
+      btn.setAttribute('aria-pressed',String(skin(id)===i));
+      btn.onclick=()=>{selectSkin(id,i);this.refresh()};
+      this.skins.append(btn);
+    });
+  }
   get() { return this.value; }
 }
 
@@ -543,7 +570,7 @@ const KF_FLIP = [
 
 const TOUCH_BTNS = [
   ['fire', 'fire', 'Tir'],
-  ['swim', 'swim', 'Nager'],
+  ['swim', 'swim', 'Glisser'],
   ['jump', 'jump', 'Saut'],
   ['dash', 'play', 'Dash'],
   ['grapple', 'tentacle', 'Tentacule'],
@@ -598,7 +625,7 @@ const HUD_HTML = `<div class="gp-hud" data-weapon="squirt">
   </div>
 
   <div class="gp-kit">
-    <div class="gp-pilot" data-ref="pilot"></div><div class="gp-wpn"><span class="gp-wpn__ic" data-ref="wpnIc">${icon('squirt')}</span><span data-ref="wpnName">Nautilus</span></div>
+    <div class="gp-pilot" data-ref="pilot"></div><div class="gp-wpn"><span class="gp-wpn__ic" data-ref="wpnIc">${icon('squirt')}</span><span data-ref="wpnName">Dauphins</span></div>
   </div>
 
   <ul class="gp-keys" data-ref="keys" aria-label="Rappel des commandes">
@@ -664,6 +691,36 @@ class Hud {
     this._bindTouch();
   }
 
+  // Warm the browser's 2D compositor separately from the WebGL scene.
+  // Never send synthetic hits, scores or timers to the live HUD.
+  primeCombat(){
+    if(this.primed)return;
+    this.primed=true;
+    const sample=new Hud(this.ui);
+    const layer=sample.root;
+    layer.inert=true;
+    layer.setAttribute('aria-hidden','true');
+    layer.style.cssText='opacity:.005;visibility:visible;transition:none;pointer-events:none;z-index:20';
+    this.root.after(layer);
+    sample.update({ink:.65,health:84,dashCd:1,weaponIndex:5,hero:0});
+    sample.damageNumber(18);
+    sample.hitmarker(false);
+    sample.damage(.7);
+    sample.killfeed({killer:'Volt',victim:'Atlas',weapon:'Requin',mine:true});
+    const start=performance.now();
+    const tick=now=>{
+      if(now-start>900||!layer.isConnected){
+        for(const timer of sample.kfTimers)clearTimeout(timer);
+        layer.remove();
+        return;
+      }
+      sample.update({ink:.6-(now-start)/2000,health:44,spread:.65,dashCd:.8,weaponIndex:5,hero:0,lowHealth:true,swimming:true});
+      if(now-start>250&&!sample.c.hitKill)sample.hitmarker(true);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
   get reduced() { return this.ui.reducedMotion; }
 
   _setTeamVars(tc, myTeam) {
@@ -700,7 +757,7 @@ class Hud {
     if(s.pvp){
       const {rule,zone,score}=s.pvp;
       const a=Math.floor(score[myTeam-1]),b=Math.floor(score[2-myTeam]);
-      const status=rule===0?('Survie · '+s.lives+(s.lives>1?' vies':' vie')):rule===1?'Éliminations / 100':
+      const status=s.range?'Cibles · '+s.rangeHits:s.aboveZone?'Descends pour capturer':rule===0?('Survie · '+s.lives+(s.lives>1?' vies':' vie')):rule===1?'Éliminations / 100':
         (zone===3?'Contestée':!zone?'Centre libre':zone===myTeam?'Sous contrôle':'Zone adverse')+' / 100 s';
       if(c.status!==status||c.aPct!==a||c.bPct!==b){
         c.status=status;c.aPct=a;c.bPct=b;
@@ -743,7 +800,8 @@ class Hud {
       r.pilot.innerHTML='<img alt="" src="'+thumb('hero'+s.hero)+'">'+CREW[s.hero][0]+' · '+CREW[s.hero][2];
     }
     const wi = wIndex(s.weaponIndex | 0);
-    if (wi !== c.wi) {
+    if (wi !== c.wi || c.skin!==skin(wi)) {
+      c.skin=skin(wi);
       c.wi = wi;
       const w = wInfo(wi);
       root.dataset.weapon = w.id;
@@ -767,10 +825,11 @@ class Hud {
 
     // Chrono
     const t = Math.max(0, Math.ceil(s.timeLeft ?? 0));
-    if (t !== c.t || c.rule!==s.pvp?.rule) {
+    if (t !== c.t || c.rule!==s.pvp?.rule || c.range!==s.range) {
+      c.range=s.range;
       c.rule=s.pvp?.rule;
       c.t = t;
-      r.timer.textContent = s.pvp?RULES[s.pvp.rule]:fmtClock(t);
+      r.timer.textContent = s.range?'Stand de tir':s.pvp?RULES[s.pvp.rule]:fmtClock(t);
       this._flag('urgent', !s.pvp && t <= 30, 'is-urgent');
     }
 
@@ -792,7 +851,7 @@ class Hud {
     this._flag('fpsOn', fps !== null, 'has-fps');
     if (fps !== null && fps !== c.fps) {
       const now = performance.now();
-      if (!(now - (c.fpsT || 0) < 250)) { c.fpsT = now; c.fps = fps; r.fps.textContent = fps + ' fps'; }
+      if (!(now - (c.fpsT || 0) < 250)) { c.fpsT = now; c.fps = fps; r.fps.textContent = fps + ' fps' + (s.gpu?' · '+s.gpu:''); }
     }
 
     // En ligne
@@ -1147,7 +1206,7 @@ export class UI {
     this.touchMode = false;
     this.lobbyState = null;
     this.onlineStatus = 'checking';
-    this.weapon = 7;this.hero=0;
+    this.weapon = 5;this.hero=0;
     this.resultAnims = [];
     this.keyLabels = { KeyQ: 'Q', KeyW: 'W', KeyA: 'A', KeyS: 'S', KeyD: 'D', KeyE: 'E', KeyF: 'F' };
     const mq = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
@@ -1310,6 +1369,9 @@ export class UI {
       this.backTarget = prev && prev !== 'none' && prev !== 'loading' ? prev : this.inGame ? 'pause' : 'title';
     }
     this.screen = name;
+    if(name==='solo')this.soloWeapon?.refresh();
+    if(name==='online')this.onlineWeapon?.refresh();
+    if(name==='lobby')this.lobbyWeapon?.refresh();
     this.root.dataset.screen = name;
     for (const key of SCREENS) {
       const s = this.screens[key];
@@ -1419,7 +1481,7 @@ export class UI {
       <div class="gp-logo__octo" style="--c:#ff6b55">${octoSVG('gp-octo--logo')}</div>
       <h1 class="gp-logo__h" aria-label="GRAVIPOULPE"><span class="gp-logo__a" aria-hidden="true">${letters('GRAVI', 0)}</span><span class="gp-logo__b" aria-hidden="true">${letters('POULPE', 5)}</span></h1>
     </div>
-    <p class="gp-tagline">Guerre d’encre <i aria-hidden="true"></i> 5 contre 5</p>
+    <p class="gp-tagline">Arènes abyssales <i aria-hidden="true"></i> 5 contre 5</p>
     <nav class="gp-title__menu" aria-label="Menu principal">
       <button type="button" class="gp-btn gp-btn--primary gp-btn--xl" data-ref="solo" data-autofocus><span class="gp-btn__ic">${icon('play')}</span><span>Jouer contre des bots</span></button>
       <button type="button" class="gp-btn gp-btn--cyan gp-btn--lg" data-ref="online"><span class="gp-btn__ic">${icon('online')}</span><span>Multijoueur en ligne</span></button>
@@ -1495,10 +1557,15 @@ export class UI {
   <footer class="gp-foot" data-ref="foot">
     <span class="gp-foot__more" aria-hidden="true">Fais défiler pour voir la suite</span>
     <p class="gp-foot__hint"><kbd class="gp-key gp-key--xs">Entrée</kbd> pour lancer</p>
+    <button class="gp-btn" type="button" data-ref="range">Stand de tir</button>
     <button type="submit" class="gp-btn gp-btn--primary gp-btn--xl" data-autofocus><span class="gp-btn__ic">${icon('play')}</span><span>C'est parti</span></button>
   </footer>
 </form></div>`));
     const r = this.soloR = refs(s);
+    r.range.addEventListener('click',()=>{
+      this._lock();
+      this._emit('onPlaySolo',{range:true,name:this._readName(r.name),hero:this.hero,weapon:this.weapon});
+    });
     this.soloWeapon = new WeaponPicker({ onChange: (w) => this._setWeapon(w, this.soloWeapon) });
     r.weapon.replaceWith(this.soloWeapon.root);
     this.soloOpts = new OptionsForm({});
@@ -1850,14 +1917,6 @@ export class UI {
     </section>
     <section class="gp-card">
       <h3 class="gp-h3">${icon('eye')}Affichage</h3>
-      <fieldset class="gp-fieldset gp-field">
-        <legend class="gp-label">Qualité graphique</legend>
-        <div class="gp-seg" data-ref="quality">
-          <label class="gp-seg__opt"><input class="gp-sr" type="radio" name="${u}-q" value="low"><span>Basse</span></label>
-          <label class="gp-seg__opt"><input class="gp-sr" type="radio" name="${u}-q" value="medium"><span>Moyenne</span></label>
-          <label class="gp-seg__opt"><input class="gp-sr" type="radio" name="${u}-q" value="high"><span>Haute</span></label>
-        </div>
-      </fieldset>
       ${sw('showFps', 'Afficher les FPS')}
     </section>
   </div>
@@ -1887,10 +1946,6 @@ export class UI {
         this._emit('onSettings', { ...this.settings });
       });
     }
-    r.quality.addEventListener('change', (e) => {
-      this.settings.quality = e.target.value;
-      this._emit('onSettings', { ...this.settings });
-    });
     const back = () => this.showScreen(this.backTarget || 'title');
     r.back.addEventListener('click', back);
     r.form.addEventListener('submit', (e) => { e.preventDefault(); back(); });
@@ -1920,7 +1975,6 @@ export class UI {
     }
     r.invertY.checked = !!st.invertY;
     r.showFps.checked = !!st.showFps;
-    for (const i of r.quality.querySelectorAll('input')) i.checked = i.value === st.quality;
     this.settings.name = cleanName(st.name, NAME_MAX);
     this._syncNames(null);
   }
@@ -1962,7 +2016,7 @@ export class UI {
       ['Se déplacer', [['Stick gauche']]],
       ['Caméra', [['Stick droit']]],
       ['Tirer, rouler, charger', [['RT', 'R2']]],
-      ['Plonger et nager (maintenu)', [['LT', 'L2']]],
+      ['Glisser et recharger (maintenu)', [['LT', 'L2']]],
       ['Double saut · LT/L2 en chute pour écraser', [['A', 'croix']]],
       ['Dash directionnel', [['B', 'rond']]],
       ['Tentacule-grappin (maintenu)', [['LB', 'L1'], null, ['X', 'carré']]],
@@ -1995,7 +2049,8 @@ export class UI {
       ['Se déplacer', move],
       ['Caméra', [['Souris']]],
       ['Tirer, rouler, charger', [['Clic gauche']]],
-      ['Plonger et nager dans ton encre (maintenu)', [['Maj']]],
+      ['Glisser et recharger (maintenu)', [['Maj']]],
+      ['Signaler une position', [['F']]],
       ['Double saut · Maj en chute pour écraser', [['Espace']]],
       ['Tentacule-grappin (maintenu)', [['Clic droit']]],
       ['Dash directionnel', [[k.KeyE]]],
@@ -2030,7 +2085,7 @@ export class UI {
       ['Se déplacer', null, 'Glisse à gauche de l\'écran'],
       ['Caméra', null, 'Glisse à droite'],
       ['Tirer, rouler, charger', 'fire', 'Tir'],
-      ['Plonger et nager (maintenu)', 'swim', 'Nager'],
+      ['Glisser et recharger (maintenu)', 'swim', 'Glisser'],
       ['Sauter', 'jump', 'Saut'],
       ['Dash directionnel', 'play', 'Dash'],
       ['Tentacule-grappin (maintenu)', 'tentacle', 'Tentacule'],

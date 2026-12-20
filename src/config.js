@@ -5,9 +5,9 @@
 export const TUNE = {
   // movement
   runSpeed: 7.8,
-  swimSpeed: 11.5,
-  groundAccel: 65,
-  airAccel: 18,
+  swimSpeed: 12.2,
+  groundAccel: 79,
+  airAccel: 24,
   groundFriction: 12,
   airDrag: 0.08,
   // jump & gravity

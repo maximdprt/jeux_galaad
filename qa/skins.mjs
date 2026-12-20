@@ -10,7 +10,7 @@ const p=await b.newPage({viewport:{width:1280,height:760}});
 p.on('pageerror',e=>{console.log(e.stack);errors.push(e.message)});
 p.on('console',m=>{if(m.type()==='error')console.log('console:',m.text().slice(0,200))});
 p.setDefaultTimeout(20000);
-await p.goto(new URL('../dist/index.html?qa',import.meta.url).href);
+await p.goto(new URL('../dist/index.html?qa&skins=lock',import.meta.url).href);
 await p.waitForFunction(()=>window.__game);
 await p.evaluate(()=>localStorage.removeItem('gravipoulpe.skins.v1'));
 await p.reload();await p.waitForFunction(()=>window.__game);
@@ -42,7 +42,7 @@ const stored=await p.evaluate(()=>JSON.parse(localStorage.getItem('gravipoulpe.s
 assert.equal(stored.points[5],60);
 // equip B from the menu
 await p.evaluate(()=>{__game._enterTitle?.();});
-await p.goto(new URL('../dist/index.html?qa',import.meta.url).href);await p.waitForFunction(()=>window.__game);
+await p.goto(new URL('../dist/index.html?qa&skins=lock',import.meta.url).href);await p.waitForFunction(()=>window.__game);
 await p.getByText('Jouer contre des bots',{exact:true}).first().click();
 await p.locator('.gp-screen--solo .gp-wcard',{hasText:'Rafale corail'}).click();
 await p.locator('.gp-screen--solo .gp-skin[data-skin="1"]').click();

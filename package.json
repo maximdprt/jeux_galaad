@@ -7,8 +7,10 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "bench:matches": "npm run build && node qa/matches.mjs",
+    "bench:rtx": "node qa/fullscreen.mjs rtx-local",
     "preview": "vite preview",
-    "qa": "npm run build && node qa/courts.mjs && node qa/crew.mjs && node qa/pvp.mjs && node qa/skins.mjs && node qa/lan.mjs",
+    "qa": "npm run build && node qa/courts.mjs && node qa/crew.mjs && node qa/pvp.mjs && node qa/fleet.mjs && node qa/dynamics.mjs && node qa/skins.mjs && node qa/lan.mjs && node qa/p2p.mjs",
     "lan": "npm run build && node server.mjs"
   },
   "dependencies": {

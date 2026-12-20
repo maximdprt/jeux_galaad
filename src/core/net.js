@@ -1,3 +1,4 @@
+import {skin} from '../game/fleet.js';
 /**
  * GRAVIPOULPE — couche réseau (Guerre d'encre en équipes, façon Splatoon).
  *

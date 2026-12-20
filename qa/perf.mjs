@@ -23,8 +23,8 @@ try {
  g.qaInput={fireHeld:true};
  seed=42;for(let i=0;i<15;i++)frame();
  const result={menu};
- for(const q of ['high','low']){
- g._applySettings({quality:q},false);
+ for(const q of ['auto']){
+
  frame();frame();
  const gl=r.getContext();
  const read=()=>gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));

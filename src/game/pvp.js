@@ -17,7 +17,10 @@ export class PvP{
         if(c.alive && c.protectT<=0 && p.y<2.8 && p.x*p.x+p.z*p.z<=RADIUS*RADIUS)zone|=c.team;
       }
       this.zone=zone;
-      if(zone===1||zone===2)score[zone-1]=Math.min(100,score[zone-1]+dt);
+      if(zone===1||zone===2){
+        const next=score[zone-1]+dt;
+        score[zone-1]=next>=100-1e-8?100:next;
+      }
     }else{
       score.fill(0);
       for(const c of players)score[c.team-1]+=rule===0?Math.max(0,3-c.deaths):c.kills;

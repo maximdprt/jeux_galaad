@@ -1,0 +1,89 @@
+{
+  "errors": [],
+  "maps": [
+    {
+      "mapIndex": 0,
+      "ready": 4186,
+      "players": [
+        5,
+        5
+      ],
+      "shots": [
+        104,
+        56
+      ],
+      "fps": 122.5,
+      "p99ms": 29.2,
+      "worst": 33,
+      "long": 0,
+      "firstWorst": 100,
+      "cpu": 2.46,
+      "calls": 124.73,
+      "tris": 566316.76,
+      "buffer": [
+        1540,
+        1345
+      ],
+      "errors": []
+    },
+    {
+      "mapIndex": 1,
+      "ready": 3625,
+      "players": [
+        5,
+        5
+      ],
+      "shots": [
+        88,
+        57
+      ],
+      "fps": 119.2,
+      "p99ms": 33.3,
+      "worst": 42,
+      "long": 7,
+      "firstWorst": 33,
+      "cpu": 2.33,
+      "calls": 122.45,
+      "tris": 542282.73,
+      "buffer": [
+        1540,
+        1345
+      ],
+      "errors": []
+    },
+    {
+      "mapIndex": 2,
+      "ready": 3343,
+      "players": [
+        5,
+        5
+      ],
+      "shots": [
+        89,
+        61
+      ],
+      "fps": 121.4,
+      "p99ms": 29.2,
+      "worst": 38,
+      "long": 5,
+      "firstWorst": 33,
+      "cpu": 2.52,
+      "calls": 122.29,
+      "tris": 575241.08,
+      "buffer": [
+        1540,
+        1345
+      ],
+      "errors": []
+    }
+  ],
+  "screen": [
+    true,
+    1036,
+    905,
+    1707,
+    1067,
+    1.5,
+    "ANGLE (Intel, Intel(R) Graphics (0x00007D67) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+  ]
+}

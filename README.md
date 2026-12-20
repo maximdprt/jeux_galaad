@@ -1,19 +1,37 @@
 # GRAVIPOULPE
 
-FPS de territoire sur trois arènes plates. Peins le sol avec tes quatre alliés. Après trois minutes, la plus grande surface gagne.
+FPS 5v5 sur trois arènes de 80 × 96 avec deux étages au-dessus du sol. Survie donne trois vies par joueur. Élimination se gagne à 100 éliminations par équipe. Capture exige de tenir le centre 100 secondes cumulées, sans adversaire dans la zone. La glisse et la recharge sont disponibles sur tous les sols. Les projectiles ont une trajectoire propre à chaque arme.
+
+## Arsenal
+
+Requin, Dauphins, Manta, Espadon, Homard, Anguille et Hippocampe proposent chacun trois finitions. Obtiens 5 puis 15 éliminations avec une même arme pour débloquer B puis C. Clique sur la lettre dans la sélection des armes. Les déblocages restent dans le stockage local du navigateur sur cette adresse. Les skins ne changent aucune statistique.
+
+Le fichier atelier/arsenal/Visionneuse.html présente les 21 modèles. Le générateur Blender atelier/arsenal/build.py réutilise les primitives de atelier/blender/equipage.py. Les personnages animés de src/models viennent de atelier/blender/Jeu. Pour régénérer les icônes après modification des GLB, lance node qa/icons.mjs avant la compilation.
 
 ## Jouer
 
-Ouvre dist/index.html dans Chrome ou Edge après compilation. Choisis « Jouer contre des bots », ton arme et la carte, puis « C’est parti ». Les fichiers compilés fonctionnent hors ligne.
+Sur le portable Windows équipé de la RTX, double-clique sur **Jouer-RTX.cmd**. Le lanceur crée un profil Chrome dédié dans %LocalAppData%\Gravipoulpe\Profil-RTX et demande le GPU haute performance. Vérifie le nom du GPU dans le compteur en haut à gauche en partie. Alt + F4 ferme la fenêtre plein écran. Les sauvegardes des autres profils restent séparées.
+
+Pour jouer sans le lanceur, ouvre dist/index.html dans Chrome ou Edge après compilation. Choisis « Jouer contre des bots », ton arme et la carte, puis « C’est parti ». Les fichiers compilés fonctionnent hors ligne.
 
 - ZQSD ou WASD pour courir, souris pour viser, clic gauche pour tirer
-- Maj dans ton encre pour nager et recharger, Espace pour bondir, une deuxième fois en vol pour changer de direction. Maintiens Maj pendant la descente pour frapper le sol et projeter de l'encre
-- E pour le dash directionnel (2,4 s de recharge), clic droit maintenu pour le grappin
-- Tab pour les scores, Échap pour la pause
+- Maj pour glisser et recharger, Espace pour bondir, une deuxième fois en vol pour changer de direction. Maintiens Maj pendant la descente pour frapper le sol
+- E pour le dash directionnel (2,15 s de recharge), clic droit maintenu pour le grappin
+- F pour signaler une position pendant quatre secondes, Tab pour les scores, Échap pour la pause
+
+Le **Stand de tir** est accessible dans le menu solo après le choix de l’arme. Les trois cibles reviennent après 0,7 s et ne comptent pas pour les skins. Leurs distances de 5, 15 et 30 m sont mesurées depuis la position de départ.
+
+Après compilation, npm run bench:rtx lance les trois cartes en plein écran avec neuf bots et vérifie que Chrome utilise la RTX 5070 Ti. Ne pas changer de fenêtre pendant le test. Les mesures sont dans atelier/rtx-local.json.
 
 ## Développement
 
 Avec Node 22.20 ou compatible, exécute npm ci puis npm run build. npm run dev lance Vite. npm run qa compile puis lance deux clients Chrome dans un salon de test.
+
+## Mesures en plein écran
+
+Sous Windows avec Chrome et une RTX 5070 Ti, lance `npm run bench:matches` pour reconstruire le jeu et jouer automatiquement trois parties de Survie complètes dans un profil de test. Laisse la fenêtre au premier plan. Le script contrôle le GPU et les dimensions de l’écran, puis écrit les mesures après chaque résultat dans `atelier/Matchs-RTX.json`. Lance `node qa/report.mjs` pour actualiser [le bilan](atelier/Matchs-RTX.md). Les mesures ne sont pas celles du test court `bench:rtx`.
+
+Les trois sols sont préparés en parallèle par des workers au lancement. Les données 3D restent intégrées au HTML hors ligne dans des blocs séparés du JavaScript. Pour actualiser [la planche des modèles](atelier/Modeles-RTX.jpg), exécute `node qa/gallery.mjs` après la génération des icônes.
 
 ## Réseau local
 
@@ -39,8 +57,8 @@ Les modèles sont construits en three.js dans src/game/arsenal.js. Les vignettes
 
 ## Équipage et arsenal
 
-Chaque poulpe peut utiliser les neuf armes. Volt recharge son dash en 1,5 s. Perle double les soins pendant la nage. Atlas réduit les dégâts des attaques de 18 %. Nimbus peut sauter trois fois. Raja récupère 35 % du réservoir par élimination.
+Chaque poulpe peut utiliser les neuf armes. Volt recharge son dash en 1,5 s. Perle double les soins pendant la glisse. Atlas réduit les dégâts des attaques de 18 %. Nimbus peut sauter trois fois. Raja récupère 35 % du réservoir par élimination.
 
-Résonance rebondit une fois. Méduse touche un deuxième adversaire visible à moins de 6,5 unités de la première cible. Maintiens puis relâche le tir pour charger le disque guidé d’Éclipse. Naja tire trois projectiles par rafale.
+Résonance rebondit une fois. Anguille touche un deuxième adversaire visible à moins de 6,5 unités de la première cible. Maintiens puis relâche le tir pour charger le disque guidé d’Éclipse. Hippocampe tire trois projectiles par rafale.
 
-Les sources signalées par des losanges turquoise rechargent le réservoir. Docks Corail propose deux tremplins latéraux supplémentaires. Sur Prisme Abyssal, le double cercle violet délimite la zone de faible gravité.
+Les sources signalées par des losanges turquoise rechargent le réservoir. Docks Corail propose deux tremplins latéraux supplémentaires. Sur Prisme Abyssal, le cercle violet segmenté délimite la zone de faible gravité.

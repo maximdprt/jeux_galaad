@@ -1,28 +1,27 @@
 import * as THREE from 'three';
-import { softDotTexture } from '../util/textures.js';
 import { GLOBAL_UNIFORMS } from '../render/shaderMods.js';
 
 /**
  * Weapons. 0..2 are main weapons (pick one per match), 3 is the sub (ink bomb), 4 the special.
- * Every projectile paints the planet where it lands in its team's colour.
+ * Swept projectiles use collision radii independent of the visible shell.
  */
 export const WEAPONS = [
   {
-    id: 'squirt', name: 'Nautilus', kind: 'shooter',
-    speed: 56, gravity: 0.55, damage: 26, interval: 0.15, inkCost: 0.011,
-    spread: 0.036, radius: 0.14, life: 1.4, size: 0.24, paint: 1.05, drip: 0.5,
+    id: 'squirt', name: 'Dauphins', kind: 'shooter',
+    speed: 75, gravity: 0.13, damage: 23, interval: 0.127, inkCost: 0.011,
+    spread: 0.036, radius: 0.14, life: 1.05, size: 0.24, paint: 1.05, drip: 0.5,
     recoil: 0.01, shake: 0.04, sound: 'shootSquirt', stats: [2, 3, 2],
   },
   {
-    id: 'roller', name: 'Gyroflux', kind: 'roller',
+    id: 'roller', name: 'Manta', kind: 'shooter',
     // flick: fan of drops
-    speed: 25, gravity: 1.3, damage: 20, interval: 0.6, inkCost: 0.08, fan: 7, fanAngle: 0.7,
-    radius: 0.2, life: 1.6, size: 0.3, paint: 1.25, drip: 0,
+    speed: 38, gravity: .55, damage: 20, interval: 0.6, inkCost: 0.08, fan: 7, fanAngle: 0.7,
+    radius: 0.2, life: .93, size: 0.3, paint: 1.25, drip: 0,
     rollPaint: 1.35, rollCost: 0.11, rollDamage: 140, rollSpeedMul: 0.75,
     recoil: 0.03, shake: 0.12, sound: 'flick', stats: [1, 5, 4],
   },
   {
-    id: 'charger', name: 'Harpon boréal', kind: 'charger',
+    id: 'charger', name: 'Espadon', kind: 'charger',
     speed: 170, gravity: 0.05, damage: 40, chargeDamage: 100, chargeTime: 0.9, interval: 0.25,
     inkCost: 0.05, chargeCost: 0.13, radius: 0.12, size: 0.28, paint: 1.4, line: 0.75,
     rangeMin: 20, rangeMax: 62, chargeSpeedMul: 0.55, recoil: 0.04, shake: 0.18,
@@ -40,21 +39,21 @@ export const WEAPONS = [
     sound: 'specialActivate',
   },
   {
-    id: 'smg', name: 'Rafale corail', kind: 'shooter',
-    speed: 58, gravity: 0.58, damage: 22, interval: 0.07, inkCost: 0.008,
-    spread: 0.11, radius: 0.12, life: 0.9, size: 0.2, paint: 0.8, drip: 0.35,
+    id: 'smg', name: 'Requin', kind: 'shooter',
+    speed: 82, gravity: 0.09, damage: 16, interval: 0.084, inkCost: 0.008,
+    spread: 0.11, radius: 0.12, life: 0.64, size: 0.2, paint: 0.8, drip: 0.35,
     recoil: 0.006, shake: 0.025, sound: 'shootSquirt', stats: [1, 3, 2],
   },
   {
-    id: 'blaster', name: 'Canon abyssal', kind: 'blaster',
+    id: 'blaster', name: 'Homard', kind: 'blaster',
     speed: 34, gravity: 0.5, damage: 108, splash: 2.4, interval: 0.85, inkCost: 0.09,
     spread: 0.01, radius: 0.32, life: 0.55, size: 0.6, paint: 2.2, knock: 6,
     recoil: 0.06, shake: 0.22, sound: 'shootBomb', stats: [2, 2, 5],
   },
-  {id:'resonance',name:'Résonance',kind:'shooter',speed:43,gravity:.22,damage:42,interval:.29,inkCost:.029,radius:.16,size:.32,life:1.55,paint:1.55,drip:.5,recoil:.016,sound:'shootCharger'},
-  {id:'meduse',name:'Méduse',kind:'shooter',speed:39,gravity:.24,damage:32,interval:.24,inkCost:.026,radius:.22,size:.4,life:.56,paint:1.5,drip:.55,recoil:.01,sound:'shootSquirt'},
+  {id:'resonance',name:'Résonance',kind:'shooter',speed:56,gravity:.13,damage:42,interval:.29,inkCost:.029,radius:.16,size:.32,life:1.55,paint:1.55,drip:.5,recoil:.016,sound:'shootCharger'},
+  {id:'meduse',name:'Anguille',kind:'shooter',speed:50,gravity:.16,damage:32,interval:.24,inkCost:.026,radius:.22,size:.4,life:.56,paint:1.5,drip:.55,recoil:.01,sound:'shootSquirt'},
   {id:'eclipse',name:'Éclipse',kind:'charger',speed:39,gravity:.13,damage:42,chargeDamage:78,chargeTime:.85,interval:.34,inkCost:.055,chargeCost:.11,radius:.34,size:.55,paint:2.1,line:1.16,rangeMin:19,rangeMax:48,recoil:.045,sound:'shootCharger'},
-  {id:'naja',name:'Naja',kind:'shooter',speed:51,gravity:.5,damage:26,interval:.46,inkCost:.038,radius:.14,size:.23,life:1,paint:1.13,drip:.75,recoil:.021,sound:'shootSquirt'},
+  {id:'naja',name:'Hippocampe',kind:'shooter',speed:72,gravity:.16,damage:26,interval:.46,inkCost:.038,radius:.14,size:.23,life:1,paint:1.13,drip:.75,recoil:.021,sound:'shootSquirt'},
 ];
 export const BOMB = 3;
 export const MAIN_WEAPONS = [7,8,9,10,0,1,2,5,6];
@@ -92,21 +91,37 @@ export class Projectiles {
     this.wells = [];
     this.group = new THREE.Group();
     scene.add(this.group);
-    this.geo = new THREE.SphereGeometry(1, 12, 8);
-    this.boltGeo = new THREE.CylinderGeometry(0.05, 0.05, 1.6, 6);
-    this.boltGeo.rotateX(Math.PI / 2);
-    this.mats = new Map();
-    this.glowMats = new Map();
-    this.bombGeo = new THREE.SphereGeometry(0.3, 16, 12);
+    this.mats=new Map();
+    this.rounds=new Map();
   }
 
-  _mat(color) {
-    if (!this.mats.has(color)) this.mats.set(color, new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.9, roughness: 0.15 }));
-    return this.mats.get(color);
+  _round(w,color){
+    const key=w.id+color;
+    if(!this.rounds.has(key)){
+      // Tip along local +Z, copper jacket, enamel team bands and a recessed base.
+      const heavy=w.kind==='blaster',dart=w.kind==='charger';
+      const radius=heavy?.146:dart?.05:Math.min(.083,w.radius*.38);
+      const length=heavy?.76:dart?1.48:w.fan?.31:.57;
+      const jacket=0xffbb60,steel=0x304660,cap=0xfff0bd;
+      const profile=[[0,-.58,cap],[.55,-.58,cap],[.76,-.55,steel],[1,-.54,steel],
+        [1,-.46,jacket],[.84,-.45,jacket],[.84,-.39,steel],[1,-.38,steel],
+        [1,-.27,color],[1,.04,color],[1,.06,jacket],[1,.13,jacket],[.95,.15,color],
+        [.94,.27,color],[.86,.34,jacket],[.62,.45,jacket],[.26,.55,cap],[0,.58,cap]];
+      const geometry=new THREE.LatheGeometry(profile.map(([r,y])=>new THREE.Vector2(r*radius,y*length)),12);
+      const attr=geometry.attributes.position,colors=[],tint=new THREE.Color();
+      for(let i=0;i<attr.count;i++){
+        tint.set(profile[i%profile.length][2]);colors.push(tint.r,tint.g,tint.b);
+      }
+      geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+      geometry.rotateX(Math.PI/2);
+      this.rounds.set(key,geometry);
+    }
+    this.jacket??=new THREE.MeshStandardMaterial({vertexColors:true,metalness:.32,roughness:.27});
+    return new THREE.Mesh(this.rounds.get(key),this.jacket);
   }
-  _glow(color) {
-    if (!this.glowMats.has(color)) this.glowMats.set(color, new THREE.SpriteMaterial({ map: softDotTexture(), color, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending }));
-    return this.glowMats.get(color);
+  _mat(color){
+    if(!this.mats.has(color))this.mats.set(color,new THREE.MeshStandardMaterial({color,roughness:.25,metalness:.35}));
+    return this.mats.get(color);
   }
 
   /**
@@ -143,31 +158,39 @@ export class Projectiles {
       fuseT: 0,
       mesh,
       alive: true,
-      trailT: 0,
-      dripT: 0,
+      barrel:o.barrel,
       travelled: 0,
-      lineAcc: 0,
+
     };
     this.list.push(p);
     return p;
   }
 
+  // Compile projectile programs alongside the world before the opening volley.
+  prepare(colors){
+    for(const color of colors)for(const id of MAIN_WEAPONS){
+      const key=id+':'+color;
+      if(this.pool.has(key))continue;
+      const mesh=this._mesh(WEAPONS[id],color);
+      mesh.visible=false;
+      this.group.add(mesh);
+      this.pool.set(key,[mesh]);
+    }
+  }
+
   _mesh(w,color) {
     const mesh=new THREE.Group();
-    const geometry=w.kind==='charger'?this.boltGeo:
-      w.kind==='bomb'||w.kind==='special'?this.bombGeo:this.geo;
-    const core=new THREE.Mesh(geometry,this._mat(color));
-    if(geometry===this.geo)core.scale.set(w.radius,w.radius,w.radius*1.6);
-    const glow=new THREE.Sprite(this._glow(color));
-    glow.scale.setScalar(w.size*2.6);
-    if(w.id==='eclipse'){
+    if(w.id!=='eclipse')return this._round(w,color);
+    this.discGeo??=new THREE.SphereGeometry(1,20,10);
+    const core=new THREE.Mesh(this.discGeo,this._mat(color));
+    {
       core.scale.set(.34,.075,.34);
       this.rimGeo??=new THREE.TorusGeometry(.35,.04,6,24);
       const rim=new THREE.Mesh(this.rimGeo,this._mat('#ff933e'));
       rim.rotation.x=Math.PI/2;
       mesh.add(rim);
     }
-    mesh.add(core,glow);
+    mesh.add(core);
     return mesh;
   }
 
@@ -242,10 +265,6 @@ export class Projectiles {
         }
       }
 
-      // charger paints a line on the ground under its path
-      if (w.kind === 'charger') this._paintLine(p, _g, segLen);
-      else if (w.drip && p.life > 0.05) this._drip(p, _g, dt);
-
       if (hitBody) {
         p.pos.lerpVectors(p.prev, p.pos, hitT);
         this._impactBody(p, hitBody);
@@ -257,20 +276,17 @@ export class Projectiles {
       } else if (p.life > p.maxLife && w.kind === 'blaster') {
         this._explode(p, p.pos.clone(), _n.copy(p.vel).normalize().negate().clone());
       } else if (p.life > p.maxLife) {
-        if (w.kind === 'charger') {
-          // the end of a charged shot still splashes where it would fall
-          this._paintBelow(p.pos, p, w.paint * 0.8);
-        }
         p.alive = false;
       }
 
       if (p.alive) {
         p.mesh.position.copy(p.pos);
-        if (p.weapon!==9 && (w.kind === 'charger' || w.kind === 'shooter')) p.mesh.lookAt(_v.copy(p.pos).add(p.vel));
-        p.trailT -= dt;
-        if (p.trailT <= 0) {
-          p.trailT = 0.02;
-          this.fx.trail(p.pos, p.color, w.size * (w.kind === 'charger' ? 1.3 : 0.9), w.kind === 'charger' ? 0.35 : 0.16);
+        const blend=p.barrel?Math.max(0,1-p.travelled/5):0;
+        if(blend)p.mesh.position.addScaledVector(p.barrel,blend);
+        if(p.weapon!==9){
+          _v.copy(p.vel).normalize();
+          if(blend)_v.addScaledVector(p.barrel,-.2);
+          p.mesh.lookAt(_v.add(p.mesh.position));
         }
       }
     }
@@ -290,38 +306,14 @@ export class Projectiles {
     return {point:pos.clone().setY(0),normal:new THREE.Vector3(0,1,0)};
   }
 
-  _paintBelow(pos, p, radius) {
-    const gnd = this._groundBelow(pos, 3.2);
-    if (!gnd) return;
-    this.game.paintAt(gnd.point, radius, p.team, p.owner);
-  }
-
-  _paintLine(p, g, segLen) {
-    p.lineAcc += segLen;
-    while (p.lineAcc >= 1.1) {
-      p.lineAcc -= 1.1;
-      const back = p.lineAcc;
-      _d.copy(p.pos).addScaledVector(p.vel, -back / Math.max(1e-3, p.vel.length()));
-      this._paintBelow(_d, p, p.w.line * (0.7 + p.charge * 0.5));
-    }
-  }
-
-  _drip(p, g, dt) {
-    p.dripT -= dt;
-    if (p.dripT > 0) return;
-    p.dripT = 0.07;
-    this._paintBelow(p.pos, p, p.w.drip);
-  }
-
   _impactBody(p, c) {
     const w = p.w;
     const normal = _n.copy(p.vel).normalize().negate().clone();
     if (w.kind === 'bomb' || w.kind === 'blaster') { this._explode(p, p.pos.clone(), normal); return; }
     if (w.kind === 'special') { this._makeWell(p, p.pos.clone()); return; }
     p.alive = false;
-    this.fx.splash(p.pos, normal, p.color, w.kind === 'charger' ? 22 : 10, 6, c.body.gravity.acc);
+
     this.game.onProjectileHit(p, c, p.damage, _v.copy(p.vel).normalize().clone());
-    this._paintBelow(p.pos, p, w.paint * 0.8);
     if(p.weapon===8){
       let next=null,range=6.5;
       for(const other of this.game.combatants){
@@ -335,7 +327,6 @@ export class Projectiles {
           new THREE.MeshBasicMaterial({color:0xff94fd,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));
         this.group.add(arc);this.arcs.push(arc);
         this.game.onProjectileHit(p,next,22,_d.subVectors(next.renderPos,c.renderPos).normalize());
-        this._paintBelow(next.renderPos,p,1);
       }
     }
   }
@@ -346,7 +337,6 @@ export class Projectiles {
       p.bounced=true;
       p.vel.reflect(h.normal);
       p.pos.addScaledVector(h.normal,.12);
-      this._paintBelow(p.pos,p,w.paint);
       this.fx.sparkle(p.pos,'#80faff',10,3);
       return;
     }
@@ -364,19 +354,14 @@ export class Projectiles {
     if (w.kind === 'special') { this._makeWell(p, p.pos.clone().addScaledVector(h.normal, 2)); return; }
     if (w.kind === 'blaster') { this._explode(p, p.pos.clone(), h.normal.clone()); return; }
     p.alive = false;
-    const g = this.game.arena.gravityAt(p.pos, _g).acc.clone().multiplyScalar(0.5);
-    this.fx.splash(p.pos, h.normal, p.color, w.kind === 'charger' ? 14 : 6, 4.5, g);
-    if (h.kind === 'planet') this.game.paintAt(p.pos, w.paint * (w.kind === 'charger' ? 0.6 + p.charge * 0.5 : 1), p.team, p.owner);
-    else if (h.kind === 'obstacle') this._paintBelow(p.pos, p, w.paint);
-    else if (h.kind === 'anchor') this.fx.sparkle(p.pos, p.color, 4, 2);
+    this.fx.splash(p.pos,h.normal,0xc0cddd,3,2.4,_g.acc);
   }
 
   _explode(p, pos, normal) {
     p.alive = false;
     const w = p.w;
     const g = this.game.arena.gravityAt(pos, _g).acc.clone().multiplyScalar(0.4);
-    this.fx.explosion(pos, normal, p.color, w.splash, g);
-    this.game.paintAt(pos, w.paint, p.team, p.owner);
+    this.fx.cloud(pos,normal,0x8296ae,8,w.splash*.45,1.3);
     this.game.onExplosion(p, pos, w.splash, w.damage, w.knock);
   }
 
@@ -435,9 +420,7 @@ export class Projectiles {
         this.fx.explosion(well.pos, new THREE.Vector3(0, 1, 0), well.color, well.w.splash);
         this.fx.sparkle(well.pos, '#ffffff', 24, 9);
         // paint everything in reach: around the well and on the nearest ground
-        this.game.paintAt(well.pos, well.w.paint, well.team, well.owner);
         const gnd = this._groundBelow(well.pos, well.w.paint + 2);
-        if (gnd) this.game.paintAt(gnd.point, well.w.paint, well.team, well.owner);
         this.game.onExplosion({ owner: well.owner, team: well.team, weapon: SPECIAL, w: well.w, color: well.color }, well.pos, well.w.splash, well.w.damage, well.w.knock);
       }
     }

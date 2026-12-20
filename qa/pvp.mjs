@@ -38,6 +38,11 @@ try{
    for(let map=0;map<3;map++){
      start(2,map);
      const body=g.local.body;
+     const lift=g.arena.pads.find(p=>p.high);
+     body.placeAt(lift.pos.clone().setY(.55),body.up);
+     for(let i=0;i<214;i++)tick();
+     check(body.pos.y>10&&body.grounded,'upper gallery '+map+' '+body.pos.toArray());
+     body.padLock=false;
      const pad=g.arena.pads.find(p=>p.upper);
      body.placeAt(pad.pos.clone().setY(.55),body.up);
      for(let i=0;i<200;i++)tick();

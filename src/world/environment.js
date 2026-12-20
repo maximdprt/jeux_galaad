@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { GLOBAL_UNIFORMS } from '../render/shaderMods.js';
-import { softDotTexture } from '../util/textures.js';
 
 const SKY_VERT = /* glsl */ `
 varying vec3 vDir;
@@ -30,7 +29,7 @@ void main() {
   vec3 d = normalize(vDir);
   float h = d.y;
   vec3 col = mix(uMid, uTop, smoothstep(0.0, 1.0, h));
-  col = mix(col, uBottom, smoothstep(0.0, -0.9, h));
+  col = mix(col, uBottom, smoothstep(0.0, 0.9, -h));
   // light shafts from the surface, swaying
   float ang = atan(d.z, d.x);
   float rays = 0.0;
@@ -40,11 +39,6 @@ void main() {
   col += uGlow * rays * uRays;
   // sun disc glow (the far surface)
   col += uGlow * pow(max(h, 0.0), 28.0) * 0.55;
-  // distant bioluminescent specks
-  vec2 sp = vec2(ang * 40.0, h * 40.0);
-  float n = vnoise(sp * 3.0);
-  float star = smoothstep(0.92, 1.0, n) * smoothstep(0.3, -0.6, h);
-  col += vec3(0.3, 0.9, 1.0) * star * (0.5 + 0.5 * sin(uTime * 2.0 + n * 40.0));
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
 }`;
@@ -80,7 +74,7 @@ export class Environment {
     });
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(500, 48, 24), skyMat);
     this.sky.frustumCulled = false;
-    this.sky.renderOrder = -10;
+    this.sky.renderOrder = 1000;
     scene.add(this.sky);
 
     scene.fog = new THREE.FogExp2(0x0b3a58, 0.011);
@@ -92,83 +86,37 @@ export class Environment {
     this.key.castShadow = true;
     this.key.shadow.mapSize.set(2048, 2048);
     const sc = this.key.shadow.camera;
-    sc.left = -16; sc.right = 16; sc.top = 16; sc.bottom = -16;
-    sc.near = 1; sc.far = 80;
-    this.key.shadow.bias = -0.0006;
+    sc.left = sc.bottom = -63;
+    sc.right = sc.top = 63;
+    sc.near=1; sc.far=190;
+    sc.updateProjectionMatrix();
+    this.key.position.set(44,81,-29);
+    GLOBAL_UNIFORMS.uLightDir.value.copy(this.key.position).normalize();
+    this.key.shadow.autoUpdate=false;
+    this.key.shadow.bias=-.00015;
     this.key.shadow.normalBias = 0.04;
     scene.add(this.key);
     scene.add(this.key.target);
 
-    this.fill = new THREE.DirectionalLight(0x5fd0ff, 0.55);
+    this.fill = new THREE.DirectionalLight(0xfff6ee, 1.28);
+    this.fill.position.set(-5,3,6);
     scene.add(this.fill);
     scene.add(this.fill.target);
 
-    this._buildSnow();
+
     this.preset = null;
     this.setPreset('shallow');
   }
 
-  _buildSnow() {
-    const COUNT = 1800;
-    const BOX = 60;
-    const pos = new Float32Array(COUNT * 3);
-    const seed = new Float32Array(COUNT);
-    for (let i = 0; i < COUNT; i++) {
-      pos[i * 3] = (Math.random() - 0.5) * BOX;
-      pos[i * 3 + 1] = (Math.random() - 0.5) * BOX;
-      pos[i * 3 + 2] = (Math.random() - 0.5) * BOX;
-      seed[i] = Math.random();
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
-    this.snowUniforms = {
-      uTime: GLOBAL_UNIFORMS.uTime,
-      uCam: { value: new THREE.Vector3() },
-      uBox: { value: BOX },
-      uMap: { value: softDotTexture() },
-      uScale: { value: 400 },
-      uColor: { value: new THREE.Color(0.75, 0.95, 1.0) },
-    };
-    const mat = new THREE.ShaderMaterial({
-      uniforms: this.snowUniforms,
-      vertexShader: /* glsl */ `
-        attribute float aSeed;
-        uniform float uTime; uniform vec3 uCam; uniform float uBox; uniform float uScale;
-        varying float vA;
-        void main() {
-          vec3 p = position;
-          p += vec3(sin(uTime * 0.2 + aSeed * 30.0) * 1.2, -uTime * (0.25 + aSeed * 0.35), cos(uTime * 0.17 + aSeed * 20.0) * 1.2);
-          vec3 rel = mod(p - uCam + uBox * 0.5, uBox) - uBox * 0.5;
-          vec4 mv = modelViewMatrix * vec4(uCam + rel, 1.0);
-          float dist = -mv.z;
-          gl_PointSize = (0.05 + aSeed * 0.11) * uScale / max(dist, 0.1);
-          vA = smoothstep(uBox * 0.5, uBox * 0.25, length(rel)) * smoothstep(0.3, 2.0, dist) * (0.35 + 0.65 * aSeed);
-          gl_Position = projectionMatrix * mv;
-        }`,
-      fragmentShader: /* glsl */ `
-        uniform sampler2D uMap; uniform vec3 uColor; varying float vA;
-        void main() {
-          vec4 t = texture2D(uMap, gl_PointCoord);
-          gl_FragColor = vec4(uColor * 1.4, t.a * vA * 0.7);
-        }`,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    this.snow = new THREE.Points(geo, mat);
-    this.snow.frustumCulled = false;
-    this.scene.add(this.snow);
-  }
-
   setPreset(name) {
     const p = SKY_PRESETS[name] || SKY_PRESETS.shallow;
+    this.key.shadow.needsUpdate=true;
     this.preset = name;
     this.skyUniforms.uTop.value.set(p.top);
     this.skyUniforms.uMid.value.set(p.mid);
     this.skyUniforms.uBottom.value.set(p.bottom);
     this.skyUniforms.uGlow.value.set(p.glow);
-    this.skyUniforms.uRays.value = p.rays;
+    this.skyUniforms.uRays.value = .18*p.rays;
     this.scene.fog.color.set(p.fog);
     this.scene.fog.density = p.fogDensity;
     this.hemi.color.set(p.hemiSky);
@@ -190,26 +138,9 @@ export class Environment {
     pmrem.dispose();
   }
 
-  /** Key light rides with the camera so whatever we look at is readable. */
-  update(camera, focus, quality) {
-    const up = camera.up;
-    const back = new THREE.Vector3();
-    camera.getWorldDirection(back).negate();
-    const right = new THREE.Vector3().crossVectors(up, back).normalize();
-    const dir = new THREE.Vector3()
-      .copy(up).multiplyScalar(1.0)
-      .addScaledVector(back, 0.55)
-      .addScaledVector(right, 0.35)
-      .normalize();
-    GLOBAL_UNIFORMS.uLightDir.value.copy(dir);
-    this.key.position.copy(focus).addScaledVector(dir, 35);
-    this.key.target.position.copy(focus);
-    this.key.castShadow = quality !== 'low';
-    const fdir = new THREE.Vector3().copy(up).multiplyScalar(-0.6).addScaledVector(right, -0.8).normalize();
-    this.fill.position.copy(focus).addScaledVector(fdir, 20);
-    this.fill.target.position.copy(focus);
+  update(camera) {
+    // Unshadowed portrait fill follows the view, independently of the sun.
+    this.fill.position.set(-.35,.38,1).applyQuaternion(camera.quaternion);
     this.sky.position.copy(camera.position);
-    this.snowUniforms.uCam.value.copy(camera.position);
-    this.snowUniforms.uScale.value = this.renderer.domElement.height * 0.5 / Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
   }
 }
