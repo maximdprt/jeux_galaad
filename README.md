@@ -37,6 +37,14 @@ Les trois sols sont préparés en parallèle par des workers au lancement. Les d
 
 Sur un réseau privé de confiance, lance npm run lan sur une seule machine. Tous les joueurs ouvrent la même adresse HTTP affichée pour le réseau local. Crée un salon et partage son code. Les bots complètent les équipes. Garde le serveur et l’onglet hôte actifs. Ce relais local sans authentification ne doit pas être exposé sur Internet.
 
+## En ligne (Vercel)
+
+- Site : https://gravipoulpe.vercel.app (déployé automatiquement à chaque push sur `main`).
+- Build web : `npm run build:web` → `dist-web/` (assets séparés et hachés, cache immuable). Le build hors ligne en un seul fichier reste `npm run build` → `dist/index.html`.
+- Modèles : les GLB Blender d'origine (atelier/blender, atelier/arsenal, src/models) ne sont jamais servis. `npm run models` en fait des copies compressées meshopt dans `src/models/web/` (32 Mo → 8 Mo) ; relancer après chaque export Blender.
+- Multijoueur en ligne : pair à pair WebRTC (PeerJS). Le premier joueur d'un salon relaie les autres ; s'il part, un autre reprend. Le serveur PeerJS public ne sert qu'à la mise en relation. Pas de serveur de jeu à payer. Le LAN (`npm run lan`) reste disponible.
+- Skins : tous libres pendant les essais ; `?skins=lock` active le déblocage par points.
+
 ## Skins d'armes
 
 Sept familles animales habillent les armes existantes, avec trois skins chacune (A, B, C des planches d'atelier/arsenal). Le jeu reste le même : seul l'aspect change.
