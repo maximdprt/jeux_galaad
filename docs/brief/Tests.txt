@@ -1,0 +1,85 @@
+
+> gravipoulpe@1.0.0 qa
+> npm run build && node qa/courts.mjs && node qa/crew.mjs && node qa/pvp.mjs && node qa/lan.mjs
+
+
+> gravipoulpe@1.0.0 build
+> vite build
+
+vite v8.4.4 building client environment for production...
+transforming...
+✓ 65 modules transformed.
+rendering chunks...
+[plugin vite:singlefile] 
+
+[plugin vite:singlefile] Inlining: index-V_n-DESE.js
+[plugin vite:singlefile] Inlining: style-Cwslcnhp.css
+computing gzip size...
+dist/index.html  2,695.70 kB │ gzip: 1,531.62 kB
+
+✓ built in 282ms
+[
+  {
+    mapIndex: 0,
+    dash: 3.064999999999999,
+    grounded: true,
+    high: 4.1333333333333355,
+    landed: true,
+    painted: 1,
+    swimming: true,
+    launched: true,
+    finite: true,
+    coverage: { t1: 0.06587003670337004, t2: 0.07100433767100434 },
+    errors: []
+  },
+  {
+    mapIndex: 1,
+    dash: 3.064999999999999,
+    grounded: true,
+    high: 4.1333333333333355,
+    landed: true,
+    painted: 1,
+    swimming: true,
+    launched: true,
+    finite: true,
+    coverage: { t1: 0.06604685063394128, t2: 0.07393297850701742 },
+    errors: []
+  },
+  {
+    mapIndex: 2,
+    dash: 3.064999999999999,
+    grounded: true,
+    high: 4.1333333333333355,
+    landed: true,
+    painted: 1,
+    swimming: true,
+    launched: true,
+    finite: true,
+    coverage: { t1: 0.06408016877637131, t2: 0.05776793248945147 },
+    errors: []
+  }
+]
+[ 9, 0.8414705882352942, 28.918367346938776, [] ]
+[ 7, 0.9129999999999999, 14.46938775510204, [] ]
+[ 8, 0.8959999999999999, 6.673469387755103, [] ]
+[ 10, 0.9309999999999999, 6.081632653061225, [] ]
+{
+  healed: 50.5,
+  damage: 10.496000000000002,
+  triple: true,
+  reward: 0.44999999999999996,
+  bounced: true,
+  burst: 3,
+  chain: [ 79.52, 85.92 ],
+  curved: true,
+  errors: []
+}
+{
+  maps: [
+    [ 0, 5.95, 125, 7 ],
+    [ 1, 6.6499999999999995, 112, 9 ],
+    [ 2, 7.25, 119, 9 ]
+  ],
+  errors: []
+}
+LAN 5v5 OK

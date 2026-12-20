@@ -1,0 +1,25 @@
+PROMPTS DE CONCEPT ART — ARMES
+Les 7 planches PNG originales sont dans Jeu/atelier/arsenal. Pour reproduire une planche, remplace [DESIGN] par la description correspondante. Conserve les images livrées comme références prioritaires.
+
+Premium 3D game weapon concept sheet, portrait 4:5. Exactly THREE equal spacious horizontal rows, three radically different ORIGINAL model designs for the same underwater cartoon octopus FPS game. [DESIGN]. Upper row labeled A, middle B, bottom C with ONLY a single simple large white letter aligned left in each row, no other writing. Each weapon is an actual practical-looking stylized sci fi INK shooter with pistol grip, visible trigger guard and colored fluid tank integrated into the animal anatomy. Barrel points right, near side view slight 3/4 to see muzzle. Full model visible. Sculpted rounded smooth lacquered enamel, bright arcade colors, dark rubber grip, glossy metal, expressive stylized fierce animal eye details, subtle aqua rim light. High-end animated feature film product renders on seamless very dark navy studio backdrop, no hands, no characters, no scenery, no extra props, no logo. Clean, highly legible silhouette, controlled reflections and crisp detail.
+
+1. Requin.png
+compact shark submachine gun. A great white white and cobalt racing SMG with toothy jaw barrel shroud and swept dorsal fin; B aggressive black hammerhead shark SMG, broad horizontal twin eye front, orange gill vents, box magazine; C turquoise and purple whale shark with pearl dots, round drum and bulky rounded muzzle
+
+2. Dauphins.png
+paired dolphin pistols. Each row shows TWO complete identical handguns clearly separated side by side, slightly angled. A sleek cyan and white bottlenose dolphin with curved fin sight; B playful coral pink river dolphin with elegant long snout barrel and luminous pearl tank; C midnight blue and gold striped dolphin with twin fins and gold muzzle rings
+
+3. Manta.png
+manta ray scattergun. A broad sweeping navy manta wings forming horizontal triple muzzle, ice white belly; B violet stingray with long tail lever and two stacked barrels; C scarlet and pearl angular eagle ray with spotted wings and triangular rotating muzzle
+
+4. Espadon.png
+swordfish precision rifle with scope. A silver marlin needle barrel and huge sail fin blue stock; B purple gold swordfish rail sniper with magnetic floating segmented blade; C ice green translucent swordfish long rifle with articulated skeletal fins
+
+5. Homard.png
+lobster heavy ink cannon. A crimson lobster with huge opening pincers around a glowing orb barrel; B blue lobster bulky rotating drum cannon with gold armored claws; C pearl orange segmented lobster with asymmetrical huge snapping claw and piston
+
+6. Anguille.png
+electric eel chain lightning carbine. A yellow eel coiled around an electric blue glass tube; B two teal eels forming a tuning fork muzzle with electric arc; C neon magenta black eel shaped tesla coil bullpup with ring electrodes
+
+7. Hippocampe.png
+seahorse burst rifle. A red and gold curled tail stock, elegant crested muzzle; B pearl white ice blue sea dragon with transparent leaf fins and triple barrel; C emerald black armored seahorse with amber crystal segmented magazine and curled tail

@@ -1,0 +1,15 @@
+Direction artistique des poulpes
+Reprends la composition et la finition de References/Reference-originale.png. Grande tête ronde, peau humide brillante, taches naturelles, sourcils expressifs, iris colorés, huit tentacules enroulés, ventouses pêche en relief. Lumière sous-marine, reflets doux, détails propres de film d’animation. Les cinq images dans Jeu/atelier/poulpes priment pour les couleurs et les accessoires. La géométrie modifiable est dans Jeu/atelier/blender.
+
+Volt orange — bandeau noir, casque audio turquoise, traînées cyan.
+Perle menthe — coquillage nacré, perles, croix verte et nageoires roses.
+Atlas bleu cobalt — scaphandre laiton, lampe, protection dorée.
+Nimbus violet — lunettes d’aviateur, ailes blanches et or, halo.
+Raja framboise — couronne noire et or, rubis, bracelets et petites canines.
+
+Pistes de gameplay déjà discutées et non validées. Demande-moi avant de les implémenter. E pour la mobilité, F pour le sort, clic droit pour le grappin commun.
+Volt — double dash et surcharge électrique temporaire.
+Perle — déplacement sur une vague et zone de soin/recharge.
+Atlas — charge défensive et bouclier frontal mobile.
+Nimbus — triple saut avec vol plané et inversion de gravité temporaire dans une zone.
+Raja — téléportation courte vers une flaque alliée et siphon d’encre qui donne une armure temporaire.

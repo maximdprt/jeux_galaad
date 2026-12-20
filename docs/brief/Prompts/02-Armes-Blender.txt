@@ -1,0 +1,14 @@
+Modélise dans Blender les variantes que j’ai validées dans les sept planches d’atelier/arsenal. Mon choix, à compléter, est Requin __ / Dauphins __ / Manta __ / Espadon __ / Homard __ / Anguille __ / Hippocampe __. Si une lettre manque, attends mon choix pour cette famille.
+
+Respecte les silhouettes et les palettes de la ligne choisie. Fais des volumes 3D continus aux arêtes arrondies, surfaces lisses, yeux expressifs, nageoires, réservoirs d’encre visibles, mécanique crédible de jouet futuriste. Garde le centre de l’écran libre en vue FPS. Détaille surtout le dos de l’arme, les côtés et le haut visibles à la première personne. Prévois ancrages de bouche, poignées et pièces mobiles nommés. Un fichier Blender modifiable, un GLB FPS, un GLB distant allégé, des rendus de face, profil et vue FPS, puis une visionneuse. Contrôle les normales, le pivot et le poids. Anime recul, tir, recharge et pièces propres à chaque animal.
+
+Propositions à tester, aucun équilibrage définitif
+Requin — rafale continue rapide, dispersion croissante, courte portée.
+Dauphins — tirs alternés, grande mobilité, précision limitée à longue distance.
+Manta — éventail de projectiles, gros impact à proximité, faible portée.
+Espadon — tir de précision chargé, cadence lente et visée annoncée.
+Homard — projectile lent à fort recul et petite zone d’impact, sans grenade ni mine.
+Anguille — un rebond électrique vers une deuxième cible proche, dégâts secondaires réduits.
+Hippocampe — trois projectiles par rafale, précis à moyenne distance avec une pause entre les rafales.
+
+Intégration dans src/game/weapons.js, weaponMeshes.js, viewmodel.js, game.js, courtBot.js, ui/ui.js et core/net.js. Vérifie les identifiants réseau et le type d’arme des bots. Ne réutilise pas les indices 3 et 4 des anciens pouvoirs. Valide tirs, portée, visibilité, coût, cadence, animations et synchronisation entre deux clients. Ne change pas les performances en fonction d’une simple variante esthétique.

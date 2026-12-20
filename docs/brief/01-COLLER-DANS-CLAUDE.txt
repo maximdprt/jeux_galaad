@@ -1,0 +1,30 @@
+Tu reprends GRAVIPOULPE, mon FPS 3D original de poulpes, en tant que développeur gameplay, artiste Blender et spécialiste Three.js. Réponds-moi en français. Je veux jouer rapidement à chaque itération. Modifie le projet existant, vérifie le résultat dans le jeu, puis donne-moi le build local et des captures réelles. Garde les modifications locales. Pas de publication ni de push sans demande.
+
+OÙ REPRENDRE
+Dans cette archive, travaille dans Jeu/. Si je te donne le dépôt ouvert, sa racine correspond à Jeu/. Dépôt historique https://github.com/maximdprt/jeux_galaad.git. Le code local fourni est prioritaire, il contient des modifications non publiées. Ne le remplace pas par un clone. Les anciens README et GAME_BIBLE peuvent mentionner des règles abandonnées.
+Le build jouable autonome est Jeu/dist/index.html. Node, npm ci, npm run dev, npm run build, npm run qa. Sous Windows npm.cmd si nécessaire. Les tests utilisent Chrome installé et playwright-core. Pour le LAN, npm run lan. Aucun node_modules dans l’archive. Blender 5.2 a été utilisé sous Windows.
+
+MON OBJECTIF
+Un FPS 5 contre 5 très fluide, arcade et lisible. Arènes plates sous-marines avec de la hauteur, étages, tours, passages inférieurs, tremplins, grappin tentaculaire court, double saut, dash directionnel E, nage et recharge dans son encre. Je veux conserver l’identité originale. Pas de planètes, de bombe, de trou noir ou de victoire à la surface peinte. Bots accessibles, déplacement nerveux mais maîtrisable. Priorité au jeu réel, aux collisions, à la lisibilité et aux performances. L’encre sert encore à la mobilité.
+
+PRIORITÉ 1 — MES CHOIX D’ARMES
+Ouvre les sept PNG dans atelier/arsenal. Trois designs par planche, A en haut, B au milieu et C en bas. Je n’ai pas encore choisi. Si je ne donne pas mes lettres, demande-les en une fois. Ne choisis pas à ma place et ne construis pas les 21 modèles. Si j’ai déjà donné certaines lettres, commence par les choix validés. En attendant tu peux avancer sur les tests, les menus et le gameplay.
+Ordre des réponses
+1. Requin — pistolet mitrailleur
+2. Dauphins — paire de pistolets, un de chaque côté en vue FPS
+3. Manta — fusil à dispersion
+4. Espadon — fusil de précision
+5. Homard — canon lourd
+6. Anguille — carabine à arc électrique
+7. Hippocampe — fusil à rafales
+Les 7 familles sont des propositions visuelles. Seules les armes existantes sont jouables. Les quatre GLB à la racine d’atelier représentent un ancien arsenal. Consulte Prompts/02-Armes-Blender.txt pour la production. Conserve une version jouable avant de remplacer les armes.
+
+PRIORITÉ 2 — PERSONNAGES
+La référence de style initiale est References/Reference-originale.png. Les cinq illustrations sont dans atelier/poulpes. Les véritables rendus et modèles Blender, le fichier Gravipoulpe.blend et le script equipage.py sont dans atelier/blender. Visionneuse.html permet de les examiner en animation. Les GLB haute définition sont dans ce dossier, les cinq GLB plus légers dans atelier/blender/Jeu. Chaque rig a 43 os avec 5 os par bras et une boucle de nage. Les matériaux emploient des couleurs de sommets Pigment. Les GLB ne sont pas encore intégrés au moteur. Le jeu utilise encore src/game/octopusModel.js, crew.js et les portraits WebP du menu.
+Intègre les modèles légers avec un cache, SkeletonUtils.clone et un mixer par personnage. Aligne échelle, axe, sol, visée et arme sur le corps physique existant. Préserve l’identification des équipes, les effets de dégâts, les noms, la nage, les éliminations et les réapparitions. Vérifie le poids du build autonome et les performances avant de retirer l’ancien rendu. Prévoir des animations distinctes pour le déplacement, le tir et la prise des armes. Les 5 passifs actuels sont le dash plus fréquent de Volt, le soin en nage de Perle, la résistance d’Atlas, le triple saut de Nimbus et le gain d’encre de Raja. Aucun nouveau sort actif n’a été validé. Voir Prompts/04-Poulpes.txt.
+
+PRIORITÉ 3 — BUILD PVP ET ÉQUILIBRAGE
+Les 3 modes sont déjà codés dans src/game/pvp.js, game.js, ui/ui.js et core/net.js. Survie correspond à rule 0, trois vies individuelles, élimination définitive et vue équipe. Élimination correspond à rule 1, première équipe à 100 éliminations. Capture correspond à rule 2, cercle au centre, 100 secondes cumulées sans adversaire dans la zone, arrêt en cas de contestation. Pas de limite de temps pour départager. Les dégâts de base sont multipliés par 0,64 en Survie et 0,81 ailleurs avant la résistance d’Atlas. C’est une première passe d’équilibrage. Vérifie le temps nécessaire pour tuer, le coût d’encre, les armes à charge, la dispersion et les angles de tir.
+Les trois arènes 64 × 80 sont dans src/world/courts.js. Étages à 5,4 / 6,1 / 6,7, tremplins, protection des bases, chemins en hauteur. Les bots actifs utilisent src/game/courtBot.js. L’encre au sol est dans src/world/courtPaint.js. Vérifie notamment les accès aux étages, les angles morts et les matchs complets quand un seul bot reste en vie. Vérifie le menu sur petit écran, la difficulté en bas du formulaire, le contraste de la sélection, la lecture du score et la caméra spectateur après la troisième mort. Vérifie que le chrono historique ne déclenche aucun événement indésirable.
+La dernière exécution de npm run qa est passée. Voir Tests.txt. Tests de déplacement, des capacités et des armes, des trois victoires, de la zone contestée, des étages, de la présence des bots au centre. LAN testé avec deux clients Chrome et des bots, en Élimination avec score de fin simulé. Il reste à tester Survie et Capture en LAN, la reconnexion, les départs, la migration d’hôte, et des matchs entiers sans forcer le score. Aucun FPS garanti. Mesure les temps de frame, les allocations, les appels de rendu et les triangles en situation 5v5. Vérifie le coût des GLB et des effets. Les scripts qa/perf.mjs et qa/pvp.mjs peuvent servir de départ.
+Pour chaque étape, annonce ce qui a vraiment été testé. Ne confonds pas illustrations, modèles Blender, exports et captures du jeu.

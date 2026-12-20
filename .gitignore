@@ -24,3 +24,4 @@ Thumbs.db
 
 # Captures QA
 qa/captures/
+qa/runs/

@@ -1,0 +1,30 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gravipoulpe · Atelier</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:32px 5vw 60px;max-width:1280px;background:#041329;color:#eefaff;font:16px/1.5 system-ui}header{background:linear-gradient(90deg,#061734ed,transparent),url(Jeu/src/ui/abysses.webp) center/cover;padding:5%;border-radius:24px}h1{font-size:clamp(28px,6vw,74px);letter-spacing:-.05em;line-height:1;margin:16px 0 32px}small{font-weight:bold;letter-spacing:.14em;color:#70f5df}a,button{display:inline-block;background:#16365a;color:white;border:0;border-radius:12px;padding:12px 18px;font:inherit;font-weight:bold;text-decoration:none;cursor:pointer;margin:3px}a:first-of-type,button[aria-pressed=true]{background:#76f6da;color:#031932}a:hover,button:hover{outline:2px solid #fff}h2{margin:34px 0 0;font-size:30px}p{color:#b4cfe5}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:18px}article{padding:14px;border:1px solid #234667;background:#0a2141;border-radius:18px}h3{margin:0 0 12px}img{width:100%;border-radius:10px;display:block}article a:first-of-type{background:none;padding:0;display:block}nav{display:flex;margin-top:8px}nav button{flex:1}textarea{width:100%;padding:16px;background:#102b4b;border:1px solid #39618d;color:white;border-radius:12px;font:inherit}output{color:#76f6da}
+</style>
+<header><small>ATELIER  /  5 CONTRE 5</small><h1>GRAVIPOULPE</h1>
+<a href="Jeu/dist/index.html" target="_blank">▶ Jouer</a>
+<a href="Jeu/atelier/blender/Visionneuse.html" target="_blank">Équipage 3D</a>
+<a href="Jeu/atelier/Visionneuse.html" target="_blank">Ancien arsenal</a>
+<a href="01-COLLER-DANS-CLAUDE.txt" target="_blank">Brief Claude</a></header>
+<h2>Choisis ton arsenal</h2><p>A en haut, B au milieu, C en bas. Clique sur une planche pour l’agrandir ou sur une lettre sélectionnée pour l’annuler. Ces choix préparent le brief de modélisation.</p>
+<section></section><h2>À ajouter au brief</h2><p>Copie tes choix avant de fermer cette page.</p>
+<textarea readonly rows="4"></textarea><button id="copy">Copier les choix</button> <output></output>
+<script>
+const names=['Requin','Dauphins','Manta','Espadon','Homard','Anguille','Hippocampe'], choices={}, box=document.querySelector('textarea'), statusBox=document.querySelector('output');
+function refresh(){
+box.value='Mes choix de modèles pour Gravipoulpe : '+names.map(n=>n+' — '+(choices[n]||'à décider')).join(', ')+'. Travaille uniquement sur les variantes validées.';
+statusBox.textContent=Object.values(choices).filter(Boolean).length+' / 7';
+}
+names.forEach((name,i)=>{
+const card=document.createElement('article'),url='Jeu/atelier/arsenal/'+name+'.png';
+card.innerHTML='<h3>0'+(i+1)+' · '+name+'</h3><a target="_blank" href="'+url+'"><img loading="lazy" alt="Planche '+name+'" src="'+url+'"></a><nav></nav>';
+for(const letter of 'ABC'){
+const b=document.createElement('button');b.textContent=letter;b.setAttribute('aria-pressed','false');b.setAttribute('aria-label',name+' '+letter);
+b.onclick=()=>{choices[name]=choices[name]===letter?'':letter;for(const btn of card.querySelectorAll('button'))btn.setAttribute('aria-pressed',String(btn.textContent===choices[name]));refresh()};
+card.querySelector('nav').append(b)}
+document.querySelector('section').append(card)});
+refresh();
+document.querySelector('#copy').onclick=async()=>{box.select();try{await navigator.clipboard.writeText(box.value);statusBox.textContent='Copié !'}catch{statusBox.textContent='Texte sélectionné · ⌘C ou Ctrl+C'}};
+</script></html>
