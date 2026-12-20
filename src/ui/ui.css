@@ -2380,3 +2380,24 @@
 .gpui .gp-opts{gap:10px}
 .gpui .gp-rule .gp-seg__opt span{font-size:clamp(13px,1.3vw,16px)}
 @media(max-height:850px){.gpui .gp-screen--solo .gp-map__thumb{max-width:83px}.gpui .gp-screen--solo .gp-map__blurb{display:none}.gpui .gp-screen--solo .gp-map{padding:4px 9px}}
+
+.gpui .gp-skins:not([hidden]){display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:14px;color:#c5e1f4}
+.gpui .gp-skins button{background:#102b47;color:white;border:1px solid #477594;border-radius:12px;padding:7px 12px;font:inherit;cursor:pointer}
+.gpui .gp-skins button:disabled{opacity:.68;cursor:default}
+.gpui .gp-skins button[aria-pressed=true]{background:#51fbea;color:#031226}
+.gpui .gp-rule .gp-seg__opt:has(:checked) span{color:#031226}
+.gpui .gp-rule .gp-seg__opt:not(:has(:checked)) span{color:white}
+
+.gpui .gp-skins button{display:inline-flex;align-items:center;gap:6px;padding:2px 9px;font-weight:700}
+.gpui .gp-skins button img{width:50px;height:30px;object-fit:contain;filter:drop-shadow(0 2px 2px #001b35aa)}
+.gpui .gp-skins button:enabled:hover{border-color:#bafffa}
+@media(max-width:950px),(max-height:700px){.gpui .gp-skins button img{width:32px;height:22px}.gpui .gp-skins button{padding:4px 6px}}
+
+@media (min-width:1000px) and (max-height:850px){
+  .gpui .gp-screen--solo .gp-opts .gp-maps__grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .gpui .gp-screen--solo .gp-opts .gp-map{flex-direction:column;padding:5px;gap:4px;text-align:center}
+  .gpui .gp-screen--solo .gp-map__name{font-size:15px}
+}
+
+/* Keep the small moving gauges independent of the static HUD. */
+.gpui.is-ingame :is(.gp-hp__ghost,.gp-hp__fill,.gp-tank__fill,.gp-dash i,.gp-xh__l) { will-change: transform; }

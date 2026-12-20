@@ -1,9 +1,10 @@
+import {marine,skin} from './fleet.js';
 import * as THREE from 'three';
 import { enamelTexture } from '../util/textures.js';
 const gunIds=[0,1,2,5,6,7,8,9,10];
 import { WEAPON_MESH_BY_TYPE, fitInstruments, batchWeapon } from './weaponMeshes.js';
 import { addRim } from '../render/shaderMods.js';
-import { tentacleSkinTexture, softDotTexture, sparkleTexture } from '../util/textures.js';
+import { tentacleSkinTexture } from '../util/textures.js';
 
 /*
  * First-person viewmodel: the active ink blaster held by the player's right tentacle
@@ -25,7 +26,7 @@ const damp = (lambda, dt) => 1 - Math.exp(-lambda * dt);
 
 // ---- layout (camera space, metres-ish) -------------------------------------------------------
 const WEAPON_SCALE = 0.6;
-const GUN_POS = new THREE.Vector3(0.25, -0.16, -0.47);
+const GUN_POS = new THREE.Vector3(0.27, -0.185, -0.47);
 const GUN_ROT = new THREE.Vector3(0.03, 0.03, 0.0); // pitch, yaw, roll: muzzle converges on the crosshair
 // per-weapon tweak of the rest pose (long harpoon sits a bit further back, fat bomber a bit lower)
 const GUN_OFFSET = [
@@ -58,7 +59,7 @@ const HELIX_PHI0 = -0.75;
 const N_ARM = 14;
 const N_HELIX = 34;
 const N_LEFT = 30;
-const RING = 10;
+const RING = 18;
 const SUCKER_V = 0.23; // centre of the sucker band of tentacleSkinTexture (canvas rows 0.68/0.86, flipped by flipY)
 
 const R_BASE = new THREE.Vector3(0.5, -0.6, 0.06);
@@ -269,22 +270,6 @@ export class Viewmodel {
     for (let j = 0; j < 6; j++) this.lc.push(new THREE.Vector3());
     this.grDir = new THREE.Vector3(0, 0, -1);
 
-    // ---- muzzle flash
-    this.flash = new THREE.Group();
-    this.flashGlow = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: softDotTexture(), color: 0xffffff, blending: THREE.AdditiveBlending,
-      transparent: true, depthWrite: false, depthTest: false, opacity: 0, fog: false,
-    }));
-    this.flashStar = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: sparkleTexture(), color: 0xffffff, blending: THREE.AdditiveBlending,
-      transparent: true, depthWrite: false, depthTest: false, opacity: 0, fog: false,
-    }));
-    this.flashGlow.renderOrder = 5;
-    this.flashStar.renderOrder = 6;
-    this.flashLight = new THREE.PointLight(0xffffff, 0, 1.6, 2);
-    this.flash.add(this.flashGlow, this.flashStar, this.flashLight);
-    this.flash.visible = false;
-    this.gun.add(this.flash);
 
     // ---- state
     this.weapons = [];
@@ -300,10 +285,6 @@ export class Viewmodel {
     this.switchT = 1; // 0..1 progress, 1 = done
     this.reloadT = -1;
     this.reloadDur = 1;
-    this.flashT = 0;
-    this.flashLife = 0.07;
-    this.flashSize = 0.2;
-    this.flashPow = 2;
     this.inkPulse = 0;
     this.boltT = 1; // 0 hidden .. 1 seated
     this.boltDelay = 0;
@@ -365,7 +346,7 @@ export class Viewmodel {
     for (const w of this.weapons) {
       if(!w) continue;
       this.gun.remove(w.mesh);
-      w.mesh.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
+      if(w.mesh.userData.marine)w.ink.geometry.dispose();else w.mesh.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
       for (const m of w.mats) m.dispose();
     }
     this.weapons = new Array(gunIds.length);
@@ -373,17 +354,17 @@ export class Viewmodel {
     this._ensureWeapon(this.weaponIndex);
     this.weapons[this.shown].mesh.visible=true;
 
-    const fc = _col.set(this.color).lerp(new THREE.Color(0xffffff), 0.35);
-    this.flashGlow.material.color.copy(fc);
-    this.flashLight.color.copy(fc);
-    this.flashStar.material.color.set(0xffffff).lerp(fc, 0.3);
   }
 
   _ensureWeapon(slot) {
-    if(this.weapons[slot]) return;
+    const old=this.weapons[slot];
+    if(old){
+      if(!old.mesh.userData.marine||old.mesh.userData.skin===skin(gunIds[slot]))return;
+      old.mesh.removeFromParent();old.ink.geometry.dispose();old.mats.forEach(m=>m.dispose());
+    }
     const i=gunIds[slot], ink=new THREE.Color(this.color);
-      const mesh = WEAPON_MESH_BY_TYPE[i](ink.clone());
-      if(i<7)fitInstruments(mesh,i);
+      const mesh = marine(i,skin(i),true)||WEAPON_MESH_BY_TYPE[i](ink.clone());
+      if(i<7&&!mesh.userData.marine)fitInstruments(mesh,i);
       batchWeapon(mesh);
       mesh.scale.setScalar(WEAPON_SCALE);
       // private, wetter copies of the shared materials (this scene has its own lights)
@@ -423,7 +404,7 @@ export class Viewmodel {
         o.castShadow = false;
         o.receiveShadow = false;
       });
-      mesh.visible = false;
+      mesh.visible = slot===this.shown;
       this.gun.add(mesh);
       const ud = mesh.userData;
       const bolt = ud.bolt || null;
@@ -452,6 +433,11 @@ export class Viewmodel {
     this.scene.environment = texture || null;
   }
 
+  setPilot(color){
+    this.tentMat.map=tentacleSkinTexture(color);
+    this.tentMat.sheenColor.set(color);
+    this.tentMat.userData.rim.uRimColor.value.set(color);
+  }
   setColor(hex) {
     const c = toHexString(hex);
     if (c === this.color && this.weapons.length) return;
@@ -466,8 +452,8 @@ export class Viewmodel {
   // ---------------------------------------------------------------------------------- actions
   setWeapon(index) {
     index = gunIds.indexOf(index); if (index < 0) index = 0;
-    if (index === this.weaponIndex) return;
     this._ensureWeapon(index);
+    if (index === this.weaponIndex) return;
     this.weaponIndex = index;
     // restart the lower/raise from wherever the gun currently is
     if (this.switchT >= 1) this.switchT = 0;
@@ -486,15 +472,9 @@ export class Viewmodel {
     sv[RROT] = k.rot * 2;
     sv[RYAW] += (Math.random() - 0.5) * k.rot * 9;
     sv[LAND] -= k.y * 30;
-    this.flashT = 1;
-    this.flashLife = k.life;
-    this.flashSize = k.flash;
-    this.flashPow = k.light;
-    this.flashStar.material.rotation = Math.random() * TAU;
     this.inkPulse = 1;
     const w = this.weapons[i];
-    this.flash.position.copy(w.muzzle.position).multiplyScalar(WEAPON_SCALE);
-    this.flash.position.z -= 0.012;
+    if(i===0&&w.mesh.userData.marine)this.alt=!this.alt;
     if (w.bolt) {
       this.boltT = 0;
       this.boltDelay = 0.42;
@@ -577,7 +557,6 @@ export class Viewmodel {
         this.shown = this.weaponIndex;
         this.weapons[this.shown].mesh.visible = true;
         this.boltT = 1;
-        this.flashT = 0;
         sp[RZ] = sp[RROT] = sv[RZ] = sv[RROT] = 0;
       }
       const p = this.switchT;
@@ -587,7 +566,7 @@ export class Viewmodel {
     const wi = this.shown;
     const w = this.weapons[wi];
     const parts = w.mesh.userData;
-    if(parts.animate)parts.animate(dt,s.time,this.charge,this.inkPulse);
+    if(parts.animate)parts.animate(dt,t,this.charge,this.inkPulse);
     if(parts.needle)parts.needle.rotation.z = 2.23 - 4.46 * ammoFrac;
     if (parts.drum) parts.drum.rotation.x -= dt * (3 + 15 * speed + 18 * this.inkPulse);
     if (parts.chargeInk) {
@@ -627,7 +606,7 @@ export class Viewmodel {
     // ---- gun rig transform
     const g = this.gun;
     const off = GUN_OFFSET[wi] || GUN_OFFSET[0];
-    const relicYaw=wi>=5?.28:0;
+    const relicYaw=parts.marine?(wi===0?0:.24):wi>=5?.28:0;
     g.position.set(
       (GUN_POS.x + off.x + relicYaw*.18) * this.ax + bobX + sp[SX] - rl * 0.075 + breath2 * 0.0016,
       GUN_POS.y + off.y + bobY + sp[SY] + sp[LAND] + breath * 0.0034 - rl * 0.012 - pump * 0.012 - sw * 0.36,
@@ -638,6 +617,12 @@ export class Viewmodel {
       (GUN_ROT.y+relicYaw) * this.ax + sp[RYAW] - sp[SX] * 2.2 + rl * 0.18 - bobX * 1.0 + sw * 0.25,
       GUN_ROT.z + rl * 0.72 + pump * 0.05 - sp[SX] * 1.6 + bobX * 1.6 + sp[RYAW] * 0.6 - sw * 0.35
     );
+    if(wi===0&&parts.marine){
+      const other=w.mesh.children[2];
+      other.position.x=-2*g.position.x/WEAPON_SCALE;
+      other.rotation.y=-2*g.rotation.y;
+      other.position.z=this.alt?.064*this.inkPulse:0;
+    }
     g.updateMatrix();
 
     // ---- ink tank, bolt, muzzle flash
@@ -677,21 +662,6 @@ export class Viewmodel {
         if (b === w.ink) b.scale.setScalar(bk > 0.02 ? (0.6 + 0.4 * e) * pulse : 1);
       }
     }
-    if (this.flashT > 0) {
-      this.flashT = Math.max(0, this.flashT - dt / this.flashLife);
-      const f = this.flashT;
-      const size = this.flashSize * (0.75 + (1 - f) * 0.6);
-      this.flash.visible = f > 0;
-      this.flashGlow.scale.set(size, size, 1);
-      this.flashGlow.material.opacity = f * 0.95;
-      this.flashStar.scale.set(size * 1.35, size * 1.35, 1);
-      this.flashStar.material.opacity = f * f;
-      this.flashLight.intensity = f * this.flashPow;
-    } else if (this.flash.visible) {
-      this.flash.visible = false;
-      this.flashLight.intensity = 0;
-    }
-
     // ---- sucker glow when the ink gauge is full
     const full = smooth(0.9, 1, inkFrac);
     this.glow += (full - this.glow) * damp(5, dt);
@@ -699,6 +669,9 @@ export class Viewmodel {
 
     this._updateRight(sw, rl);
     this._updateLeft(dt, rl, pump, bobX, bobY);
+    if(!this.mirrorArm){this.mirrorArm=new THREE.Mesh(this.right.mesh.geometry,this.right.mesh.material);this.mirrorArm.scale.x=-1;this.mirrorArm.frustumCulled=false;this.root.add(this.mirrorArm)}
+    this.mirrorArm.visible=wi===0&&!!parts.marine;
+    this.left.mesh.visible=!this.mirrorArm.visible;
   }
 
   /** Right tentacle: arm from the bottom-right corner, then two spiral turns around the grip. */
@@ -863,13 +836,11 @@ export class Viewmodel {
   dispose() {
     for (const w of this.weapons) {
       if(!w) continue;
-      w.mesh.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
+      if(w.mesh.userData.marine)w.ink.geometry.dispose();else w.mesh.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
       for (const m of w.mats) m.dispose();
     }
     this.right.dispose();
     this.left.dispose();
     this.tentMat.dispose();
-    this.flashGlow.material.dispose();
-    this.flashStar.material.dispose();
   }
 }

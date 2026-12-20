@@ -15,7 +15,7 @@ export function reef(scene,map){
   };
   // Sculpted antler corals outside the collision walls. Static geometry is batched by Arena.
   for(let i=0;i<38;i++){
-    const a=2*Math.PI*i/38,x=52*Math.cos(a),z=60*Math.sin(a);
+    const a=2*Math.PI*i/38,x=61*Math.cos(a),z=69*Math.sin(a);
     const h=(4+9*rng())*(map.music===3?1.4:1);
     add(new T.DodecahedronGeometry(4),dark,x,-1,z).scale.y=.6;
     for(let j=-1;j<=1;j++){
@@ -36,7 +36,7 @@ export function reef(scene,map){
       pieces.push(new T.SphereGeometry(k,8,5).scale(.48,.65,1.7).translate(x,y,z));
       pieces.push(new T.ConeGeometry(k*.75,k*1.25,4).rotateX(s*Math.PI/2).translate(x,y,z-s*k*1.7));
     }
-    const fish=add(mergeGeometries(pieces),s>0?pearl:coral,s*38,6,-5,drifting);
+    const fish=add(mergeGeometries(pieces),s>0?pearl:coral,s*46,6,-5,drifting);
 
     schools.push(fish);
     for(const geo of pieces)geo.dispose();

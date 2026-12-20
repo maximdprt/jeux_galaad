@@ -155,8 +155,8 @@ export class Body {
     // ---------- squid / swim state
     const wasSwimming = this.swimming;
     this.inkUnder = input.inkUnder || 0;
-    this.squid = !!input.swimHeld && g.state !== 'attached';
-    if (this.squid && this.grounded && this.inkUnder === 1) this.swimGrace = 0.12;
+    this.squid = !!input.swimHeld && !input.fireHeld && g.state !== 'attached';
+    if (this.squid && this.grounded) this.swimGrace = 0.12;
     else this.swimGrace = Math.max(0, this.swimGrace - dt);
     this.swimming = this.squid && this.grounded && this.swimGrace > 0;
     if (this.swimming && !wasSwimming) this.events.push({ type: 'dive' });

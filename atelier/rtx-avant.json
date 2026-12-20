@@ -1,0 +1,89 @@
+{
+  "errors": [],
+  "maps": [
+    {
+      "mapIndex": 0,
+      "ready": 3722,
+      "players": [
+        5,
+        5
+      ],
+      "shots": [
+        89,
+        68
+      ],
+      "fps": 229.9,
+      "p99ms": 8.3,
+      "worst": 200,
+      "long": 2,
+      "firstWorst": 267,
+      "cpu": 2.12,
+      "calls": 122,
+      "tris": 560367.47,
+      "buffer": [
+        1821,
+        1138
+      ],
+      "errors": []
+    },
+    {
+      "mapIndex": 1,
+      "ready": 3468,
+      "players": [
+        5,
+        5
+      ],
+      "shots": [
+        84,
+        61
+      ],
+      "fps": 234.7,
+      "p99ms": 8.3,
+      "worst": 9,
+      "long": 0,
+      "firstWorst": 17,
+      "cpu": 2.23,
+      "calls": 130.08,
+      "tris": 577765.08,
+      "buffer": [
+        1821,
+        1138
+      ],
+      "errors": []
+    },
+    {
+      "mapIndex": 2,
+      "ready": 3355,
+      "players": [
+        5,
+        5
+      ],
+      "shots": [
+        117,
+        73
+      ],
+      "fps": 237.5,
+      "p99ms": 8.3,
+      "worst": 8,
+      "long": 0,
+      "firstWorst": 13,
+      "cpu": 1.95,
+      "calls": 113.47,
+      "tris": 539904.89,
+      "buffer": [
+        1821,
+        1138
+      ],
+      "errors": []
+    }
+  ],
+  "screen": [
+    true,
+    1707,
+    1067,
+    1707,
+    1067,
+    1.5,
+    "ANGLE (NVIDIA, NVIDIA GeForce RTX 5070 Ti Laptop GPU (0x00002F18) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+  ]
+}

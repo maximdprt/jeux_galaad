@@ -23,26 +23,32 @@ try {
  scene.add(l,rim,new T.HemisphereLight(0xffffff,0x809cff,1.35));
  scene.environment=g.scene.environment;
  const out={};
- for(let i=0;i<5;i++){
- const c=new OctopusModel(CREW[i][1],'',0);
- c.setHero(i);scene.add(c.head);
- const cam=new T.OrthographicCamera(-.716,.716,.84,-.59,.01,12);
- cam.position.set(.9,.65,-4);cam.lookAt(0,0,0);
- r.setSize(220,220);r.render(scene,cam);
- out['p'+i]=r.domElement.toDataURL('image/webp',.94);
- scene.remove(c.head);
- }
- for(const i of [7,8,9,10,0,1,2,5,6]){
- const w=WEAPON_MESH_BY_TYPE[i](new T.Color('#ff8524'));
+ const {marine,species}=await import('/src/game/fleet.js');
+ for(const i of [8,10,0,1,2,5,6])for(let n=0;n<3;n++){
+ const w=marine(i,n);
+ if(i===0)w.remove(w.children[2]);
  const bounds=new T.Box3().setFromObject(w);
  w.position.sub(bounds.getCenter(new T.Vector3()));
  scene.add(w);
  const sz=bounds.getSize(new T.Vector3());
- const d=Math.max(sz.z*.56,sz.y*.88);
+ const d=Math.max(sz.z*.56,sz.y*.88,i===1?.62:0);
  const cam=new T.OrthographicCamera(-d,d,d*.61,-d*.61,.01,12);
- cam.position.set(-4,.85,-.7);cam.lookAt(0,0,0);
- r.setSize(368,224);r.render(scene,cam);
- out['w'+i]=r.domElement.toDataURL('image/webp',.94);
+ cam.position.set(4,i===1?2.45:.73,i===1?-2.65:-.98);cam.lookAt(0,0,0);cam.updateMatrixWorld();
+ const projected=new T.Box3(),pt=new T.Vector3(),mat=new T.Matrix4();
+ w.updateMatrixWorld(true);
+ w.traverse(o=>{
+   if(!o.isMesh)return;
+   mat.multiplyMatrices(cam.matrixWorldInverse,o.matrixWorld);
+   const v=o.geometry.attributes.position;
+   for(let j=0;j<v.count;j++)projected.expandByPoint(pt.fromBufferAttribute(v,j).applyMatrix4(mat));
+ });
+ const center=projected.getCenter(pt).clone(),size=projected.getSize(pt);
+ const half=Math.max(size.x/2,size.y/.61/2)*1.075;
+ cam.left=center.x-half;cam.right=center.x+half;
+ cam.top=center.y+half*.61;cam.bottom=center.y-half*.61;cam.updateProjectionMatrix();
+ r.setSize(1104,672);r.render(scene,cam);
+ const canvas=document.createElement("canvas");canvas.width=552;canvas.height=336;canvas.getContext("2d").drawImage(r.domElement,0,0,552,336);
+ out['w'+i+(n?'-'+n:'')]=canvas.toDataURL('image/webp',.97);
  scene.remove(w);
  }
  return out;

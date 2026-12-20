@@ -205,8 +205,8 @@ export class Input {
       fireHeld, firePressed,
       grappleHeld, grapplePressed,
       jumpHeld, jumpPressed,
-      swimHeld, dashPressed, 
-      scoreHeld, pausePressed,
+      swimHeld, dashPressed,
+      scoreHeld, pausePressed, pingPressed:kp("KeyF"),
     };
     this.pressed.clear();
     this.mousePressed.clear();

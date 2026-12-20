@@ -2,10 +2,10 @@ import * as T from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 export const CREW=[
   ['Volt','#ff7418','Sprint','Dash disponible toutes les 1,5 s.'],
-  ['Perle','#4df8b7','Soin marin','Nage dans ton encre pour te soigner deux fois plus vite.'],
+  ['Perle','#4df8b7','Soin marin','Glisse hors du combat pour doubler tes soins.'],
   ['Atlas','#396aff','Carapace','Les tirs et explosions infligent 18 % de dégâts en moins.'],
   ['Nimbus','#bb9cff','Apesanteur','Un troisième saut permet de changer de direction en plein vol.'],
-  ['Raja','#ff699b','Siphon','Chaque élimination rend 35 % d’encre.']
+  ['Raja','#ff699b','Siphon','Chaque élimination rend 35 % de munitions.']
 ];
 
 const templates=new Map();

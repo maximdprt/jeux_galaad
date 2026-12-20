@@ -1,0 +1,294 @@
+{
+  "boot": 4897,
+  "screen": [
+    1707,
+    1067,
+    1707,
+    1067,
+    1.5,
+    "RTX 5070 Ti"
+  ],
+  "cpu": "Intel(R) Core(TM) Ultra 7 255HX",
+  "matches": [
+    {
+      "index": 1,
+      "longTasks": [
+        [
+          1550,
+          127
+        ]
+      ],
+      "stalls": [
+        {
+          "at": 5971,
+          "ms": 70.8,
+          "shots": [
+            10,
+            9
+          ],
+          "score": [
+            15,
+            14
+          ],
+          "programs": 28
+        },
+        {
+          "at": 6042,
+          "ms": 49.9,
+          "shots": [
+            10,
+            11
+          ],
+          "score": [
+            15,
+            14
+          ],
+          "programs": 28
+        },
+        {
+          "at": 6425,
+          "ms": 158.2,
+          "shots": [
+            10,
+            13
+          ],
+          "score": [
+            15,
+            14
+          ],
+          "programs": 28
+        },
+        {
+          "at": 7700,
+          "ms": 54.2,
+          "shots": [
+            24,
+            20
+          ],
+          "score": [
+            15,
+            13
+          ],
+          "programs": 28
+        },
+        {
+          "at": 10375,
+          "ms": 49.9,
+          "shots": [
+            50,
+            24
+          ],
+          "score": [
+            14,
+            11
+          ],
+          "programs": 28
+        }
+      ],
+      "teams": [
+        5,
+        5
+      ],
+      "shots": [
+        152,
+        110
+      ],
+      "seconds": 35.58,
+      "launch": 5391,
+      "score": [
+        11,
+        0
+      ],
+      "kills": 8,
+      "deaths": 0,
+      "scaleMin": 1,
+      "buffer": [
+        1821,
+        1138
+      ],
+      "countdown": {
+        "frames": 343,
+        "fps": 63.6,
+        "median": 8.3,
+        "p99": 33.3,
+        "max": 1545.7,
+        "over33": 4
+      },
+      "opening": {
+        "frames": 600,
+        "fps": 129.7,
+        "median": 8.3,
+        "p99": 16.7,
+        "max": 20.9,
+        "over33": 0
+      },
+      "all": {
+        "frames": 5748,
+        "fps": 161.6,
+        "median": 4.2,
+        "p99": 16.7,
+        "max": 158.2,
+        "over33": 5
+      },
+      "combat": {
+        "frames": 3497,
+        "fps": 150.9,
+        "median": 4.2,
+        "p99": 16.7,
+        "max": 158.2,
+        "over33": 5
+      },
+      "errors": []
+    }
+  ],
+  "errors": [],
+  "hardware": [
+    {
+      "map": 1,
+      "cpu": 33,
+      "gpu": 50,
+      "vram": 364,
+      "temp": 63
+    },
+    {
+      "map": 1,
+      "cpu": 42,
+      "gpu": 0,
+      "vram": 514,
+      "temp": 62
+    },
+    {
+      "map": 1,
+      "cpu": 32,
+      "gpu": 24,
+      "vram": 468,
+      "temp": 64
+    },
+    {
+      "map": 1,
+      "cpu": 35,
+      "gpu": 27,
+      "vram": 507,
+      "temp": 64
+    },
+    {
+      "map": 1,
+      "cpu": 27,
+      "gpu": 21,
+      "vram": 328,
+      "temp": 63
+    },
+    {
+      "map": 1,
+      "cpu": 28,
+      "gpu": 26,
+      "vram": 328,
+      "temp": 63
+    },
+    {
+      "map": 1,
+      "cpu": 31,
+      "gpu": 23,
+      "vram": 329,
+      "temp": 63
+    },
+    {
+      "map": 1,
+      "cpu": 32,
+      "gpu": 17,
+      "vram": 332,
+      "temp": 64
+    },
+    {
+      "map": 1,
+      "cpu": 30,
+      "gpu": 23,
+      "vram": 325,
+      "temp": 64
+    },
+    {
+      "map": 1,
+      "cpu": 32,
+      "gpu": 27,
+      "vram": 309,
+      "temp": 64
+    },
+    {
+      "map": 1,
+      "cpu": 32,
+      "gpu": 21,
+      "vram": 298,
+      "temp": 64
+    },
+    {
+      "map": 1,
+      "cpu": 34,
+      "gpu": 20,
+      "vram": 313,
+      "temp": 64
+    },
+    {
+      "map": 1,
+      "cpu": 30,
+      "gpu": 24,
+      "vram": 321,
+      "temp": 65
+    },
+    {
+      "map": 1,
+      "cpu": 28,
+      "gpu": 19,
+      "vram": 322,
+      "temp": 65
+    },
+    {
+      "map": 1,
+      "cpu": 22,
+      "gpu": 22,
+      "vram": 322,
+      "temp": 64
+    },
+    {
+      "map": 1,
+      "cpu": 23,
+      "gpu": 27,
+      "vram": 330,
+      "temp": 65
+    },
+    {
+      "map": 1,
+      "cpu": 14,
+      "gpu": 29,
+      "vram": 333,
+      "temp": 66
+    },
+    {
+      "map": 1,
+      "cpu": 17,
+      "gpu": 30,
+      "vram": 320,
+      "temp": 66
+    },
+    {
+      "map": 1,
+      "cpu": 16,
+      "gpu": 28,
+      "vram": 319,
+      "temp": 65
+    },
+    {
+      "map": 1,
+      "cpu": 16,
+      "gpu": 29,
+      "vram": 308,
+      "temp": 65
+    },
+    {
+      "map": 1,
+      "cpu": 13,
+      "gpu": 28,
+      "vram": 305,
+      "temp": 66
+    }
+  ]
+}

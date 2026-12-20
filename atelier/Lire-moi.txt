@@ -1,14 +1,36 @@
-GRAVIPOULPE • Atelier des armes
+GRAVIPOULPE  •  5 contre 5
 
-Ouvre Visionneuse.html dans Chrome ou Edge, même hors connexion. Glisse pour tourner et utilise la molette pour zoomer. Les liens GLB permettent d'enregistrer séparément les quatre modèles.
+Extrais tout le dossier avant de lancer le jeu.
+Sous Windows, double-clique sur Jouer-RTX.cmd. Chrome doit être installé.
+Garde le dossier dist à côté du lanceur.
 
-Concepts.png présente les intentions artistiques. Apercu.png montre les vraies maquettes, qui sont volontairement plus simples. Les effets de tir et les capacités ne sont pas encore intégrés au jeu.
+Le jeu demande à Chrome d’utiliser le GPU haute performance. Vérifie le nom
+en haut à gauche en partie. Le profil de jeu Windows est conservé dans
+%LocalAppData%\Gravipoulpe\Profil-RTX. Les sauvegardes des autres profils
+ne sont pas transférées. Pour garder tes déblocages, joue toujours depuis le
+même emplacement et avec le même lanceur.
 
-Dans Blender, utilise Fichier > Importer > glTF 2.0 et choisis le GLB. Les pièces portent des noms pour faciliter les modifications. L'origine est au niveau de la poignée, le canon pointe vers -X et l'axe vertical est +Y dans le fichier glTF. Enregistre ton travail dans un .blend ou un GLB séparé.
+Alt + F4 ferme la fenêtre plein écran.
+Pour jouer avec un autre navigateur, ouvre dist/index.html directement.
+Le choix de la carte graphique dépendra alors de ton navigateur et du système.
 
-01 Résonance — Deux lames et un cristal suspendu. Idée de tir : une impulsion qui rebondit une fois.
-02 Méduse — Une cloche translucide et quatre filaments. Idée de tir : un arc d'encre bref entre deux cibles proches.
-03 Éclipse — Deux croissants autour d'une singularité. Idée de tir : un disque chargé dont la trajectoire se courbe.
-04 Naja — Une mâchoire et cinq vertèbres. Idée de tir : trois projectiles qui laissent une traînée.
+DANS L’ARÈNE
 
-Les sources JavaScript sont fournies pour reproduire les maquettes dans le dépôt. Le script modeles.mjs réécrit les quatre GLB d'origine. Conserve tes variantes sous un autre nom.
+ZQSD ou WASD     Se déplacer
+Souris           Viser
+Clic gauche      Tirer, ou maintenir puis relâcher pour charger
+Clic droit       Maintenir le grappin
+Maj              Glisser au sol et recharger
+Maj + Espace     Bondir en sortie de glisse
+Espace en vol    Double saut avec changement de direction
+Maj en descente  Frappe au sol
+E                Dash directionnel
+F                Signaler une position à l’équipe
+Tab              Scores
+Échap ou P       Pause
+
+Choisis « Jouer contre des bots », puis ton arme et « Stand de tir » pour
+tester les cibles à 5, 15 et 30 m. Les cibles ne donnent pas de déblocages.
+Dans les parties normales, les sept armes marines ont trois finitions.
+A est disponible dès le départ. B et C se débloquent à 5 et 15 éliminations
+avec l’arme correspondante.

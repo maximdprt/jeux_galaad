@@ -60,6 +60,8 @@ for(const s of [-1,1]){
  profile(arm,'Lame',shell,p.map(([x,y])=>[x,y*s]),.066);
  for(const z of [-.038,.038]){
   cord(arm,'Nervure',brass,p.slice(0,5).map(([x,y])=>[x,s*y,z]),.005);
+  cord(arm,'Filet turquoise',cyan,[[-.70,.094*s,z],[-.59,.102*s,z],[-.544,.126*s,z]],.002);
+  for(let i=0;i<3;i++)orb(arm,'Rivet',brass,-.327-i*.022,(.116+i*.008)*s,z,.005);
   profile(arm,'Prisme',brass,[[-.38,.118*s],[-.449,.15*s],[-.63,.118*s],[-.448,.135*s]],.005,z);
  }
  rod(arm,'Électrode',brass,[-.542,.1*s,0],[-.542,.066*s,0],.033,.02);
@@ -105,6 +107,8 @@ for(const s of [-1,1]){
  profile(arc,'Arc',carbon,p.map(([x,y])=>[x,y*s]),.056);
  for(const z of [-.034,.034]){
   profile(arc,'Couronne solaire',fire,[[-.397,.248],[-.482,.24],[-.604,.179],[-.68,.104],[-.536,.186],[-.446,.195]].map(([x,y])=>[x,y*s]),.006,z);
+  cord(arc,'Fil incandescent',amber,[[-.418,.225*s,z],[-.5,.216*s,z],[-.60,.172*s,z],[-.65,.134*s,z]],.003);
+  for(let i=0;i<3;i++)orb(arc,'Rivet',brass,-.31-i*.012,(.125+i*.019)*s,z,.005);
   cord(arc,'Liseré',brass,p.slice(3,7).map(([x,y])=>[x,y*s,z]),.005);
  }
  rod(arc,'Axe',brass,[-.493,.19*s,0],[-.493,.099*s,0],.01,.006);

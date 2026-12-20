@@ -1,3 +1,4 @@
+import {skin} from '../game/fleet.js';
 /**
  * GRAVIPOULPE — couche réseau (Guerre d'encre en équipes, façon Splatoon).
  *
@@ -618,7 +619,7 @@ function parsePresence(raw) {
     t0: isNum(raw.t0) && raw.t0 > 0 && raw.t0 < 1e14 ? raw.t0 : null,
     ph: raw.ph === 'play' ? 'play' : 'lobby',
     r: typeof raw.r === 'string' ? raw.r.slice(0, 16) : '',
-    wp: wpOk(raw.wp),hero:intC(raw.hero,0,4,0),
+    wp: wpOk(raw.wp),skin:intC(raw.skin,0,2,0),hero:intC(raw.hero,0,4,0),
     ts: num(raw.ts, 0, 1e13, null),
     k: intC(raw.k, 0, 99999, 0),
     d: intC(raw.d, 0, 99999, 0),
@@ -1276,7 +1277,7 @@ export class NetSession {
     rec.name = p.n;
     rec.t0 = p.t0;
     rec.colorIndex = p.c;
-    rec.wp = p.wp;rec.hero=p.hero;
+    rec.wp = p.wp;rec.hero=p.hero;rec.skin=p.skin;
     rec.valid = p.t0 != null && p.c >= 0;
   }
 
@@ -1414,7 +1415,7 @@ export class NetSession {
     rec.kills = p.k;
     rec.deaths = p.d;
     rec.ph = p.ph;
-    rec.wp = p.wp;rec.hero=p.hero;
+    rec.wp = p.wp;rec.hero=p.hero;rec.skin=p.skin;
     if (p.s) {
       rec.inPlay = true;
       if (newer) this._pushPlayerSnap(rec, p.s, stamp);
@@ -1738,7 +1739,7 @@ export class NetSession {
     }
     c.name = rec.name;
     c.team = this.teamOf(rec.peer);
-    c.weaponType = rec.wp;c.hero=rec.hero??0;
+    c.weaponType = rec.wp;c.skin=rec.skin;c.hero=rec.hero??0;
     c.kills = rec.kills;
     c.deaths = rec.deaths;
     if (!c.net || typeof c.net !== 'object') c.net = {};
@@ -1842,7 +1843,7 @@ export class NetSession {
   _buildPresence(t) {
     const L = this.game?.local;
     const m = this._m;
-    const P = { v: PROTO, r: this._nonce, n: this._name, c: this._colorIndex, t0: this._t0, ph: 'lobby', wp: this._currentWp(),hero:this._hero, k: 0, d: 0 };
+    const P = { v: PROTO, r: this._nonce, n: this._name, c: this._colorIndex, t0: this._t0, ph: 'lobby', wp: this._currentWp(),skin:skin(this._currentWp()),hero:this._hero, k: 0, d: 0 };
     if (L) { P.k = intC(L.kills, 0, 99999, 0); P.d = intC(L.deaths, 0, 99999, 0); }
     if (m && m.st === 'playing' && L && L.body && L.body.pos) {
       P.ph = 'play';

@@ -1,6 +1,7 @@
+import {marine,swimmer} from './fleet.js';
 import {headgear,CREW} from './crew.js';
 import * as THREE from 'three';
-import { octopusSkinTexture, tentacleSkinTexture, nameTagCanvas, drawNameTag } from '../util/textures.js';
+import { softDotTexture, octopusSkinTexture, tentacleSkinTexture, nameTagCanvas, drawNameTag } from '../util/textures.js';
 import { addRim } from '../render/shaderMods.js';
 import { damp, makeTangent, clamp } from '../util/math.js';
 import { WEAPON_MESH_BY_TYPE, setWeaponInk, batchWeapon } from './weaponMeshes.js';
@@ -261,11 +262,17 @@ function makePuddleMaterial(color) {
 
 /* ====================================================================== */
 
+class ActorGroup extends THREE.Group {
+  updateMatrixWorld(force){
+    if(this.visible)super.updateMatrixWorld(force);
+  }
+}
+
 export class OctopusModel {
   constructor(color = '#ff6b55', name = '', weaponType = 0) {
     const S = shared();
     this.color = toHex(color);
-    this.root = new THREE.Group();
+    this.root = new ActorGroup();
     this.root.name = 'octopus';
     this.body = new THREE.Group(); // oriented: +Y = up, -Z = facing
     this.root.add(this.body);
@@ -308,8 +315,16 @@ export class OctopusModel {
     this.head = new THREE.Group();
     this.head.position.y = HEAD_Y;
     this.body.add(this.head);
+    this.teamRing=new THREE.Mesh(new THREE.RingGeometry(.48,.525,32),new THREE.MeshBasicMaterial({color:this.color,side:THREE.DoubleSide}));
+    this.teamRing.rotation.x=-Math.PI/2;
+    this.teamRing.position.y=-.49;
+    this.body.add(this.teamRing);
+    this.contact=new THREE.Mesh(new THREE.PlaneGeometry(1.7,1.7),
+      new THREE.MeshBasicMaterial({map:softDotTexture(),color:0x112036,transparent:true,opacity:.58,depthWrite:false}));
+    this.contact.position.z=-.015;
+    this.teamRing.add(this.contact);
     this.mantle = new THREE.Mesh(S.mantle, this.skinMat);
-    this.mantle.castShadow = true;
+    this.mantle.castShadow = false;
     this.head.add(this.mantle);
     this.eyes = [];
     for (const s of [-1, 1]) {
@@ -391,6 +406,22 @@ export class OctopusModel {
       this.tagTex = new THREE.CanvasTexture(this.tagCanvas);
       this.tagTex.colorSpace = THREE.SRGBColorSpace;
       this.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tagTex, transparent: true, depthWrite: false, depthTest: false, fog: false }));
+      // Keep the label texture static. Updating the life bar requires only
+      // one float instead of rasterizing and uploading a new canvas on each hit.
+      this.hpUniform={value:1};
+      this.tag.material.onBeforeCompile=shader=>{
+        shader.uniforms.uHp=this.hpUniform;
+        shader.fragmentShader='uniform float uHp;\n'+shader.fragmentShader.replace('#include <map_fragment>',[
+          '#include <map_fragment>',
+          'vec2 px=vec2(vMapUv.x,1.0-vMapUv.y)*vec2(256.0,72.0);',
+          'if(uHp<1.0 && px.x>58.0 && px.x<198.0 && px.y>52.0 && px.y<64.0){',
+          '  vec4 bar=vec4(.001,.003,.009,.75);',
+          '  if(px.x>60.0 && px.x<60.0+136.0*uHp && px.y>54.0 && px.y<62.0)',
+          '    bar=uHp>.35?vec4(.205,1.,.445,1.):vec4(1.,.102,.156,1.);',
+          '  diffuseColor=vec4(bar.rgb,bar.a*opacity);',
+          '}'
+        ].join('\n'));
+      };
       this.tag.scale.set(2.2, 0.62, 1);
       this.tag.renderOrder = 10;
       this.tagHolder.add(this.tag);
@@ -455,7 +486,7 @@ export class OctopusModel {
     this.tentGeo = geo;
     this.tentMesh = new THREE.Mesh(geo, this.tentMat);
     this.tentMesh.frustumCulled = false;
-    this.tentMesh.castShadow = true;
+    this.tentMesh.castShadow = false;
     this.root.add(this.tentMesh); // vertices are written relative to root (root never rotates)
 
     // simulation state (world space)
@@ -502,6 +533,19 @@ export class OctopusModel {
     this.skinMat.map=octopusSkinTexture(CREW[id][1]);
     this.skinMat.emissive.set(CREW[id][1]);
     this.skinMat.sheenColor.set(CREW[id][1]);
+    this.avatar?.dispose();this.avatar=swimmer(id);
+    if(this.avatar){
+      this.body.add(this.avatar.root);
+      // The procedural fallback rig is unused for Blender characters.
+      this.head.removeFromParent();
+      this.puddle.removeFromParent();
+      this.tentMesh.removeFromParent();
+      for(const w of this.wake)w.mesh.removeFromParent();
+      return;
+    }
+    this.body.add(this.head,this.puddle);
+    this.root.add(this.tentMesh);
+    for(const w of this.wake)this.root.add(w.mesh);
     this.gear=headgear(id);
     this.head.add(this.gear);
   }
@@ -513,14 +557,19 @@ export class OctopusModel {
     this.gear=null;
   }
 
-  _equip(type) {
+  _equip(type,variant=0) {
+    const active=this.weaponByType[type];
+    if(active?.userData.marine&&active.userData.skin!==variant){
+      active.removeFromParent();active.userData.ink.geometry.dispose();active.userData.ink.material.dispose();
+      this.weapons.splice(this.weapons.indexOf(active),1);delete this.weaponByType[type];
+    }
     if (!this.weaponByType[type]) {
-      const w = WEAPON_MESH_BY_TYPE[type](new THREE.Color(this.color));
+      const w = marine(type,variant) || WEAPON_MESH_BY_TYPE[type](new THREE.Color(this.color));
       batchWeapon(w);
       w.scale.setScalar(WEAPON_SCALE);
       w.rotation.order = 'YXZ';
       w.visible = false;
-      w.traverse((o) => { if (o.isMesh && !o.material.transparent && !o.userData.noShadow) o.castShadow = true; });
+      w.traverse(o=>{o.castShadow=false});
       this.body.add(w);
       this.weaponByType[type] = w;
       this.weapons.push(w);
@@ -528,13 +577,13 @@ export class OctopusModel {
     this.weaponByType[type].visible = true;
   }
 
-  setWeaponType(i) {
+  setWeaponType(i,variant=0) {
     i |= 0;
     if (!WEAPON_MESH_BY_TYPE[i]) i = 0; // type inconnu (bombe, spéciale...) : Gicleur
-    if (i === this.weaponIndex) return;
+    if (i === this.weaponIndex && (this.weaponByType[i]?.userData.skin??0)===variant) return;
     this.weaponByType[this.weaponIndex].visible = false;
     this.weaponIndex = i;
-    this._equip(i);
+    this._equip(i,variant);
     this.recoil = 0;
     this.swing = 0;
     this._applyHolds();
@@ -547,6 +596,7 @@ export class OctopusModel {
     const c = toHex(hex);
     if (c === this.color) return;
     this.color = c;
+    this.teamRing.material.color.set(c);
     const sheen = _col.set(c).offsetHSL(0.02, 0, 0.2);
     this.skinMat.map = octopusSkinTexture(CREW[this.hero]?.[1]??c);
     this.skinMat.sheenColor.copy(sheen);
@@ -565,19 +615,14 @@ export class OctopusModel {
     for (const w of this.wake) w.mesh.material.color.copy(this.wakeColor);
     for (const w of this.weapons) setWeaponInk(w, c);
     if (this.tag) {
-      drawNameTag(this.tagCanvas, this.name, c, this.tagHealth);
+      drawNameTag(this.tagCanvas, this.name, c, 1);
       this.tagTex.needsUpdate = true;
     }
   }
 
   setHealth(h) {
     if (!this.tag) return;
-    const q = Math.round(h * 20) / 20;
-    if (q !== this.tagHealth) {
-      this.tagHealth = q;
-      drawNameTag(this.tagCanvas, this.name, this.color, q);
-      this.tagTex.needsUpdate = true;
-    }
+    this.hpUniform.value=clamp(h,0,1);
   }
 
   hit() { this.flash = 1; }
@@ -754,10 +799,25 @@ export class OctopusModel {
     this.puddleMat.userData.u.uFlash.value.setScalar(fl);
 
     // ---- weapon pose + grips
+    this.teamRing.visible=grounded&&kc<.45;
     this._poseWeapon(dt, pitch, kc, speed, gp);
 
     // ---- tentacles
-    if (kc < 0.6) {
+    if(this.avatar){
+      this.head.visible=this.tentMesh.visible=false;
+      const {root,animate}=this.avatar;
+      const air=grounded?0:clamp(this.vel.y/10,-1,1);
+      const hook=state.hook?1:0;
+      const sprint=clamp((tanSpeed-9)/8,0,1);
+      const height=(sq+.075*air)*(1-kc*.47);
+      const span=.41/Math.sqrt(height);
+      root.visible=true;
+      root.scale.set(span,.41*height,span);
+      root.position.y=-.55+bob*1.8+this.recoil*.035;
+      root.rotation.x=-pitch*.24-this.leanF-.24*sprint-.18*hook+this.recoil*.17+.12*air;
+      root.rotation.z=-this.leanR*1.6+Math.sin(this.walkPhase)*moving*.085;
+      animate(dt,moving,air,this.recoil,kc,mvR*speedK,hook);
+    }else if (kc < 0.6) {
       if (dt > 1e-6 || !this.tentInit) this._simTentacles(dt, grounded, gp, kc, moving);
       this._writeTentacleMesh(kc);
       this.tentMesh.visible = true;
@@ -767,11 +827,12 @@ export class OctopusModel {
     }
 
     // ---- swim form
-    this._updatePuddle(dt, kc, speed, tanSpeed, mvF, mvR, gp, pitch, blink);
+    if(this.avatar)this.puddleMesh.visible=false;
+    else this._updatePuddle(dt, kc, speed, tanSpeed, mvF, mvR, gp, pitch, blink);
 
     // ---- name tag (hidden while swimming: we are sneaky)
     this.tagHolder.position.copy(this.upS).multiplyScalar(1.2 + (sq - 1) * 0.3);
-    this.tagHolder.visible = kc < 0.5;
+    this.tagHolder.visible = true;
     this.initialized = true;
   }
 
@@ -787,7 +848,9 @@ export class OctopusModel {
     w.scale.setScalar(WEAPON_SCALE * (1 - kc));
     const t = this.time;
     const sway = Math.sin(t * 1.7) * 0.008;
-    if(type>=7){
+    if(ud.marine){
+      w.position.set(.47,-.15+sway,-.49+this.recoil*.09);w.rotation.set(pitch,0,0);ud.animate(dt,t,this.chargeS,this.recoil);
+    }else if(type>=7){
       w.position.set(.5,-.05+sway,-.3+this.recoil*.09);
       w.rotation.set(pitch,0,0);
       ud.animate(dt,t,this.chargeS,this.recoil);
@@ -851,6 +914,7 @@ export class OctopusModel {
         g.scale.setScalar((0.25 + c * 1.15) * pulse);
       } else g.visible = false;
     }
+    if(this.avatar)return;
     // grips in world space, for the tentacles that hold the weapon
     w.updateMatrix();
     const grips = ud.grips;
@@ -1170,7 +1234,10 @@ export class OctopusModel {
 
   dispose() {
     this.removeGear();
+    this.avatar?.dispose();
     this.root.parent?.remove(this.root);
+    this.contact.geometry.dispose();this.contact.material.dispose();
+    this.teamRing.geometry.dispose();this.teamRing.material.dispose();
     this.tentGeo.dispose();
     this.skinMat.dispose();
     this.tentMat.dispose();
@@ -1178,7 +1245,7 @@ export class OctopusModel {
     this.blobMat.dispose();
     for (const w of this.wake) w.mesh.material.dispose();
     for (const w of this.weapons) {
-      w.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
+      if(w.userData.marine)w.userData.ink.geometry.dispose();else w.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
       for (const m of w.userData.inkMats || []) m.dispose();
       for (const m of w.userData.glowMats || []) m.dispose();
       for (const m of w.userData.ownMats || []) m.dispose();

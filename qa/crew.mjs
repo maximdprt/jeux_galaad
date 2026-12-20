@@ -15,6 +15,9 @@ await p.locator('.gp-screen--solo [data-diver="3"]').click();
 await p.locator('.gp-screen--solo .gp-wcard').nth(2).click();
 await p.waitForTimeout(500);
 await p.screenshot({path:tmpdir()+'/choix.jpg'});
+const diff=await p.locator('.gp-screen--solo [data-ref="diff"]').boundingBox();
+const foot=await p.locator('.gp-screen--solo .gp-foot').boundingBox();
+assert.ok(diff.y+diff.height<=foot.y,'Difficulty obscured by footer');
 await p.getByText("C'est parti",{exact:true}).first().click();
 await p.evaluate(()=>{__game.renderer.setAnimationLoop(null);__game._applySettings({quality:'low'},false)});
 assert.deepEqual(await p.evaluate(()=>[__game.local.hero,__game.local.weaponType]),[3,9]);
@@ -47,8 +50,11 @@ const report=await p.evaluate(()=>{
  for(const id of [3,4])g.netRemoteShot(c.id,id,origin,up,0);
  if(c.ink!==ink||g.projectiles.list.length||g.projectiles.wells.length||document.querySelector('.gp-special,.gp-bomb,[data-touch="bomb"],[data-touch="special"]'))throw Error('Retired action still active');
  if([...document.querySelectorAll('.gp-lineup img')].some(im=>!im.naturalWidth))throw Error('Missing crew portrait');
- g.paintAt(origin,1.8,c.team,c.id);
+
  c.health=50;c.lastHitT=g.time;
+ tick({swimHeld:true});
+ if(c.health!==50)throw Error('Healing during damage cooldown');
+ c.lastHitT=g.time-1.5;
  tick({swimHeld:true});
  const healed=c.health;
  c.hero=2;c.protectT=0;
@@ -61,7 +67,7 @@ const report=await p.evaluate(()=>{
  const reward=c.ink;
  const pos=origin.clone().setY(.95);
  const aim=origin.clone().set(0,0,1);
- g._launch(c,7,pos.clone().setZ(35),aim.clone().multiplyScalar(43),0);
+ g._launch(c,7,pos.clone().setZ(43),aim.clone().multiplyScalar(43),0);
  for(let i=0;i<17;i++)g.projectiles.update(1/120);
  const bounced=g.projectiles.list[0]?.vel.z<0;
  g.projectiles.clear();
