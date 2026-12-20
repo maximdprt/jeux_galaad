@@ -688,6 +688,7 @@ export class Game {
   }
 
   _weapons(c, input, edge, h) {
+    if (!MAIN_WEAPONS.includes(c.weaponType)) c.weaponType = 7; // arme inconnue : on revient à Résonance au lieu de figer la partie
     const w = WEAPONS[c.weaponType];
     c.fireCd -= h;
     c.inkRefillT -= h;
@@ -1142,7 +1143,7 @@ export class Game {
         grapple = this._gReady ? 'ready' : 'none';
       }
     }
-    const w = WEAPONS[c.weaponType];
+    const w = WEAPONS[c.weaponType] ?? WEAPONS[7];
     const spread = clamp((c.body.speed / 14) * 0.6 + (c.body.grounded ? 0 : 0.3) + this.view.recoil * 6, 0, 1);
     this.ui.hud.update({
       health: Math.max(0, Math.ceil(c.health)),

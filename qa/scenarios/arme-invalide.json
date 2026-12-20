@@ -1,0 +1,39 @@
+{
+ "name": "arme-invalide",
+ "seed": 5,
+ "steps": [
+  {
+   "wait": 2500
+  },
+  {
+   "eval": "window.__game.local.weaponType=11"
+  },
+  {
+   "wait": 2000
+  },
+  {
+   "eval": "window.__qaT=window.__game.time"
+  },
+  {
+   "wait": 1500
+  },
+  {
+   "shot": "apres"
+  }
+ ],
+ "expect": [
+  {
+   "noErrors": true
+  },
+  {
+   "path": "errors.length",
+   "op": "==",
+   "value": 0
+  },
+  {
+   "path": "player.weapon",
+   "op": "==",
+   "value": 7
+  }
+ ]
+}
