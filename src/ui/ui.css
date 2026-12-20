@@ -2401,3 +2401,4 @@
 .gpui .gp-reward {margin:6px 0 0;font-weight:700;color:#bfefff;text-align:center}
 .gpui .gp-reward.is-unlock {color:#ffd84a}
 .gpui .gp-reward[hidden] {display:none}
+.gpui .gp-wcard__thumb {width:100%;height:100%;max-height:72px;object-fit:contain;display:block}

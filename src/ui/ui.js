@@ -377,6 +377,14 @@ class WeaponPicker {
 
   /** Rangée A/B/C du skin de l'arme choisie, avec cadenas et points restants. */
   renderSkins() {
+    // vignette de la carte = skin équipé de chaque famille
+    if (SKIN_SRC) for (const inp of this.inputs) {
+      const t = +inp.value, fam = FAMILY_BY_TYPE[t], si = fam && SKIN_SRC(t);
+      if (!si) continue;
+      const art = inp.parentElement.querySelector('.gp-wcard__art');
+      const src = skinThumb(fam.id, si.chosen);
+      if (art && art.dataset.skin !== src) { art.dataset.skin = src; art.innerHTML = `<img class="gp-wcard__thumb" src="${src}" alt="">`; }
+    }
     const info = SKIN_SRC && SKIN_SRC(this.value);
     const f = FAMILY_BY_TYPE[this.value];
     this.skinRow.hidden = !info || !f;
