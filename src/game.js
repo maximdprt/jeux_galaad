@@ -1081,11 +1081,15 @@ export class Game {
     const cam = this.camera;
     const sp = this.spectate;
     sp.t += dt;
-    const bots = this.combatants.filter((c) => c.alive);
-    const phase = Math.floor(sp.t / 9) % 3;
+    const me = this.mode === 'match' ? this.local : null;
+    // éliminé en match : on suit un allié vivant en continu (un autre toutes les 9 s) ; sinon plan d'ensemble
+    const allies = me ? this.combatants.filter((c) => c.alive && c.team === me.team && c !== me) : [];
+    const bots = me ? allies : this.combatants.filter((c) => c.alive);
+    const slot = Math.floor(sp.t / 9);
+    const phase = me ? (bots.length ? 1 : 0) : slot % 3;
     let desiredPos, desiredLook, up = _u.set(0, 1, 0);
     if (phase === 1 && bots.length) {
-      if (!sp.target || !sp.target.alive || sp.lastPhase !== 1) sp.target = bots[Math.floor(Math.random() * bots.length)];
+      if (!sp.target || !sp.target.alive || !bots.includes(sp.target) || sp.lastPhase !== 1 || sp.slot !== slot) { sp.target = bots[Math.floor(Math.random() * bots.length)]; sp.slot = slot; }
       const b = sp.target;
       up = _u.copy(b.body.up);
       desiredPos = _v.copy(b.renderPos).addScaledVector(b.body.up, 2.2).addScaledVector(b.look, -6);

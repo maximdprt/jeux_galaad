@@ -70,13 +70,13 @@ export class BotBrain {
       this.lockTime=0;
     }
     this.lockTime+=dt;
-    const ready=this.lockTime>[.95,.58,.32][this.skill];
-    const burst=(this.lockTime+this.phase)%2.25<[1.05,1.42,1.8][this.skill];
+    const ready=this.lockTime>[1.2,.58,.32][this.skill];
+    const burst=(this.lockTime+this.phase)%2.25<[.9,1.42,1.8][this.skill];
     if(enemy){
       aim.subVectors(enemy.renderPos,c.eye).addScaledVector(enemy.body.vel,Math.min(.4,dist/(c.weaponType===2?170:48))*[.07,.27,.5][this.skill]);
       aim.y+=c.weaponType===2?0:Math.min(3,.004*dist*dist);
       aim.normalize();
-      const drift=[.26,.15,.075][this.skill];
+      const drift=[.3,.15,.075][this.skill];
       aim.applyAxisAngle(c.body.up,Math.sin(t*3+this.phase)*drift);
       aim.y+=Math.cos(t*2.2+this.phase)*drift*.47;
       if(dist<15 && !capture){

@@ -424,7 +424,7 @@ class OptionsForm {
     const p = uid('o');
     this.p = p;
     this.onChange = onChange;
-    this.value = { mapIndex: 0, difficulty: 1,rule:0 };
+    this.value = { mapIndex: 0, difficulty: 0,rule:0 };
     this.root = tpl(`<div class="gp-opts${compact ? ' gp-opts--compact' : ''}">
   <fieldset class="gp-fieldset gp-rule">
     <legend class="gp-label">Mode 5v5</legend>
@@ -636,7 +636,7 @@ const HUD_HTML = `<div class="gp-hud" data-weapon="squirt">
         <svg viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="30" class="gp-death__track"/><circle cx="36" cy="36" r="30" class="gp-death__prog" data-ref="dProg" stroke-dasharray="${DEATH_C.toFixed(2)}" stroke-dashoffset="${DEATH_C.toFixed(2)}" transform="rotate(-90 36 36)"/></svg>
         <span data-ref="dCount">4</span>
       </div>
-      <p class="gp-death__hint" data-ref="dHint">Retour à la base dans 4 s</p>
+      <p class="gp-death__hint" data-ref="dHint">Retour à la base dans 3 s</p>
     </div>
   </div>
 </div>`;
@@ -2152,7 +2152,7 @@ export class UI {
     r.srTitle.textContent = 'Résultats : ' + verdictText;
     r.pctMy.textContent = String(pMy);
     r.pctEn.textContent = String(pEn);
-    r.say.textContent = 'Le juge compte…';
+    r.say.textContent = 'Décompte…';
     if (!this._rewardEl) { this._rewardEl = el('p', 'gp-reward'); r.say.after(this._rewardEl); }
     const rw = res.reward;
     this._rewardEl.hidden = !rw || !rw.gained;
@@ -2224,11 +2224,11 @@ export class UI {
       { transform: `scaleY(${(m * 0.86).toFixed(3)})`, offset: 0.84 },
       { transform: `scaleY(${h.toFixed(3)})` },
     ];
-    const opts = { duration: 2600, delay: 350, easing: 'cubic-bezier(.3,.9,.4,1)', fill: 'both' };
+    const opts = { duration: 900, delay: 150, easing: 'cubic-bezier(.3,.9,.4,1)', fill: 'both' };
     this.resultAnims.push(r.fillMy.animate(rise(hMy), opts), r.fillEn.animate(rise(hEn), opts));
     const shake = [{ transform: 'translateX(0)' }, { transform: 'translateX(-3px)' }, { transform: 'translateX(3px)' }, { transform: 'translateX(0)' }];
-    this.resultAnims.push(r.nautile.animate(shake, { duration: 180, delay: 400, iterations: 12 }));
-    this._resT = setTimeout(finalState, 2980);
+    this.resultAnims.push(r.nautile.animate(shake, { duration: 180, delay: 150, iterations: 5 }));
+    this._resT = setTimeout(finalState, 1100);
   }
 
   /* ----------------------------- invite « Clique pour jouer » ----------------------------- */
