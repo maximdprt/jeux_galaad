@@ -1,0 +1,23 @@
+<!doctype html><html><body style="margin:0">
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { FAMILIES, makeArsenalWeapon } from '/src/game/arsenal.js';
+import { batchWeapon } from '/src/game/weaponMeshes.js';
+const W=320,H=150;
+const r=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});r.setSize(W,H);r.setPixelRatio(1);
+r.toneMapping=THREE.ACESFilmicToneMapping;r.outputColorSpace=THREE.SRGBColorSpace;r.setClearColor(0,0);
+const env=new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(),0.04).texture;
+const out={};
+for(const f of FAMILIES)for(let s=0;s<3;s++){
+  const scene=new THREE.Scene();scene.environment=env;
+  const key=new THREE.DirectionalLight(0xffffff,2.4);key.position.set(-2,4,3);scene.add(key);
+  const g=makeArsenalWeapon(f.type,'#3fd0ff',s,{fp:true});batchWeapon(g);
+  g.rotation.y=Math.PI/2+0.35;g.rotation.x=0.12;scene.add(g);
+  const box=new THREE.Box3().setFromObject(g),c=box.getCenter(new THREE.Vector3()),sz=box.getSize(new THREE.Vector3());
+  const k=Math.max(sz.x/(W/H),sz.y)*0.56;
+  const cam=new THREE.OrthographicCamera(-k*W/H,k*W/H,k,-k,0.1,20);cam.position.set(c.x,c.y+0.02,c.z+5);cam.lookAt(c.x,c.y,c.z);
+  r.render(scene,cam);out[f.id+'-'+s]=r.domElement.toDataURL('image/webp',0.86);
+}
+window.__THUMBS__=out;window.__DONE__=true;
+</script></body></html>

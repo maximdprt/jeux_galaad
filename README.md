@@ -19,6 +19,24 @@ Avec Node 22.20 ou compatible, exécute npm ci puis npm run build. npm run dev l
 
 Sur un réseau privé de confiance, lance npm run lan sur une seule machine. Tous les joueurs ouvrent la même adresse HTTP affichée pour le réseau local. Crée un salon et partage son code. Les bots complètent les équipes. Garde le serveur et l’onglet hôte actifs. Ce relais local sans authentification ne doit pas être exposé sur Internet.
 
+## Skins d'armes
+
+Sept familles animales habillent les armes existantes, avec trois skins chacune (A, B, C des planches d'atelier/arsenal). Le jeu reste le même : seul l'aspect change.
+
+| Famille | Arme jouable | A | B | C |
+|---|---|---|---|---|
+| Requin | Rafale corail | Grand blanc | Marteau | Baleine |
+| Dauphins | Nautilus (un pistolet de chaque côté, tirs alternés) | Lagon | Perle rose | Abysse doré |
+| Manta | Gyroflux | Nuit étoilée | Améthyste | Corail |
+| Espadon | Harpon boréal | Voilier | Impérial | Spectre |
+| Homard | Canon abyssal | Braise | Saphir | Nacre |
+| Anguille | Méduse | Foudre | Jumelles | Néon |
+| Hippocampe | Naja | Rubis | Dragon perle | Jade |
+
+Le skin A est offert. Chaque match terminé avec une arme lui rapporte 5 points, plus 2 par élimination et 5 en cas de victoire. B se débloque à 25 points, C à 70. Le choix se fait sous les cartes d'armes, la progression est enregistrée dans le navigateur. Le réservoir garde toujours la couleur de l'équipe. Les bots portent un skin fixe selon leur numéro. ?skins=all débloque tout pour les tests, ?ancien=1 réaffiche l'ancien arsenal.
+
+Les modèles sont construits en three.js dans src/game/arsenal.js. Les vignettes du menu (src/ui/skins) sont des rendus de ces modèles, produits par qa/arsenal-thumbs.html.
+
 ## Équipage et arsenal
 
 Chaque poulpe peut utiliser les neuf armes. Volt recharge son dash en 1,5 s. Perle double les soins pendant la nage. Atlas réduit les dégâts des attaques de 18 %. Nimbus peut sauter trois fois. Raja récupère 35 % du réservoir par élimination.

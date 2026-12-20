@@ -618,7 +618,7 @@ function parsePresence(raw) {
     t0: isNum(raw.t0) && raw.t0 > 0 && raw.t0 < 1e14 ? raw.t0 : null,
     ph: raw.ph === 'play' ? 'play' : 'lobby',
     r: typeof raw.r === 'string' ? raw.r.slice(0, 16) : '',
-    wp: wpOk(raw.wp),hero:intC(raw.hero,0,4,0),
+    wp: wpOk(raw.wp),hero:intC(raw.hero,0,4,0),sk:intC(raw.sk,0,2,0),
     ts: num(raw.ts, 0, 1e13, null),
     k: intC(raw.k, 0, 99999, 0),
     d: intC(raw.d, 0, 99999, 0),
@@ -930,7 +930,7 @@ export class NetSession {
     const c = typeof code === 'string' ? code.trim().toLowerCase() : '';
     const roomName = 'gp-' + c;
     if (!c || !ROOM_RE.test(roomName)) throw new Error('Code de salon invalide : utilise seulement des lettres et des chiffres.');
-    this._hero=intC(opts.hero,0,4,0);
+    this._hero=intC(opts.hero,0,4,0);this._sk=intC(opts.skin,0,2,0);
     this._name = sanitizeName(opts?.name ?? this.game?.localName, 'Poulpe');
     if (isNum(opts?.weapon)) this._wp = wpOk(opts.weapon, this._wp);
     let room;
@@ -1089,6 +1089,13 @@ export class NetSession {
   setWeapon(w) {
     const v = wpOk(w, this._wp);
     if (v !== this._wp) { this._wp = v; this._urgent = true; }
+    return v;
+  }
+
+  /** Joueur local : skin de l'arme (0 A, 1 B, 2 C), purement visuel. */
+  setSkin(k) {
+    const v = intC(k, 0, 2, 0);
+    if (v !== (this._sk ?? 0)) { this._sk = v; this._urgent = true; }
     return v;
   }
 
@@ -1276,7 +1283,7 @@ export class NetSession {
     rec.name = p.n;
     rec.t0 = p.t0;
     rec.colorIndex = p.c;
-    rec.wp = p.wp;rec.hero=p.hero;
+    rec.wp = p.wp;rec.hero=p.hero;rec.sk=p.sk;
     rec.valid = p.t0 != null && p.c >= 0;
   }
 
@@ -1414,7 +1421,7 @@ export class NetSession {
     rec.kills = p.k;
     rec.deaths = p.d;
     rec.ph = p.ph;
-    rec.wp = p.wp;rec.hero=p.hero;
+    rec.wp = p.wp;rec.hero=p.hero;rec.sk=p.sk;
     if (p.s) {
       rec.inPlay = true;
       if (newer) this._pushPlayerSnap(rec, p.s, stamp);
@@ -1673,7 +1680,7 @@ export class NetSession {
 
   _addRemote(rec, t) {
     const c = this._cb('netAddRemote', rec.peer, {
-      name: rec.name, colorIndex: rec.colorIndex, team: this.teamOf(rec.peer), weaponType: rec.wp,hero:rec.hero,
+      name: rec.name, colorIndex: rec.colorIndex, team: this.teamOf(rec.peer), weaponType: rec.wp,hero:rec.hero,skin:rec.sk??0,
     });
     if (c && typeof c === 'object' && c.body && c.body.pos && c.renderPos && c.look) {
       if (c !== rec.combatant) {
@@ -1738,7 +1745,7 @@ export class NetSession {
     }
     c.name = rec.name;
     c.team = this.teamOf(rec.peer);
-    c.weaponType = rec.wp;c.hero=rec.hero??0;
+    c.weaponType = rec.wp;c.hero=rec.hero??0;c.skin=rec.sk??0;
     c.kills = rec.kills;
     c.deaths = rec.deaths;
     if (!c.net || typeof c.net !== 'object') c.net = {};
@@ -1842,7 +1849,7 @@ export class NetSession {
   _buildPresence(t) {
     const L = this.game?.local;
     const m = this._m;
-    const P = { v: PROTO, r: this._nonce, n: this._name, c: this._colorIndex, t0: this._t0, ph: 'lobby', wp: this._currentWp(),hero:this._hero, k: 0, d: 0 };
+    const P = { v: PROTO, r: this._nonce, n: this._name, c: this._colorIndex, t0: this._t0, ph: 'lobby', wp: this._currentWp(),hero:this._hero,sk:this._sk??0, k: 0, d: 0 };
     if (L) { P.k = intC(L.kills, 0, 99999, 0); P.d = intC(L.deaths, 0, 99999, 0); }
     if (m && m.st === 'playing' && L && L.body && L.body.pos) {
       P.ph = 'play';

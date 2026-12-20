@@ -1,0 +1,33 @@
+<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;background:#0a1230}</style></head><body>
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { FAMILIES, makeArsenalWeapon } from '/src/game/arsenal.js';
+import { batchWeapon } from '/src/game/weaponMeshes.js';
+const q=new URLSearchParams(location.search);
+const view=q.get('view')||'side', fam=q.get('fam');
+const W=1500,H=fam?700:2100;
+const r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(W,H);r.setPixelRatio(1);
+r.toneMapping=THREE.ACESFilmicToneMapping;r.outputColorSpace=THREE.SRGBColorSpace;document.body.appendChild(r.domElement);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x0a1230);
+scene.environment=new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(),0.04).texture;
+const key=new THREE.DirectionalLight(0xffffff,2.2);key.position.set(-3,4,2);scene.add(key);
+const list=fam?FAMILIES.filter(f=>f.id===fam):FAMILIES;
+let tris=0,calls=0;const stats=[];
+list.forEach((f,row)=>{for(let s=0;s<3;s++){
+  const g=makeArsenalWeapon(f.type,'#ff7a1a',s,{fp:true});batchWeapon(g);
+  let t=0,c=0;g.traverse(o=>{if(o.isMesh){c++;t+=(o.geometry.index?o.geometry.index.count:o.geometry.attributes.position.count)/3;}});
+  stats.push([f.id,s,c,Math.round(t)]);
+  g.position.set((s-1)*1.25,-(row-(list.length-1)/2)*0.95,0);
+  if(view==='side'){g.rotation.y=Math.PI/2;g.position.x+=0.35;}
+  else if(view==='fp'){g.rotation.y=Math.PI*0.82;g.rotation.x=0.35;}
+  g.scale.setScalar(1.25);
+  scene.add(g);
+}});
+const cam=new THREE.OrthographicCamera(-W/H*list.length*0.5*0.95*(H/2100*7/list.length),0,0,0,0.1,50);
+const hh=list.length*0.95/2+0.1, ww=hh*W/H;
+cam.left=-ww;cam.right=ww;cam.top=hh;cam.bottom=-hh;cam.updateProjectionMatrix();
+cam.position.set(0,0,10);cam.lookAt(0,0,0);
+r.render(scene,cam);
+window.__STATS__=stats;window.__DONE__=true;
+</script></body></html>

@@ -1,4 +1,6 @@
 import { relic } from './relics.js';
+import { makeArsenalWeapon, hasArsenal } from './arsenal.js';
+import { URLP } from '../config.js';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as THREE from 'three';
 import { softDotTexture } from '../util/textures.js';
@@ -546,7 +548,13 @@ export function makeBomb(inkColor) {
 
 export const WEAPON_MESH_BUILDERS = [makeSquirter, makeRoller, makeCharger];
 /** Builders indexed by `weaponType` (3 = bombe, 4 = spéciale : pas d'arme en main). */
-export const WEAPON_MESH_BY_TYPE = { 0: makeSquirter, 1: makeRoller, 2: makeCharger, 5: makeSmg, 6: makeBlaster, 7:()=>relic(7), 8:()=>relic(8), 9:()=>relic(9), 10:()=>relic(10) };
+const LEGACY = { 0: makeSquirter, 1: makeRoller, 2: makeCharger, 5: makeSmg, 6: makeBlaster, 7:()=>relic(7), 8:()=>relic(8), 9:()=>relic(9), 10:()=>relic(10) };
+/** ?ancien=1 garde l'arsenal précédent (version jouable de secours). */
+export const LEGACY_ARSENAL = URLP.has('ancien');
+/** Builders indexés par weaponType : (inkColor, skin, { fp }) -> Group. */
+export const WEAPON_MESH_BY_TYPE = Object.fromEntries(Object.entries(LEGACY).map(([t, f]) => [t,
+  (ink, skin = 0, opts = {}) => (!LEGACY_ARSENAL && hasArsenal(+t) ? makeArsenalWeapon(+t, ink, skin, opts) : f(ink))]));
+export const isArsenal = (t) => !LEGACY_ARSENAL && hasArsenal(+t);
 
 export function batchWeapon(mesh) {
   // Merge within moving subassemblies without freezing their transforms.

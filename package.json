@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "qa": "npm run build && node qa/courts.mjs && node qa/crew.mjs && node qa/pvp.mjs && node qa/lan.mjs",
+    "qa": "npm run build && node qa/courts.mjs && node qa/crew.mjs && node qa/pvp.mjs && node qa/skins.mjs && node qa/lan.mjs",
     "lan": "npm run build && node server.mjs"
   },
   "dependencies": {

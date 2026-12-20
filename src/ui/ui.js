@@ -15,6 +15,14 @@ import { MAPS as COURTS } from '../world/courts.js';
  *    textContent quand la valeur change.
  */
 import './ui.css';
+import { FAMILY_BY_TYPE } from '../game/arsenal.js';
+
+/* Vignettes des skins : rendus des vrais modèles du jeu (qa/arsenal-thumbs.html). */
+const SKIN_THUMBS = import.meta.glob('./skins/*.webp', { eager: true, import: 'default' });
+const skinThumb = (fam, i) => SKIN_THUMBS[`./skins/${fam}-${i}.webp`] || '';
+let SKIN_SRC = null; // (type) => skinInfo | null, fourni par le jeu
+let SKIN_PICK = null; // (type, skin) => bool
+const PICKERS = new Set();
 
 /* ------------------------------------------------------------------------------------------ */
 /* Constantes                                                                                 */
@@ -338,7 +346,7 @@ class WeaponPicker {
       <input class="gp-sr" type="radio" name="${p}" value="${w.idx}">
       <span class="gp-wcard__art">${weaponArt(w.id)}</span>
       <span class="gp-wcard__txt">
-        <span class="gp-wcard__name">${w.name}</span>
+        <span class="gp-wcard__name">${w.name}</span>${FAMILY_BY_TYPE[w.idx] ? `<span class="gp-wcard__fam">${FAMILY_BY_TYPE[w.idx].name}</span>` : ''}
         <span class="gp-wcard__tip">${w.tip}</span>
       </span>
       <span class="gp-wcard__stats">
@@ -355,8 +363,30 @@ class WeaponPicker {
     });
     this.note=el('p','gp-weapon-note');
     if(!compact)this.root.append(this.note);
-    this.root.addEventListener('change',()=>this.note.textContent=wInfo(this.value).tip);
+    this.skinRow=el('div','gp-skins');
+    this.root.append(this.skinRow);
+    this.skinRow.addEventListener('click',(e)=>{
+      const b=e.target.closest('button[data-skin]');
+      if(!b||b.disabled||!SKIN_PICK)return;
+      if(SKIN_PICK(this.value,+b.dataset.skin))for(const p of PICKERS)p.renderSkins();
+    });
+    PICKERS.add(this);
+    this.root.addEventListener('change',()=>{this.note.textContent=wInfo(this.value).tip;this.renderSkins();});
     this.set(7);
+  }
+
+  /** Rangée A/B/C du skin de l'arme choisie, avec cadenas et points restants. */
+  renderSkins() {
+    const info = SKIN_SRC && SKIN_SRC(this.value);
+    const f = FAMILY_BY_TYPE[this.value];
+    this.skinRow.hidden = !info || !f;
+    if (!info || !f) { this.skinRow.textContent = ''; return; }
+    this.skinRow.innerHTML = `<p class="gp-skins__h"><span>Skin ${f.name}</span><span class="gp-skins__pts">${info.points} pts</span></p>
+      <div class="gp-skins__row">${info.skins.map((s, i) => `<button type="button" class="gp-skin${i === info.chosen ? ' is-on' : ''}${s.unlocked ? '' : ' is-locked'}" data-skin="${i}" ${s.unlocked ? '' : 'disabled'} aria-pressed="${i === info.chosen}" title="${s.unlocked ? s.name : `Encore ${s.need} points avec ${f.name}`}">
+        <img src="${skinThumb(f.id, i)}" alt="" loading="lazy">
+        <span class="gp-skin__l">${s.letter} · ${s.name}</span>
+        <span class="gp-skin__s">${s.unlocked ? (i === info.chosen ? 'Équipé' : 'Débloqué') : `🔒 ${s.at} pts`}</span>
+      </button>`).join('')}</div>`;
   }
 
   set(v) {
@@ -364,6 +394,7 @@ class WeaponPicker {
     this.value = n;
     this.note.textContent=wInfo(n).tip;
     for (const i of this.inputs) i.checked = +i.value === n;
+    this.renderSkins();
   }
 
   get() { return this.value; }
@@ -1118,6 +1149,13 @@ export class UI {
   get currentScreen() { return this.screen; }
 
   /* ----------------------------- plomberie ----------------------------- */
+  /** Branche la progression des skins (lecture) et rafraîchit les sélecteurs. */
+  setSkins(src) {
+    SKIN_SRC = src;
+    SKIN_PICK = (t, s) => { const f = this.h.onSelectSkin; return typeof f === 'function' ? !!f(t, s) : false; };
+    for (const p of PICKERS) p.renderSkins();
+  }
+
   _emit(name, ...args) {
     const f = this.h[name];
     if (typeof f !== 'function') return false;
@@ -2055,6 +2093,14 @@ export class UI {
     r.pctMy.textContent = String(pMy);
     r.pctEn.textContent = String(pEn);
     r.say.textContent = 'Le juge compte…';
+    if (!this._rewardEl) { this._rewardEl = el('p', 'gp-reward'); r.say.after(this._rewardEl); }
+    const rw = res.reward;
+    this._rewardEl.hidden = !rw || !rw.gained;
+    if (rw && rw.gained) {
+      this._rewardEl.textContent = `+${rw.gained} points ${rw.family} (${rw.points})` +
+        (rw.unlocked.length ? ' · ' + rw.unlocked.map((u) => `skin ${u.letter} « ${u.name} » débloqué !`).join(' · ') : '');
+      this._rewardEl.classList.toggle('is-unlock', rw.unlocked.length > 0);
+    }
 
     // Hauteurs : la barre la plus haute atteint presque le sommet
     const top = Math.max(pMy,pEn,1);

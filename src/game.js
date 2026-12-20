@@ -19,6 +19,7 @@ import { Combatant } from './game/combatant.js';
 import { WEAPONS, MAIN_WEAPONS, Projectiles } from './game/weapons.js';
 import { OctopusModel } from './game/octopusModel.js';
 import { Rope } from './game/rope.js';
+import { loadSkins, equippedSkin, chooseSkin, awardMatch, skinInfo } from './game/skins.js';
 
 const STEP = 1 / 120;
 const SETTINGS_KEY = 'gravipoulpe.settings.v1';
@@ -60,6 +61,7 @@ export class Game {
   constructor(container) {
     this.container = container;
     this.settings = loadSettings();
+    this.skins = loadSkins();
     this.time = 0;
     this.realTime = 0;
     this.acc = 0;
@@ -132,6 +134,7 @@ export class Game {
     uiRoot.className = 'ui-root';
     container.appendChild(uiRoot);
     this.ui = new UI(uiRoot, this._uiHandlers());
+    this.ui.setSkins?.((t) => skinInfo(this.skins, t));
     this.ui.setMaps(MAPS.map((m) => ({ id: m.id, name: m.name, blurb: m.blurb })));
     this.ui.setSettings(this.settings);
     this.ui.showScreen('loading');
@@ -256,14 +259,17 @@ export class Game {
 
   /* ========================================================== combatants */
 
-  _makeCombatant({ id, name, team = 1, kind, weaponType = 0, hero=0 }) {
+  _makeCombatant({ id, name, team = 1, kind, weaponType = 0, hero=0, skin }) {
     if (!MAIN_WEAPONS.includes(weaponType)) weaponType=7;
     const color = this.teamColors[team - 1];
     const c = new Combatant({ id, name, color, team, kind, weaponType });
     c.hero=c.body.hero=hero;
+    // skin d'arme : le mien vient de ma progression, celui des bots de leur numéro (identique chez tous)
+    const botNo = /^bot-(\d+)$/.exec(String(id));
+    c.skin = Math.max(0, Math.min(2, (skin ?? (botNo ? +botNo[1] % 3 : kind === 'local' ? equippedSkin(this.skins, weaponType) : 0)) | 0));
     c.streak = 0;
     if (kind !== 'local') {
-      c.model = new OctopusModel(color, name, weaponType);
+      c.model = new OctopusModel(color, name, weaponType, c.skin);
       c.model.setHero(hero);
       this.scene.add(c.model.root);
       c.model.root.visible = false;
@@ -331,13 +337,14 @@ export class Game {
     c.fwd.copy(_v);
     c.look.copy(_v);
     c.updateEye();
-    if (c.model) { c.model.revive(); c.model.setWeaponType(c.weaponType); }
+    if (c.model) { c.model.revive(); c.model.setWeaponType(c.weaponType); c.model.setSkin(c.skin); }
     c.brain?.reset();
     if (c.isLocal) {
       this.view.up.copy(s.up);
       this.view.fwd.copy(_v);
       this.view.pitch = -.085;
       this.view.renderPos.copy(c.body.pos);
+      this.viewmodel.setSkin(c.weaponType, c.skin);
       this.viewmodel.setWeapon(c.weaponType);
       this.viewmodel.setGrapple('idle');
       this.ui.hud.death(null);
@@ -448,12 +455,15 @@ export class Game {
   _endMatch(winnerTeam, percent) {
     if (this.matchState === 'results') return;
     this.matchState = 'results';
+    const me = this.local;
+    this.lastReward = me ? awardMatch(this.skins, { type: me.weaponType, kills: me.kills, won: winnerTeam === me.team }) : null;
     this.input.releaseLock();
     this.ui.hud.death(null);
     this.ui.setInGame(false);
     this.audio.play('matchEnd');
     this.ui.showResults({winnerTeam, percent, myTeam:this.local.team, teamColors:this.teamColors,
-      rule:this.pvp.rule,mapName:MAPS[this.mapIndex].name, rows:this._scoreRows(), online:this.online, isHost:this.net?.isHost});
+      rule:this.pvp.rule,mapName:MAPS[this.mapIndex].name, rows:this._scoreRows(), online:this.online, isHost:this.net?.isHost, reward:this.lastReward});
+    this.ui.setSkins?.((t) => skinInfo(this.skins, t));
     this.ui.showScreen('results');
   }
 
@@ -971,6 +981,7 @@ export class Game {
       c.model.setHealth(c.health / TUNE.maxHealth);
       c.model.setHero(c.hero);
       c.model.setWeaponType(c.weaponType);
+      c.model.setSkin(c.skin);
       if (c.model.tag) {
         const d = this.camera.position.distanceTo(_v);
         const visible = d < 55 && this.arena.lineOfSight(this.camera.position, _w.copy(_v).addScaledVector(c.body.up, 1));
@@ -1177,7 +1188,12 @@ export class Game {
 
   _uiHandlers() {
     return {
-      onSelectWeapon: w => { this.matchOpts.weapon = w; this.net?.setWeapon(w); },
+      onSelectWeapon: w => { this.matchOpts.weapon = w; this.net?.setWeapon(w); this.net?.setSkin?.(equippedSkin(this.skins, w)); },
+      onSelectSkin: (type, skin) => {
+        if (!chooseSkin(this.skins, type, skin)) return false;
+        if (this.matchOpts.weapon === type) this.net?.setSkin?.(skin);
+        return true;
+      },
       onPlaySolo: (o) => this.startSolo(o),
       onCreateRoom: (o) => this._createRoom(o),
       onJoinRoom: (o) => this._joinRoom(o),
@@ -1241,7 +1257,7 @@ export class Game {
       this.ui.setLobby({ code: code.toUpperCase(), players: [], isHost: creating, ...this.matchOpts, status: 'Connexion…' });
       this.ui.showScreen('lobby');
       this.matchOpts.hero=hero;this.matchOpts.weapon = weapon;
-      await this.net.join(code, { name: this.settings.name, hero, weapon, weaponType:weapon });
+      await this.net.join(code, { name: this.settings.name, hero, weapon, weaponType:weapon, skin: equippedSkin(this.skins, weapon) });
       if (this.net.isHost) this.net.setLobbyOptions(this.matchOpts);
       this.netLobbyChanged();
     } catch (e) {
@@ -1309,10 +1325,10 @@ export class Game {
     }
   }
 
-  netAddRemote(peer, { name, team, weaponType,hero }) {
+  netAddRemote(peer, { name, team, weaponType,hero,skin=0 }) {
     let c = this.combatants.find((x) => x.id === peer);
     if (c) return c;
-    c = this._makeCombatant({ id: peer, name: name || 'Poulpe', team, weaponType,hero, kind: 'remote' });
+    c = this._makeCombatant({ id: peer, name: name || 'Poulpe', team, weaponType,hero,skin, kind: 'remote' });
     c.alive = false;
     c.net = { lastSeen: performance.now(), ping: null };
     if (this.mode === 'match') this.ui.hud.toast(`${c.name} a rejoint`, 1500);

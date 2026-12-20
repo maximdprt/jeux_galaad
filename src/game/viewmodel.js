@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { enamelTexture } from '../util/textures.js';
 const gunIds=[0,1,2,5,6,7,8,9,10];
-import { WEAPON_MESH_BY_TYPE, fitInstruments, batchWeapon } from './weaponMeshes.js';
+import { WEAPON_MESH_BY_TYPE, fitInstruments, batchWeapon, isArsenal } from './weaponMeshes.js';
 import { addRim } from '../render/shaderMods.js';
 import { tentacleSkinTexture, softDotTexture, sparkleTexture } from '../util/textures.js';
 
@@ -382,8 +382,8 @@ export class Viewmodel {
   _ensureWeapon(slot) {
     if(this.weapons[slot]) return;
     const i=gunIds[slot], ink=new THREE.Color(this.color);
-      const mesh = WEAPON_MESH_BY_TYPE[i](ink.clone());
-      if(i<7)fitInstruments(mesh,i);
+      const mesh = WEAPON_MESH_BY_TYPE[i](ink.clone(), this.skins?.[i] ?? 0, { fp: true });
+      if(i<7 && !isArsenal(i))fitInstruments(mesh,i);
       batchWeapon(mesh);
       mesh.scale.setScalar(WEAPON_SCALE);
       // private, wetter copies of the shared materials (this scene has its own lights)
@@ -463,6 +463,24 @@ export class Viewmodel {
     this._buildWeapons();
   }
 
+  /** Skin (0 A, 1 B, 2 C) de l'arme d'un type ; reconstruit seulement l'arme concernée. */
+  setSkin(type, skin) {
+    this.skins ??= {};
+    skin |= 0;
+    if ((this.skins[type] ?? 0) === skin) return;
+    this.skins[type] = skin;
+    const slot = gunIds.indexOf(type);
+    const w = this.weapons[slot];
+    if (!w) return;
+    const vis = w.mesh.visible;
+    this.gun.remove(w.mesh);
+    w.mesh.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
+    for (const m of w.mats) m.dispose();
+    this.weapons[slot] = null;
+    this._ensureWeapon(slot);
+    this.weapons[slot].mesh.visible = vis;
+  }
+
   // ---------------------------------------------------------------------------------- actions
   setWeapon(index) {
     index = gunIds.indexOf(index); if (index < 0) index = 0;
@@ -493,7 +511,18 @@ export class Viewmodel {
     this.flashStar.material.rotation = Math.random() * TAU;
     this.inkPulse = 1;
     const w = this.weapons[i];
-    this.flash.position.copy(w.muzzle.position).multiplyScalar(WEAPON_SCALE);
+    const ud = w.mesh.userData;
+    let mz = w.muzzle;
+    if (ud.dual) {
+      // Dauphins : tirs alternés, chaque pistolet recule à son tour
+      this.dualSide = 1 - (this.dualSide || 0);
+      mz = ud.muzzles[this.dualSide];
+      ud.parts[this.dualSide].position.z = 0.07;
+    }
+    if (ud.spin) this.spinV = Math.min(28, (this.spinV || 0) + 9);
+    this.flash.position.copy(mz.position);
+    if (mz.parent && mz.parent !== w.mesh) this.flash.position.add(mz.parent.position);
+    this.flash.position.multiplyScalar(WEAPON_SCALE);
     this.flash.position.z -= 0.012;
     if (w.bolt) {
       this.boltT = 0;
@@ -528,6 +557,12 @@ export class Viewmodel {
   }
 
   update(dt, s) {
+    const cw = this.weapons[this.shown], cud = cw && cw.mesh.userData;
+    if (cud?.parts) for (const p of cud.parts) p.position.z *= Math.exp(-16 * dt);
+    if (cud?.spin) {
+      this.spinV = (this.spinV || 0) * Math.exp(-3 * dt);
+      cud.spin.rotation.z += this.spinV * dt;
+    }
     dt = dt > 0.05 ? 0.05 : dt > 0 ? dt : 0;
     const lookDX = s ? s.lookDX || 0 : 0;
     const lookDY = s ? s.lookDY || 0 : 0;
@@ -587,7 +622,7 @@ export class Viewmodel {
     const wi = this.shown;
     const w = this.weapons[wi];
     const parts = w.mesh.userData;
-    if(parts.animate)parts.animate(dt,s.time,this.charge,this.inkPulse);
+    if(parts.animate)parts.animate(dt,s?.time??0,this.charge,this.inkPulse);
     if(parts.needle)parts.needle.rotation.z = 2.23 - 4.46 * ammoFrac;
     if (parts.drum) parts.drum.rotation.x -= dt * (3 + 15 * speed + 18 * this.inkPulse);
     if (parts.chargeInk) {

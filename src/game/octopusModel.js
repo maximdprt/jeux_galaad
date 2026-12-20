@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { octopusSkinTexture, tentacleSkinTexture, nameTagCanvas, drawNameTag } from '../util/textures.js';
 import { addRim } from '../render/shaderMods.js';
 import { damp, makeTangent, clamp } from '../util/math.js';
-import { WEAPON_MESH_BY_TYPE, setWeaponInk, batchWeapon } from './weaponMeshes.js';
+import { WEAPON_MESH_BY_TYPE, setWeaponInk, batchWeapon, LEGACY_ARSENAL } from './weaponMeshes.js';
 
 /*
  * Poulpe à la 3e personne.
@@ -35,7 +35,7 @@ const LID_OPEN = 0.8; // eyelid tilted back; rotates forward to blink / squint
 // which tentacle holds which grip, per weapon type: [tentacle, gripIndex]
 const HOLDS = {
   7:[[0,0]],8:[[0,0]],9:[[0,0]],10:[[0,0]],
-  0: [[0, 0]], // Gicleur : avant droit
+  0: LEGACY_ARSENAL ? [[0, 0]] : [[0, 0], [7, 1]], // Dauphins : un pistolet par tentacule avant
   1: [[0, 0], [7, 1]], // Rouleau : les deux tentacules avant
   2: [[1, 0], [0, 1]], // Harpon-charge : détente à droite, fût devant
   5: [[0, 0]], // Mitraillette : à une main
@@ -262,7 +262,8 @@ function makePuddleMaterial(color) {
 /* ====================================================================== */
 
 export class OctopusModel {
-  constructor(color = '#ff6b55', name = '', weaponType = 0) {
+  constructor(color = '#ff6b55', name = '', weaponType = 0, skin = 0) {
+    this.skin = skin | 0;
     const S = shared();
     this.color = toHex(color);
     this.root = new THREE.Group();
@@ -513,26 +514,40 @@ export class OctopusModel {
     this.gear=null;
   }
 
+  _key(type) { return type + ':' + this.skin; }
+
+  /** Change le skin de l'arme tenue (0 A, 1 B, 2 C). */
+  setSkin(skin) {
+    skin = Math.max(0, Math.min(2, skin | 0));
+    if (skin === this.skin) return;
+    const cur = this.weaponByType[this._key(this.weaponIndex)];
+    if (cur) cur.visible = false;
+    this.skin = skin;
+    this._equip(this.weaponIndex);
+    this._applyHolds();
+  }
+
   _equip(type) {
-    if (!this.weaponByType[type]) {
-      const w = WEAPON_MESH_BY_TYPE[type](new THREE.Color(this.color));
+    const key = this._key(type);
+    if (!this.weaponByType[key]) {
+      const w = WEAPON_MESH_BY_TYPE[type](new THREE.Color(this.color), this.skin);
       batchWeapon(w);
       w.scale.setScalar(WEAPON_SCALE);
       w.rotation.order = 'YXZ';
       w.visible = false;
       w.traverse((o) => { if (o.isMesh && !o.material.transparent && !o.userData.noShadow) o.castShadow = true; });
       this.body.add(w);
-      this.weaponByType[type] = w;
+      this.weaponByType[key] = w;
       this.weapons.push(w);
     }
-    this.weaponByType[type].visible = true;
+    this.weaponByType[key].visible = true;
   }
 
   setWeaponType(i) {
     i |= 0;
     if (!WEAPON_MESH_BY_TYPE[i]) i = 0; // type inconnu (bombe, spéciale...) : Gicleur
     if (i === this.weaponIndex) return;
-    this.weaponByType[this.weaponIndex].visible = false;
+    this.weaponByType[this._key(this.weaponIndex)].visible = false;
     this.weaponIndex = i;
     this._equip(i);
     this.recoil = 0;
@@ -779,7 +794,7 @@ export class OctopusModel {
 
   _poseWeapon(dt, pitch, kc, speed, gp) {
     const type = this.weaponIndex;
-    const w = this.weaponByType[type];
+    const w = this.weaponByType[this._key(type)];
     const ud = w.userData;
     const show = kc < 0.6;
     w.visible = show;
@@ -790,7 +805,7 @@ export class OctopusModel {
     if(type>=7){
       w.position.set(.5,-.05+sway,-.3+this.recoil*.09);
       w.rotation.set(pitch,0,0);
-      ud.animate(dt,t,this.chargeS,this.recoil);
+      ud.animate?.(dt,t,this.chargeS,this.recoil);
     } else if (type === 0) {
       // Gicleur : devant à droite, suit la visée
       w.position.set(0.5, -0.1 + sway, -0.34 + this.recoil * 0.08);
@@ -803,6 +818,12 @@ export class OctopusModel {
       // Tromblon : gros canon calé contre la hanche, grosse ruade au tir
       w.position.set(0.5, -0.12 + sway, -0.3 + this.recoil * 0.2);
       w.rotation.set(pitch + this.recoil * 0.3, 0.03, 0);
+    } else if (type === 1 && !ud.drum) {
+      // Manta : tenue à deux mains, plonge vers le sol quand on trace un sillage
+      const rk = this.rollK;
+      w.position.set(0.45 - rk * 0.15, -0.1 + sway - rk * 0.2, -0.36 + this.recoil * 0.1);
+      w.rotation.set(pitch * (1 - rk) - rk * 0.35 + this.recoil * 0.15, 0.03, 0);
+      if (ud.spin) ud.spin.rotation.z += dt * (2 + this.recoil * 30);
     } else if (type === 1) {
       // Rouleau : en garde (relevé) ou posé au sol devant quand on roule
       const rk = this.rollK;
@@ -843,9 +864,9 @@ export class OctopusModel {
         -0.25 + this.recoil * 0.14 + c * 0.03
       );
       w.rotation.set(pitch * 0.92 + this.recoil * 0.16, 0.03, -0.06);
-      ud.chargeInk.scale.y = Math.max(0.04, c);
+      if (ud.chargeInk) ud.chargeInk.scale.y = Math.max(0.04, c);
       const g = ud.glow;
-      if (c > 0.015) {
+      if (!g) {} else if (c > 0.015) {
         g.visible = true;
         const pulse = c > 0.97 ? 1 + Math.sin(t * 26) * 0.14 : 1;
         g.scale.setScalar((0.25 + c * 1.15) * pulse);
