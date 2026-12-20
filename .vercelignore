@@ -1,0 +1,10 @@
+# Le site public n'a besoin que des sources du jeu et des modèles compressés.
+*.zip
+*.blend
+*.blend1
+Atelier-Eau/
+Claude-Eau/
+atelier/
+docs/brief/
+qa/runs/
+Jouer-RTX.cmd

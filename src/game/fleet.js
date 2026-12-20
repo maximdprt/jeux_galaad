@@ -2,15 +2,17 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {loadSkins,equippedSkin,chooseSkin} from './skins.js';
-const urls=import.meta.glob(['../../atelier/blender/*.glb','../models/*.glb','../../atelier/arsenal/*.glb'],{eager:true,query:'?url',import:'default'});
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+// Copies web compressées (scripts/compress-models.mjs) : lod = héros légers, hd = héros détaillés, arsenal = 21 armes.
+const urls=import.meta.glob('../models/web/*/*.glb',{eager:true,query:'?url',import:'default'});
 const assets=new Map();
 export async function loadFleet(){
- const loader=new GLTFLoader();
+ const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
  await Promise.all(Object.entries(urls).map(async([file,url])=>{
    const model=await loader.loadAsync(url);
    // Blender bakes even static translations and scale into every frame.
    // Keep all rotations and any track that departs from its bind value.
-   if(file.includes('/models/'))for(const clip of model.animations){
+   if(file.includes('/lod/'))for(const clip of model.animations){
      clip.tracks=clip.tracks.filter(track=>{
        const [name,prop]=track.name.split('.');
        if(prop!=='position'&&prop!=='scale')return true;
@@ -19,7 +21,7 @@ export async function loadFleet(){
      });
    }
    // Preserve the painted palette in the cool ambient light of the arena.
-   if(file.includes('/models/'))model.scene.traverse(o=>{
+   if(file.includes('/lod/'))model.scene.traverse(o=>{
      if(!o.isSkinnedMesh)return;
      const m=o.material;
      if(m.name==='Peau humide'||m.name==='Porcelaine'){
@@ -29,7 +31,7 @@ export async function loadFleet(){
        };
      }
    });
-   assets.set((file.includes('/blender/')?'HD':'')+file.split('/').pop().slice(0,-4),model);
+   assets.set((file.includes('/hd/')?'HD':'')+file.split('/').pop().slice(0,-4),model);
  }));
 }
 export const species={0:'Dauphins',1:'Manta',2:'Espadon',5:'Requin',6:'Homard',8:'Anguille',10:'Hippocampe'};
