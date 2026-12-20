@@ -29,6 +29,7 @@
  *   bd: [[idx, seq, killerId|'', w], ...]             6 dernières morts des bots
  */
 import * as THREE from 'three';
+import { Peer } from 'peerjs';
 import { TUNE } from '../config.js';
 import * as WORLD from '../world/maps.js';
 
@@ -204,10 +205,13 @@ export async function detectRoom(timeoutMs = 6000) {
     if (globalThis.document?.querySelector('meta[name="gravipoulpe-lan"]')) {
       return { kind: 'lan', api: { join: joinLan }, message: '' };
     }
+    const p2pOk = typeof RTCPeerConnection === 'function';
+    if (params.get('net') === 'p2p' && p2pOk) return { kind: 'p2p', api: { join: joinP2P }, message: '' };
     const claude = typeof window !== 'undefined' ? window.claude : undefined;
     let use = null;
     try { use = claude && (typeof claude === 'object' || typeof claude === 'function') ? claude.use : null; } catch { use = null; }
-    if (typeof use !== 'function') return none(ONLINE_UNAVAILABLE_MESSAGE);
+    // Hors claude.ai (Vercel, autre hébergeur) : salons pair à pair WebRTC.
+    if (typeof use !== 'function') return p2pOk ? { kind: 'p2p', api: { join: joinP2P }, message: '' } : none(ONLINE_UNAVAILABLE_MESSAGE);
     if (!_useCache || _useCache.owner !== claude) {
       const promise = new Promise((resolve) => {
         try { Promise.resolve(use.call(claude, 'room')).then(resolve, () => resolve(null)); } catch { resolve(null); }
@@ -277,6 +281,200 @@ async function joinLan(name) {
   const room = new LocalRoom(name, channel);
   ws.onmessage = e => room.onMsg(JSON.parse(e.data));
   ws.onclose = () => room.close();
+  return room.api;
+}
+
+/* ================================================================== transport pair à pair (WebRTC, PeerJS) */
+
+/*
+ * Sur un hébergement statique (Vercel), pas de serveur temps réel : les navigateurs se parlent en WebRTC.
+ * Le serveur public PeerJS ne sert qu'à la mise en relation (et à son relais TURN si un réseau bloque le pair à pair).
+ * Topologie en étoile : le premier arrivé réserve l'identifiant du salon et relaie les messages de chacun
+ * vers tous les autres, comme server.mjs. S'il part, les autres se disputent l'identifiant ; le gagnant devient
+ * relais, les autres s'y reconnectent. Les présences se renvoient chaque seconde, donc rien ne se perd durablement.
+ * ?peerhost=hote:port pointe vers un autre serveur PeerJS (tests locaux).
+ */
+const P2P_PREFIX = 'gravipoulpe-v1-';
+const P2P_JOIN_MS = 15000;
+function peerOptions() {
+  let params;
+  try { params = new URLSearchParams(globalThis.location?.search || ''); } catch { params = new URLSearchParams(); }
+  const custom = params.get('peerhost');
+  if (!custom || !/^[\w.-]+(:\d+)?$/.test(custom)) return { debug: 0 };
+  const [host, port] = custom.split(':');
+  return { debug: 0, host, port: Number(port || 9000), path: '/', secure: false, key: 'peerjs' };
+}
+
+class P2PChannel {
+  constructor(name) {
+    this.hostId = P2P_PREFIX + name;
+    this.onmessage = null;
+    this.closed = false;
+    this.role = null; // 'host' | 'client'
+    this.peer = null;
+    this.conns = new Map(); // hôte : DataConnection -> pair de jeu (ou null)
+    this.conn = null; // client : liaison vers l'hôte
+    this.attempt = 0;
+    this.started = false;
+    this.heard = 0;
+    // chien de garde : un onglet fermé ne signale pas toujours la fin de la liaison WebRTC
+    this.dog = setInterval(() => {
+      if (this.closed || this.role !== 'client') return;
+      if (nowMs() - this.heard > 4000) this.lost();
+    }, 1000);
+  }
+
+  deliver(data) {
+    if (this.closed || !data || typeof data !== 'object') return;
+    try { this.onmessage?.({ data }); } catch { /* ignore */ }
+  }
+
+  /** Premier branchement : résout quand on est hôte ou relié à l'hôte. */
+  start() {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Impossible de joindre le salon (réseau ou pare-feu).')), P2P_JOIN_MS);
+      this._ready = () => { clearTimeout(timer); resolve(); };
+      this._fail = (e) => { clearTimeout(timer); reject(e); };
+      this.claim();
+    });
+  }
+
+  _ok() { this.started = true; this.heard = nowMs(); const f = this._ready; this._ready = this._fail = null; f?.(); }
+
+  /** Tente de devenir le relais du salon ; sinon s'y connecte en client. */
+  claim() {
+    if (this.closed) return;
+    this.reset();
+    const peer = new Peer(this.hostId, peerOptions());
+    this.peer = peer;
+    peer.on('open', () => {
+      if (this.peer !== peer) return;
+      this.role = 'host';
+      this.attempt = 0;
+      this._ok();
+    });
+    peer.on('connection', (conn) => this.accept(conn));
+    peer.on('disconnected', () => { if (this.peer === peer && !this.closed && this.role === 'host') try { peer.reconnect(); } catch { /* ignore */ } });
+    peer.on('error', (e) => {
+      if (this.peer !== peer || this.closed) return;
+      if (e.type === 'unavailable-id') this.joinHost();
+      else if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error' || e.type === 'socket-closed') this.retry(e);
+      else if (e.type === 'browser-incompatible') this._fail?.(new Error('Ce navigateur ne permet pas le jeu en ligne.'));
+    });
+  }
+
+  joinHost() {
+    if (this.closed) return;
+    this.reset();
+    const peer = new Peer(peerOptions());
+    this.peer = peer;
+    peer.on('open', () => {
+      if (this.peer !== peer) return;
+      const conn = peer.connect(this.hostId, { serialization: 'json', reliable: true });
+      this.conn = conn;
+      // relais fantôme (identifiant pas encore libéré) : on n'attend pas indéfiniment
+      setTimeout(() => { if (this.conn === conn && !conn.open) this.lost(); }, 6000);
+      conn.on('open', () => {
+        if (this.conn !== conn) return;
+        this.role = 'client';
+        this.attempt = 0;
+        this._ok();
+      });
+      conn.on('data', (d) => { if (this.conn === conn) { this.heard = nowMs(); this.deliver(d); } });
+      conn.on('close', () => { if (this.conn === conn) this.lost(); });
+      conn.on('error', () => { if (this.conn === conn) this.lost(); });
+    });
+    peer.on('error', (e) => {
+      if (this.peer !== peer || this.closed) return;
+      // l'hôte a disparu entre-temps : on tente de prendre sa place
+      if (e.type === 'peer-unavailable') this.lost();
+      else this.retry(e);
+    });
+  }
+
+  /** L'hôte est parti : délai aléatoire puis course à l'identifiant. */
+  lost() {
+    if (this.closed) return;
+    this.conn = null;
+    this.retry();
+  }
+
+  retry(e) {
+    if (this.closed) return;
+    this.attempt++;
+    if (this.attempt > 8 && !this.started) {
+      this._fail?.(e || new Error('Salon injoignable.'));
+      this.close();
+      return;
+    }
+    this.reset();
+    setTimeout(() => this.claim(), 150 + Math.random() * 450 * Math.min(this.attempt, 6));
+  }
+
+  accept(conn) {
+    if (this.closed || this.role !== 'host') { try { conn.close(); } catch { /* ignore */ } return; }
+    if (this.conns.size >= 9) { conn.on('open', () => conn.close()); return; }
+    this.conns.set(conn, null);
+    let count = 0, t0 = nowMs();
+    conn.on('data', (d) => {
+      if (!d || typeof d !== 'object' || typeof d.peer !== 'string' || d.peer.length > 100 || !['hello', 'state', 'bye'].includes(d.type)) return;
+      const t = nowMs();
+      if (t - t0 > 1000) { t0 = t; count = 0; }
+      if (++count > 120) return; // inondation : on ignore
+      const known = this.conns.get(conn);
+      if (known === null) this.conns.set(conn, d.peer);
+      else if (known !== d.peer) return;
+      this.relay(d, conn);
+      this.deliver(d);
+    });
+    const gone = () => {
+      if (!this.conns.has(conn)) return;
+      const p = this.conns.get(conn);
+      this.conns.delete(conn);
+      if (p) { const bye = { type: 'bye', peer: p }; this.relay(bye, null); this.deliver(bye); }
+    };
+    conn.on('close', gone);
+    conn.on('error', gone);
+  }
+
+  relay(d, except) {
+    for (const c of this.conns.keys()) {
+      if (c === except || !c.open) continue;
+      try { c.send(d); } catch { /* ignore */ }
+    }
+  }
+
+  postMessage(d) {
+    if (this.closed) return;
+    if (this.role === 'host') this.relay(d, null);
+    else if (this.conn?.open) try { this.conn.send(d); } catch { /* ignore */ }
+  }
+
+  reset() {
+    for (const c of this.conns.keys()) try { c.close(); } catch { /* ignore */ }
+    this.conns.clear();
+    try { this.conn?.close(); } catch { /* ignore */ }
+    this.conn = null;
+    const p = this.peer;
+    this.peer = null;
+    this.role = null;
+    try { p?.destroy(); } catch { /* ignore */ }
+  }
+
+  close() {
+    if (this.closed) return;
+    this.closed = true;
+    clearInterval(this.dog);
+    setTimeout(() => this.reset(), 250); // laisse partir le dernier « bye »
+  }
+}
+
+async function joinP2P(name) {
+  if (!ROOM_RE.test(name)) throw new Error('Salon invalide');
+  const channel = new P2PChannel(name.toLowerCase().replace(/[^a-z0-9-]/g, '-'));
+  await channel.start();
+  globalThis.__gpP2P = channel; // diagnostic (rôle, tentatives)
+  const room = new LocalRoom(name, channel);
   return room.api;
 }
 

@@ -14,10 +14,12 @@
   "dependencies": {
     "@fontsource-variable/fredoka": "^5.3.1",
     "lil-gui": "^0.21.0",
+    "peerjs": "^1.5.5",
     "three": "^0.187.0",
     "ws": "^8.23.4"
   },
   "devDependencies": {
+    "peer": "^1.0.2",
     "pixelmatch": "^8.0.0",
     "playwright": "^1.66.1",
     "playwright-core": "^1.66.1",
