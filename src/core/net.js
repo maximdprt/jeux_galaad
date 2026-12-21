@@ -1,6 +1,5 @@
-import {skin} from '../game/fleet.js';
 /**
- * GRAVIPOULPE — couche réseau (Guerre d'encre en équipes, façon Splatoon).
+ * GRAVIPOULPE — couche réseau.
  *
  * Seul canal temps réel : la capacité `room` de la page publiée sur claude.ai
  * (`await window.claude.use('room')`). Tout passe par la PRÉSENCE de chaque onglet
@@ -12,26 +11,30 @@ import {skin} from '../game/fleet.js';
  * tous les tirs ; la victime décide des dégâts ; l'hôte (plus petit `t0`, départage par `peer`)
  * attribue les équipes, simule les bots et annonce le résultat.
  *
- * Protocole de présence (v = 1). Arrondis : positions 2 décimales, vitesses 1, directions 3.
- *   v: 1, r: nonce de session, n: nom (≤ 14), c: couleur perso 0..7, t0: arrivée (ms epoch),
- *   ph: 'lobby'|'play', wp: arme principale 0|1|2|5|6, k, d,
- *   s:  [px,py,pz, vx,vy,vz, ux,uy,uz, lx,ly,lz, hp, alive, grapple(0..3), gx,gy,gz, grounded, fl, ch]
- *        fl = bits 1 nage, 2 rouleau qui roule, 4 en charge ; ch = charge 0..1
- *   sh: [[seq, w, px,py,pz, vx,vy,vz, x], ...]   10 derniers tirs (w 0 Gicleur, 1 Rouleau, 2 Harpon-charge,
- *        3 Bombe, 4 Trou noir ; x libre : charge pour w=2, graine entière pour w=1)
+ * Protocole de présence (v = 2). Arrondis : positions 2 décimales, vitesses 1, directions 3.
+ *   v: 2, r: nonce de session, n: nom (≤ 14), c: couleur perso, t0: arrivée (ms epoch), ph: 'lobby'|'play',
+ *   wp: arme principale, sk: skin, hero: pilote 0..4, va: variante de Shift 0..2, k, d, sr: série en cours
+ *   s:  [px,py,pz, vx,vy,vz, ux,uy,uz, lx,ly,lz, hp, alive, grapple(0..3), gx,gy,gz, grounded, fl, ch, ...mouvement]
+ *        fl = bit 4 en charge ; ch = charge 0..1
+ *        mouvement = [code, progression 0..1, cap (rad), dy], omis hors mouvement
+ *        code = numéro 1..15 + 16 × phase + 32 × (côté + 1) ; l'instant de départ se déduit de la progression et de ts
+ *   sh: [[seq, w, px,py,pz, vx,vy,vz, x], ...]   10 derniers tirs ; x : charge, ou -2 pour un signal d'équipe
  *   dt: [[seq, killerId|'', w], ...]            4 dernières morts du joueur local
  *   ts: horloge de l'émetteur (ms, performance.now) — horodatage des instantanés et du ping
  *   ec: [[clé du pair, son ts, ms de rétention], ...] — écho pour estimer le ping
  *   hôte uniquement :
  *   m:  { st, ep, map, diff, tl, w, tc, tm: { peer: 1|2 }, res: [p1,p2]|null, ta }
  *        ta = horloge de l'hôte à laquelle `tl` était juste
- *   b:  [[idx, team, wp, px,py,pz, lx,ly,lz, ux,uy,uz, hp, alive, k, d, grapple, gx,gy,gz, fl, ch], ...]
+ *   b:  [[idx, team, wp, px,py,pz, lx,ly,lz, série, au sol, hp, alive, k, d, grapple, gx,gy,gz, fl, ch, ...mouvement], ...]
  *   bs: [[idx, seq, w, px,py,pz, vx,vy,vz, x], ...]   16 derniers tirs des bots
  *   bd: [[idx, seq, killerId|'', w], ...]             6 dernières morts des bots
+ * La pression d'eau n'est pas transmise : seul le tireur en a besoin, et ses tirs le sont déjà.
  */
 import * as THREE from 'three';
 import { Peer } from 'peerjs';
 import { TUNE } from '../config.js';
+import { MOVES, moveNumber, moveByNumber } from '../game/moves.js';
+import { every, after, cancel } from './ticker.js';
 import * as WORLD from '../world/maps.js';
 
 /* ================================================================== constantes */
@@ -41,7 +44,8 @@ export const ONLINE_UNAVAILABLE_MESSAGE =
 const ROOM_TIMEOUT_MESSAGE =
   'Le service de salons ne répond pas pour l’instant. Réessaie dans un moment, ou joue contre des bots.';
 
-const PROTO = 1;
+const PROTO = 2;
+const VERSION_MESSAGE = 'Ce salon utilise une autre version du jeu. Rechargez la page des deux côtés, puis réessayez.';
 const ROOM_RE = /^[a-z0-9][a-z0-9_.-]{0,47}$/;
 const PRESENCE_LIMIT = 4096; // limite de la plateforme (JSON UTF-8 de l'objet fusionné)
 const PRESENCE_BUDGET = 3968; // ce qu'on s'autorise (marge)
@@ -63,12 +67,12 @@ const SNAP_KEEP = 32;
 const POS_LIM = 5000, VEL_LIM = 600;
 const OFF_CREEP = 0.01; // dérive autorisée de l'estimation de décalage d'horloge (10 ms/s)
 const W_MAX = 10; // index d'arme le plus grand accepté pour un tir (0..6)
-const MAIN_WEAPONS = [0,1,2,5,6,7,8,9,10]; // Gicleur, Rouleau, Harpon-charge, Mitraillette, Tromblon
+const MAIN_WEAPONS = [0,1,2,5,6,7,8,9,10]; 
 const MAX_COLORS = 10;
 const wpOk = (x, def = 0) => (Number.isInteger(x) && MAIN_WEAPONS.includes(x) ? x : def);
 const GRAPPLE_STATES = ['idle', 'shoot', 'attached', 'retract'];
 const GRAPPLE_CODE = { idle: 0, shoot: 1, attached: 2, retract: 3 };
-const FL_SWIM = 1, FL_ROLL = 2, FL_CHARGE = 4;
+const FL_CHARGE = 4;
 
 const MAPS_COUNT = () => (Array.isArray(WORLD.MAPS) && WORLD.MAPS.length ? WORLD.MAPS.length : 1);
 const TEAM_COLOR_COUNT = () => (Array.isArray(WORLD.TEAM_COLORS) && WORLD.TEAM_COLORS.length ? WORLD.TEAM_COLORS.length : 4);
@@ -319,7 +323,7 @@ class P2PChannel {
     this.started = false;
     this.heard = 0;
     // chien de garde : un onglet fermé ne signale pas toujours la fin de la liaison WebRTC
-    this.dog = setInterval(() => {
+    this.dog = every(() => {
       if (this.closed || this.role !== 'client') return;
       if (nowMs() - this.heard > 4000) this.lost();
     }, 1000);
@@ -374,7 +378,7 @@ class P2PChannel {
       const conn = peer.connect(this.hostId, { serialization: 'json', reliable: true });
       this.conn = conn;
       // relais fantôme (identifiant pas encore libéré) : on n'attend pas indéfiniment
-      setTimeout(() => { if (this.conn === conn && !conn.open) this.lost(); }, 6000);
+      after(() => { if (this.conn === conn && !conn.open) this.lost(); }, 6000);
       conn.on('open', () => {
         if (this.conn !== conn) return;
         this.role = 'client';
@@ -409,7 +413,7 @@ class P2PChannel {
       return;
     }
     this.reset();
-    setTimeout(() => this.claim(), 150 + Math.random() * 450 * Math.min(this.attempt, 6));
+    after(() => this.claim(), 150 + Math.random() * 450 * Math.min(this.attempt, 6));
   }
 
   accept(conn) {
@@ -465,7 +469,7 @@ class P2PChannel {
   close() {
     if (this.closed) return;
     this.closed = true;
-    clearInterval(this.dog);
+    cancel(this.dog);
     setTimeout(() => this.reset(), 250); // laisse partir le dernier « bye »
   }
 }
@@ -497,8 +501,8 @@ class LocalRoom {
     this.debug = { calls: 0, sends: 0, maxBytes: 2, lastBytes: 2, rejected: 0, callTimes: [] };
     this.bc = channel || new BroadcastChannel(LOCAL_PREFIX + name);
     this.bc.onmessage = (e) => this.onMsg(e.data);
-    this.hb = setInterval(() => this.post('state'), LOCAL_HEARTBEAT);
-    this.sw = setInterval(() => this.sweep(), 500);
+    this.hb = every(() => this.post('state'), LOCAL_HEARTBEAT);
+    this.sw = every(() => this.sweep(), 500);
     this.onHide = () => this.close();
     try { globalThis.addEventListener?.('pagehide', this.onHide); } catch { /* ignore */ }
     this.post('hello');
@@ -608,7 +612,7 @@ class LocalRoom {
       this.waiters.push(resolve);
       if (this.sendT) return;
       const wait = Math.max(0, this.lastSend + LOCAL_COALESCE - nowMs());
-      this.sendT = setTimeout(() => {
+      this.sendT = after(() => {
         this.sendT = 0;
         this.lastSend = nowMs();
         this.debug.sends++;
@@ -644,7 +648,7 @@ class LocalRoom {
   scheduleFlush() {
     if (this.flushT || !this.open) return;
     const wait = Math.max(0, (this.lastFlush || -1e9) + 16 - nowMs());
-    this.flushT = setTimeout(() => this.flush(), wait);
+    this.flushT = after(() => this.flush(), wait);
   }
 
   flush() {
@@ -672,10 +676,7 @@ class LocalRoom {
     if (!this.open) return;
     this.post('bye');
     this.open = false;
-    clearInterval(this.hb);
-    clearInterval(this.sw);
-    clearTimeout(this.flushT);
-    clearTimeout(this.sendT);
+    for (const id of [this.hb, this.sw, this.flushT, this.sendT]) cancel(id);
     for (const f of this.waiters) f();
     this.waiters = [];
     try { this.bc.close(); } catch { /* ignore */ }
@@ -733,7 +734,16 @@ function parseDeath(e, withIdx) {
   return { idx, seq, killer, w: wv < 0 ? null : wv };
 }
 
-/** État `s` d'un joueur : 21 nombres -> tableau normalisé, ou null. */
+const NO_MOVE = [0, 0, 0, 0];
+/** Mouvement Shift : quatre nombres après l'état. Tout champ douteux vaut « pas de mouvement ». */
+function parseMove(e, at) {
+  if (e.length < at + 4) return NO_MOVE;
+  const code = intS(e[at], 1, 111, 0);
+  if (!moveByNumber(code & 15) || (code >> 5) > 2 || !isNum(e[at + 1]) || !isNum(e[at + 2]) || !isNum(e[at + 3])) return NO_MOVE;
+  return [code, clampN(e[at + 1], 0, 1), clampN(e[at + 2], -7, 7), clampN(e[at + 3], -1, 1)];
+}
+
+/** État `s` d'un joueur : 21 nombres (plus le mouvement) -> tableau normalisé, ou null. */
 function parseS(s) {
   if (!Array.isArray(s) || s.length < 21) return null;
   for (let i = 0; i < 21; i++) if (!isNum(s[i])) return null;
@@ -744,14 +754,15 @@ function parseS(s) {
     clampN(s[9], -2, 2), clampN(s[10], -2, 2), clampN(s[11], -2, 2),
     clampN(s[12], 0, 1000), s[13] ? 1 : 0, intC(s[14], 0, 3, 0),
     clampN(s[15], -POS_LIM, POS_LIM), clampN(s[16], -POS_LIM, POS_LIM), clampN(s[17], -POS_LIM, POS_LIM),
-    s[18] ? 1 : 0, intC(s[19], 0, 7, 0), clampN(s[20], 0, 1),
+    s[18] ? 1 : 0, intC(s[19], 0, 7, 0), clampN(s[20], 0, 1), ...parseMove(s, 21),
   ];
 }
 
-/** Un bot de l'hôte : 22 nombres -> objet normalisé, ou null. */
+const BOT_FIELDS = 21;
+/** Un bot de l'hôte : 21 nombres (plus le mouvement) -> objet normalisé, ou null. */
 function parseBot(e) {
-  if (!Array.isArray(e) || e.length < 22) return null;
-  for (let i = 0; i < 22; i++) if (!isNum(e[i])) return null;
+  if (!Array.isArray(e) || e.length < BOT_FIELDS) return null;
+  for (let i = 0; i < BOT_FIELDS; i++) if (!isNum(e[i])) return null;
   const idx = intS(e[0], 0, 63, -1);
   if (idx < 0) return null;
   return {
@@ -760,15 +771,17 @@ function parseBot(e) {
     wp: wpOk(e[2]),
     p: [clampN(e[3], -POS_LIM, POS_LIM), clampN(e[4], -POS_LIM, POS_LIM), clampN(e[5], -POS_LIM, POS_LIM)],
     l: [clampN(e[6], -2, 2), clampN(e[7], -2, 2), clampN(e[8], -2, 2)],
-    u: [clampN(e[9], -2, 2), clampN(e[10], -2, 2), clampN(e[11], -2, 2)],
-    hp: clampN(e[12], 0, 1000),
-    alive: e[13] ? 1 : 0,
-    k: intC(e[14], 0, 99999, 0),
-    d: intC(e[15], 0, 99999, 0),
-    g: intC(e[16], 0, 3, 0),
-    gp: [clampN(e[17], -POS_LIM, POS_LIM), clampN(e[18], -POS_LIM, POS_LIM), clampN(e[19], -POS_LIM, POS_LIM)],
-    fl: intC(e[20], 0, 7, 0),
-    ch: clampN(e[21], 0, 1),
+    sr: intC(e[9], 0, 999, 0),
+    gr: e[10] ? 1 : 0,
+    hp: clampN(e[11], 0, 1000),
+    alive: e[12] ? 1 : 0,
+    k: intC(e[13], 0, 99999, 0),
+    d: intC(e[14], 0, 99999, 0),
+    g: intC(e[15], 0, 3, 0),
+    gp: [clampN(e[16], -POS_LIM, POS_LIM), clampN(e[17], -POS_LIM, POS_LIM), clampN(e[18], -POS_LIM, POS_LIM)],
+    fl: intC(e[19], 0, 7, 0),
+    ch: clampN(e[20], 0, 1),
+    mv: parseMove(e, BOT_FIELDS),
   };
 }
 
@@ -817,7 +830,8 @@ function parsePresence(raw) {
     t0: isNum(raw.t0) && raw.t0 > 0 && raw.t0 < 1e14 ? raw.t0 : null,
     ph: raw.ph === 'play' ? 'play' : 'lobby',
     r: typeof raw.r === 'string' ? raw.r.slice(0, 16) : '',
-    wp: wpOk(raw.wp),hero:intC(raw.hero,0,4,0),sk:intC(raw.sk,0,2,0),
+    wp: wpOk(raw.wp),hero: intC(raw.hero, 0, 4, 0), va: intC(raw.va, 0, 2, 0), sk: intC(raw.sk, 0, 2, 0),
+    sr: intC(raw.sr, 0, 999, 0),
     ts: num(raw.ts, 0, 1e13, null),
     k: intC(raw.k, 0, 99999, 0),
     d: intC(raw.d, 0, 99999, 0),
@@ -868,7 +882,18 @@ class Snap {
     this.grounded = false;
     this.fl = 0;
     this.ch = 0;
+    this.mv = 0; // code du mouvement
+    this.mt = 0;
+    this.ma = 0;
+    this.my = 0;
   }
+}
+
+/** Durée (ms) de la phase décrite par un code de mouvement. */
+const moveMs = (code) => (moveByNumber(code & 15)?.duration ?? 1) * 1000;
+
+function setSnapMove(sn, m, at = 0) {
+  sn.mv = m[at]; sn.mt = m[at + 1]; sn.ma = m[at + 2]; sn.my = m[at + 3];
 }
 const _pool = [];
 const takeSnap = () => _pool.pop() || new Snap();
@@ -878,6 +903,7 @@ const dropAll = (buf) => { for (const s of buf) dropSnap(s); buf.length = 0; };
 function copySnap(o, a) {
   o.t = a.t; o.pos.copy(a.pos); o.vel.copy(a.vel); o.up.copy(a.up); o.look.copy(a.look); o.gp.copy(a.gp);
   o.hp = a.hp; o.alive = a.alive; o.g = a.g; o.grounded = a.grounded; o.fl = a.fl; o.ch = a.ch;
+  o.mv = a.mv; o.mt = a.mt; o.ma = a.ma; o.my = a.my;
 }
 
 function setDir(v, x, y, z, dx, dy, dz) {
@@ -905,6 +931,7 @@ function sampleSnaps(buf, rt, out) {
   if (buf.length === 1 || rt <= a.t) {
     copySnap(out, a);
     if (rt > a.t && a.alive) out.pos.addScaledVector(a.vel, Math.min(rt - a.t, EXTRAP_MAX) / 1000);
+    if (rt > a.t) advanceMove(out, rt - a.t);
     return true;
   }
   const b = buf[1];
@@ -919,10 +946,40 @@ function sampleSnaps(buf, rt, out) {
   nlerp(out.look, a.look, b.look, f);
   if (a.g !== 0 && b.g !== 0) out.gp.lerpVectors(a.gp, b.gp, f);
   out.ch = a.ch + (b.ch - a.ch) * f;
+  if (a.mv && a.mv === b.mv && b.mt >= a.mt) out.mt = a.mt + (b.mt - a.mt) * f;
+  else advanceMove(out, rt - a.t);
   return true;
 }
 
+/** Le mouvement continue entre deux instantanés, puis s'éteint de lui-même. */
+function advanceMove(sn, ms) {
+  if (!sn.mv) return;
+  sn.mt += ms / moveMs(sn.mv);
+  if (sn.mt >= 1) sn.mv = 0;
+}
+
 const _S = new Snap();
+const makeMove = () => ({ id: null, t: 0, side: 0, phase: 0, dir: new THREE.Vector3(0, 0, -1) });
+const _move = makeMove();
+/** Déplie le mouvement d'un instantané au format de Combatant.move. */
+function readMove(sn, out) {
+  const def = sn.mv ? moveByNumber(sn.mv & 15) : null;
+  out.id = def ? def.id : null;
+  out.t = def ? sn.mt : 0;
+  out.phase = def ? (sn.mv >> 4) & 1 : 0;
+  out.side = def ? (sn.mv >> 5) - 1 : 0;
+  const flat = Math.sqrt(Math.max(0, 1 - sn.my * sn.my));
+  out.dir.set(Math.sin(sn.ma) * flat, sn.my, Math.cos(sn.ma) * flat);
+  return out;
+}
+/** Quatre nombres pour un mouvement en cours, rien sinon. */
+function packMove(c) {
+  const m = c.move, n = m && m.id ? moveNumber(m.id) : 0;
+  if (!n) return [];
+  return [n + 16 * m.phase + 32 * (m.side + 1), r2(clampN(fin(m.t), 0, 1)),
+    r2(Math.atan2(fin(m.dir.x), fin(m.dir.z))), r2(clampN(fin(m.dir.y), -1, 1))];
+}
+
 const _fwd = new THREE.Vector3();
 
 function makeRec(peer) {
@@ -956,6 +1013,10 @@ function makeRec(peer) {
     lastS: null,
     kills: 0,
     deaths: 0,
+    streak: 0,
+    hero: 0,
+    variant: 0,
+    wrongVersion: false,
     combatant: null,
     addRetryAt: 0,
     healAt: 0,
@@ -987,8 +1048,6 @@ function sameArr(a, b) {
 function flagsOf(c) {
   if (!c) return 0;
   let f = 0;
-  if (c.swimming || c.body?.swimming) f |= FL_SWIM;
-  if (c.rolling) f |= FL_ROLL;
   if (c.charging === true || (c.charging === undefined && isNum(c.charge) && c.charge > 0)) f |= FL_CHARGE;
   return f;
 }
@@ -1129,7 +1188,9 @@ export class NetSession {
     const c = typeof code === 'string' ? code.trim().toLowerCase() : '';
     const roomName = 'gp-' + c;
     if (!c || !ROOM_RE.test(roomName)) throw new Error('Code de salon invalide : utilise seulement des lettres et des chiffres.');
-    this._hero=intC(opts.hero,0,4,0);this._sk=intC(opts.skin,0,2,0);
+    this._hero = intC(opts.hero, 0, 4, 0);
+    this._variant = intC(opts.variant, 0, 2, 0);
+    this._sk = intC(opts.skin, 0, 2, 0);
     this._name = sanitizeName(opts?.name ?? this.game?.localName, 'Poulpe');
     if (isNum(opts?.weapon)) this._wp = wpOk(opts.weapon, this._wp);
     let room;
@@ -1172,6 +1233,10 @@ export class NetSession {
     }
     this._reconcile(nowMs(), true);
     const valid = [...this._recs.values()].filter((r) => r.valid && !r.pendingLeave);
+    if (!valid.length && [...this._recs.values()].some((r) => r.wrongVersion && !r.pendingLeave)) {
+      await this.leave();
+      throw new Error(VERSION_MESSAGE);
+    }
     if (valid.length >= MAX_PLAYERS) {
       await this.leave();
       throw new Error('Ce salon est plein (10 poulpes au maximum).');
@@ -1284,7 +1349,7 @@ export class NetSession {
     return true;
   }
 
-  /** Joueur local : arme principale choisie (0 Gicleur, 1 Rouleau, 2 Harpon-charge, 5 Mitraillette, 6 Tromblon). */
+  /** Joueur local : arme principale choisie (identifiants de MAIN_WEAPONS). */
   setWeapon(w) {
     const v = wpOk(w, this._wp);
     if (v !== this._wp) { this._wp = v; this._urgent = true; }
@@ -1295,6 +1360,13 @@ export class NetSession {
   setSkin(k) {
     const v = intC(k, 0, 2, 0);
     if (v !== (this._sk ?? 0)) { this._sk = v; this._urgent = true; }
+    return v;
+  }
+
+  /** Joueur local : variante de Shift de son pilote. */
+  setVariant(k) {
+    const v = intC(k, 0, MOVES[0].length - 1, 0);
+    if (v !== this._variant) { this._variant = v; this._urgent = true; }
     return v;
   }
 
@@ -1476,13 +1548,14 @@ export class NetSession {
     rec.lastRaw = presence;
     let p = null;
     try { p = parsePresence(presence); } catch { p = null; }
+    rec.wrongVersion = !p && isNum(presence?.v) && presence.v !== PROTO;
     if (!p) return;
     rec.q.push({ p, t });
     if (rec.q.length > 40) rec.q.shift();
     rec.name = p.n;
     rec.t0 = p.t0;
     rec.colorIndex = p.c;
-    rec.wp = p.wp;rec.hero=p.hero;rec.sk=p.sk;
+    rec.wp = p.wp; rec.hero = p.hero; rec.variant = p.va; rec.sk = p.sk;
     rec.valid = p.t0 != null && p.c >= 0;
   }
 
@@ -1620,7 +1693,8 @@ export class NetSession {
     rec.kills = p.k;
     rec.deaths = p.d;
     rec.ph = p.ph;
-    rec.wp = p.wp;rec.hero=p.hero;rec.sk=p.sk;
+    rec.wp = p.wp; rec.hero = p.hero; rec.variant = p.va; rec.sk = p.sk;
+    rec.streak = p.sr;
     if (p.s) {
       rec.inPlay = true;
       if (newer) this._pushPlayerSnap(rec, p.s, stamp);
@@ -1705,6 +1779,7 @@ export class NetSession {
     sn.grounded = s[18] === 1;
     sn.fl = s[19];
     sn.ch = s[20];
+    setSnapMove(sn, s, 21);
     buf.push(sn);
     if (buf.length > SNAP_KEEP) dropSnap(buf.shift());
   }
@@ -1728,21 +1803,22 @@ export class NetSession {
             id: 'bot-' + e.idx, name: botName(e.idx), colorIndex: e.idx % 8, team: 0, weaponType: 0, weapon: 0,
             pos: new THREE.Vector3(), look: new THREE.Vector3(0, 0, -1), up: new THREE.Vector3(0, 1, 0), vel: new THREE.Vector3(),
             health: 100, alive: false, kills: 0, deaths: 0, grapple: { state: 'idle', point: new THREE.Vector3() },
-            swimming: false, rolling: false, charging: false, charge: 0,
+            charging: false, charge: 0, streak: 0, grounded: true, move: makeMove(),
           },
         };
         this._bots.set(e.idx, bb);
       }
-      bb.team = e.team; bb.wp = e.wp; bb.kills = e.k; bb.deaths = e.d;
+      bb.team = e.team; bb.wp = e.wp; bb.kills = e.k; bb.deaths = e.d; bb.streak = e.sr;
       const buf = bb.snaps;
       const last = buf[buf.length - 1];
       const sn = takeSnap();
       sn.t = last && stamp <= last.t ? last.t + 1 : stamp;
       sn.pos.set(e.p[0], e.p[1], e.p[2]);
       setDir(sn.look, e.l[0], e.l[1], e.l[2], 0, 0, -1);
-      setDir(sn.up, e.u[0], e.u[1], e.u[2], 0, 1, 0);
+      sn.up.set(0, 1, 0);
       sn.hp = e.hp; sn.alive = e.alive === 1; sn.g = e.g; sn.gp.set(e.gp[0], e.gp[1], e.gp[2]);
-      sn.grounded = false; sn.fl = e.fl; sn.ch = e.ch;
+      sn.grounded = e.gr === 1; sn.fl = e.fl; sn.ch = e.ch;
+      setSnapMove(sn, e.mv);
       sn.vel.set(0, 0, 0);
       if (last && last.alive === sn.alive) {
         const dts = (sn.t - last.t) / 1000;
@@ -1879,7 +1955,7 @@ export class NetSession {
 
   _addRemote(rec, t) {
     const c = this._cb('netAddRemote', rec.peer, {
-      name: rec.name, colorIndex: rec.colorIndex, team: this.teamOf(rec.peer), weaponType: rec.wp,hero:rec.hero,skin:rec.sk??0,
+      name: rec.name, colorIndex: rec.colorIndex, team: this.teamOf(rec.peer), weaponType: rec.wp, hero: rec.hero, variant: rec.variant, skin: rec.sk ?? 0,
     });
     if (c && typeof c === 'object' && c.body && c.body.pos && c.renderPos && c.look) {
       if (c !== rec.combatant) {
@@ -1932,19 +2008,18 @@ export class NetSession {
         b.grapple.state = GRAPPLE_STATES[S.g] || 'idle';
         if (b.grapple.point) b.grapple.point.copy(S.gp);
       }
-      c.swimming = (S.fl & FL_SWIM) !== 0;
-      if ('swimming' in b) b.swimming = c.swimming;
-      c.rolling = (S.fl & FL_ROLL) !== 0;
       c.charging = (S.fl & FL_CHARGE) !== 0;
       c.charge = S.ch;
       alive = S.alive && !(rt < rec.forceDeadUntil);
       if (typeof c.updateEye === 'function') { try { c.updateEye(); } catch { /* ignore */ } }
+      this._cb('netMove', c, readMove(S, _move));
     } else {
-      c.swimming = false; c.rolling = false; c.charging = false; c.charge = 0;
+      c.charging = false; c.charge = 0;
     }
     c.name = rec.name;
     c.team = this.teamOf(rec.peer);
-    c.weaponType = rec.wp;c.hero=rec.hero??0;c.skin=rec.sk??0;
+    c.weaponType = rec.wp; c.hero = rec.hero; c.variant = rec.variant; c.skin = rec.sk ?? 0;
+    c.streak = rec.streak;
     c.kills = rec.kills;
     c.deaths = rec.deaths;
     if (!c.net || typeof c.net !== 'object') c.net = {};
@@ -1973,8 +2048,9 @@ export class NetSession {
       o.health = _S.hp; o.alive = _S.alive && !(dead !== undefined && rt < dead); o.kills = bb.kills; o.deaths = bb.deaths;
       o.grapple.state = GRAPPLE_STATES[_S.g] || 'idle';
       o.grapple.point.copy(_S.gp);
-      o.swimming = (_S.fl & FL_SWIM) !== 0;
-      o.rolling = (_S.fl & FL_ROLL) !== 0;
+      o.streak = bb.streak;
+      o.grounded = _S.grounded;
+      readMove(_S, o.move);
       o.charging = (_S.fl & FL_CHARGE) !== 0;
       o.charge = _S.ch;
       list.push(o);
@@ -1998,7 +2074,7 @@ export class NetSession {
       r3(fin(look.x)), r3(fin(look.y)), r3(fin(look.z, -1)),
       Math.round(clampN(fin(L.health, 0), 0, 1000)), L.alive ? 1 : 0, gs,
       gp ? r2(fin(gp.x)) : 0, gp ? r2(fin(gp.y)) : 0, gp ? r2(fin(gp.z)) : 0,
-      b.grounded ? 1 : 0, flagsOf(L), r2(clampN(fin(L.charge, 0), 0, 1)),
+      b.grounded ? 1 : 0, flagsOf(L), r2(clampN(fin(L.charge, 0), 0, 1)), ...packMove(L),
     ];
   }
 
@@ -2015,16 +2091,15 @@ export class NetSession {
       const gs = b.grapple ? (GRAPPLE_CODE[b.grapple.state] ?? 0) : 0;
       const gp = gs && b.grapple.point ? b.grapple.point : null;
       const look = c.look || { x: 0, y: 0, z: -1 };
-      const up = b.up || { x: 0, y: 1, z: 0 };
       out.push([
         idx, intC(c.team, 0, 2, 0), wpOk(c.weaponType),
         r2(clampN(fin(b.pos.x), -POS_LIM, POS_LIM)), r2(clampN(fin(b.pos.y), -POS_LIM, POS_LIM)), r2(clampN(fin(b.pos.z), -POS_LIM, POS_LIM)),
         r3(fin(look.x)), r3(fin(look.y)), r3(fin(look.z, -1)),
-        r3(fin(up.x)), r3(fin(up.y, 1)), r3(fin(up.z)),
+        intC(c.streak, 0, 999, 0), b.grounded ? 1 : 0,
         Math.round(clampN(fin(c.health, 0), 0, 1000)), c.alive ? 1 : 0,
         intC(c.kills, 0, 99999, 0), intC(c.deaths, 0, 99999, 0), gs,
         gp ? r2(fin(gp.x)) : 0, gp ? r2(fin(gp.y)) : 0, gp ? r2(fin(gp.z)) : 0,
-        flagsOf(c), r2(clampN(fin(c.charge, 0), 0, 1)),
+        flagsOf(c), r2(clampN(fin(c.charge, 0), 0, 1)), ...packMove(c),
       ]);
       if (out.length >= MAX_BOTS_SENT) break;
     }
@@ -2048,8 +2123,8 @@ export class NetSession {
   _buildPresence(t) {
     const L = this.game?.local;
     const m = this._m;
-    const P = { v: PROTO, r: this._nonce, n: this._name, c: this._colorIndex, t0: this._t0, ph: 'lobby', wp: this._currentWp(),hero:this._hero,sk:this._sk??0, k: 0, d: 0 };
-    if (L) { P.k = intC(L.kills, 0, 99999, 0); P.d = intC(L.deaths, 0, 99999, 0); }
+    const P = { v: PROTO, r: this._nonce, n: this._name, c: this._colorIndex, t0: this._t0, ph: 'lobby', wp: this._currentWp(), hero: this._hero, va: this._variant ?? 0, sk: this._sk ?? 0, k: 0, d: 0 };
+    if (L) { P.k = intC(L.kills, 0, 99999, 0); P.d = intC(L.deaths, 0, 99999, 0); if (L.streak) P.sr = intC(L.streak, 0, 999, 0); }
     if (m && m.st === 'playing' && L && L.body && L.body.pos) {
       P.ph = 'play';
       P.s = this._buildS(L);

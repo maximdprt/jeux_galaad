@@ -1,20 +1,24 @@
 import * as THREE from 'three';
 import { Body } from './body.js';
+import { moveOf } from './moves.js';
 import { TUNE } from '../config.js';
 
+/** Passif de Volt : ses mouvements se rechargent 15 % plus vite. */
+export const VOLT_RECHARGE = 1.15;
+
 /**
- * One octopus in the match: the local player, a bot, or a remote player.
- * - local / bot: simulated here (Body.step); `renderPos` = body position (sim truth).
- * - remote: driven by network snapshots.
+ * Un poulpe du match : joueur local, bot ou joueur distant.
+ * - local / bot : simulé ici (Body.step) ; `renderPos` suit le corps.
+ * - distant : piloté par les instantanés du réseau.
  */
 export class Combatant {
-  constructor({ id, name, color, team, kind, weaponType = 0 }) {
+  constructor({ id, name, color, team, kind, weaponType = 0, hero = 0, variant = 0 }) {
     this.id = id;
     this.name = name;
-    this.color = color; // team ink colour
+    this.color = color;
     this.team = team; // 1 | 2
     this.kind = kind; // 'local' | 'bot' | 'remote'
-    this.weaponType = weaponType; // 0 Gicleur, 1 Rouleau, 2 Harpon-charge
+    this.weaponType = weaponType;
     this.body = new Body();
     this.renderPos = new THREE.Vector3();
     this.look = new THREE.Vector3(0, 0, -1);
@@ -26,30 +30,43 @@ export class Combatant {
     this.protectT = 0;
     this.lastHitT = -99;
     this.lastAttacker = null;
+    this.lastHitDir = new THREE.Vector3();
     this.kills = 0;
     this.deaths = 0;
-    this.paintPoints = 0; // u² of surface painted this match
-    this.ink = 1;
-    this.inkRefillT = 0;
-    this.special = 0;
-    this.specialNotified = false;
+    this.streak = 0; // éliminations sans mourir
+    this.pressure = 1;
+    this.pressureT = 0; // s avant que la pression remonte
     this.fireCd = 0;
     this.charge = 0;
     this.charging = false;
-    this.rolling = false;
-    this.rollHold = 0;
-    this.rollPaintT = 0;
-    this.rollHits = new Map();
-    this.swimming = false;
+    this.barrel = 0; // Dauphins : buse du prochain tir
     this.model = null;
     this.brain = null;
     this.rope = null;
     this.net = null;
+    this.setPilot(hero, variant);
+  }
+
+  setPilot(hero, variant) {
+    this.hero = this.body.hero = hero;
+    this.variant = variant;
+    this.body.mover.equip(moveOf(hero, variant));
+    this.body.mover.rate = hero === 0 ? VOLT_RECHARGE : 1;
   }
 
   get isLocal() { return this.kind === 'local'; }
   get isBot() { return this.kind === 'bot'; }
   get isRemote() { return this.kind === 'remote'; }
+
+  /** État du mouvement Shift lu par les modèles, l'interface et le réseau. */
+  get move() { return this.body.mover.state; }
+  get moveCharges() { return this.body.mover.charges; }
+  get moveMax() { return this.body.mover.max; }
+  get moveCd() { return this.body.mover.cd / this.body.mover.rate; }
+  get moveCdMax() { return this.body.mover.cdMax / this.body.mover.rate; }
+  /** Ancien nom de la pression, encore lu par quelques modules. */
+  get ink() { return this.pressure; }
+  set ink(v) { this.pressure = v; }
 
   updateEye() {
     this.eye.copy(this.body.pos).addScaledVector(this.body.up, TUNE.eyeHeight);
@@ -58,14 +75,14 @@ export class Combatant {
 
   resetForSpawn() {
     this.health = TUNE.maxHealth;
-    this.ink = 1;
+    this.streak = 0;
+    this.pressure = 1;
+    this.pressureT = 0;
     this.fireCd = 0;
     this.charge = 0;
     this.charging = false;
-    this.rolling = false;
-    this.rollHold = 0;
-    this.swimming = false;
     this.lastHitT = -99;
     this.lastAttacker = null;
+    this.lastHitDir.set(0, 0, 0);
   }
 }
