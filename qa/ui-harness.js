@@ -1,202 +1,130 @@
 /**
- * Banc d'essai de l'interface : ?screen=<nom> (voir SCENES plus bas).
- * Expose window.__ui, window.__log (appels des handlers), window.__fx() (effets éphémères),
- * window.__freeze() (fige toutes les animations pour une capture stable).
+ * Banc d'essai de l'interface, sans WebGL : ?screen=<nom> (voir SCENES), &couleurs=0..3 pour les couples d'équipe.
+ * Expose window.__ui, window.__log (appels des handlers), window.__fx() (effets éphémères) et window.__freeze().
  */
 import '@fontsource-variable/fredoka';
 import { UI } from '../src/ui/ui.js';
+import { skinInfo } from '../src/game/skins.js';
+import { TEAM_COLORS as COUPLES } from '../src/world/maps.js';
 
 const P = new URLSearchParams(location.search);
 const sceneName = P.get('screen') || 'title';
+const TEAM_COLORS = COUPLES[+P.get('couleurs') || 0];
+const [ALLY, FOE] = TEAM_COLORS;
 const log = (window.__log = []);
-
-const TEAM_COLORS = ['#ff7a2f', '#3f7bff'];
-const MAPS = [
-  { id: 'lagon', name: 'Le Lagon', blurb: 'Deux bases de sable face à face, un grand astre d’algues au milieu. Parfait pour apprendre.' },
-  { id: 'recif', name: 'Le Récif', blurb: 'Un récif corallien entouré de quatre îles flottantes. On se bat surtout dans les airs.' },
-  { id: 'siphon', name: 'Le Siphon', blurb: 'Un trou noir aquatique au centre, des planètes en orbite autour. Peins vite, ne tombe pas.' },
-];
 
 let ui;
 const handlers = {};
-for (const k of ['onPlaySolo', 'onCreateRoom', 'onJoinRoom', 'onStartOnline', 'onLobbyOptions', 'onSelectWeapon', 'onLeaveRoom',
+for (const k of ['onPlaySolo', 'onCreateRoom', 'onJoinRoom', 'onStartOnline', 'onLobbyOptions', 'onSelectWeapon', 'onSelectMove', 'onLeaveRoom',
   'onResume', 'onQuitMatch', 'onRematch', 'onBackToMenu', 'onSettings', 'onRequestPointerLock', 'onUiSound', 'onTouch', 'onScreenChange']) {
   handlers[k] = (...a) => { log.push([k, ...a]); };
 }
-// Un peu de comportement de « jeu » pour que le banc soit navigable à la main
-handlers.onPlaySolo = (o) => { log.push(['onPlaySolo', o]); ui.setInGame(true); ui.showScreen('none'); startHud(); };
-handlers.onResume = () => { log.push(['onResume']); ui.showScreen('none'); };
-handlers.onQuitMatch = () => { log.push(['onQuitMatch']); ui.setInGame(false); ui.showScreen('title'); };
-handlers.onBackToMenu = () => { log.push(['onBackToMenu']); ui.showScreen('title'); };
-handlers.onLeaveRoom = () => { log.push(['onLeaveRoom']); ui.showScreen('online'); };
-handlers.onCreateRoom = (o) => { log.push(['onCreateRoom', o]); setTimeout(() => { lobby(true); ui.showScreen('lobby'); }, 300); };
-handlers.onJoinRoom = (o) => { log.push(['onJoinRoom', o]); setTimeout(() => { lobby(false); ui.showScreen('lobby'); }, 300); };
+handlers.onPlaySolo = (o) => { log.push(['onPlaySolo', o]); match(); };
+handlers.onResume = () => ui.showScreen('none');
+handlers.onQuitMatch = () => { ui.setInGame(false); ui.showScreen('title'); };
+handlers.onBackToMenu = () => ui.showScreen('title');
+handlers.onLeaveRoom = () => ui.showScreen('online');
+handlers.onCreateRoom = () => { lobby(true); ui.showScreen('lobby'); };
+handlers.onJoinRoom = () => { lobby(false); ui.showScreen('lobby'); };
 
-ui = new UI(document.getElementById('ui'), handlers);
-window.__ui = ui;
-ui.setMaps(MAPS);
-ui.setSettings({ sensitivity: 1.25, invertY: false, fov: 80, master: 0.8, music: 0.55, sfx: 0.9, quality: 'high', showFps: true, name: 'Galaad' });
+const skins = { points: { 5: 38 }, chosen: { 5: 0 } };
+handlers.onSelectSkin = (t, s) => { skins.chosen[t] = s; return true; };
+
+ui = window.__ui = new UI(document.getElementById('ui'), handlers);
+ui.setSkins((t) => skinInfo(skins, t));
+ui.setSettings({ sensitivity: 1.25, invertY: false, fov: 90, master: 0.8, music: 0.55, sfx: 0.9, showFps: true, name: 'Galaad', moves: [0, 1, 0, 2, 0] });
 
 /* ------------------------------------------------------------------ données d'exemple */
 
 function lobby(isHost) {
   ui.setLobby({
-    code: 'KRAB',
-    teamColors: TEAM_COLORS,
-    isHost,
-    mapIndex: 1,
-    difficulty: 1,
-    status: isHost ? '' : 'L’hôte choisit la carte…',
+    code: 'KRAB', teamColors: TEAM_COLORS, isHost, rule: 1, mapIndex: 1, difficulty: 1, status: isHost ? 'Tu es l’hôte' : 'En attente de l’hôte…',
     players: [
-      { name: 'Galaad', color: '#ff7a2f', team: 1, weapon: 1, isHost, isMe: true, ping: isHost ? 0 : 48 },
-      { name: 'Margaux', color: '#ff9b52', team: 1, weapon: 2, isHost: false, isMe: false, ping: 74 },
-      { name: 'Théo-le-Calmar', color: '#3f7bff', team: 2, weapon: 0, isHost: !isHost, isMe: false, ping: 132 },
+      { name: 'Galaad', team: 1, weapon: 1, isHost, isMe: true, ping: null },
+      { name: 'Margaux', team: 1, weapon: 2, isHost: false, isMe: false, ping: 74 },
+      { name: 'WWWWWWWWWWWWWW', team: 2, weapon: 0, isHost: !isHost, isMe: false, ping: 132 },
       { name: '<b>Pirate</b>', color: 'red;background:url(x)', team: 2, weapon: 6, isHost: false, isMe: false, ping: 210 },
-      { name: 'Lou', color: '#ffb36b', team: 1, weapon: 5, isHost: false, isMe: false, ping: 59 },
     ],
   });
 }
 
+const row = (name, team, hero, weapon, kills, deaths, bestStreak, extra) => ({ name, team, hero, weapon, kills, deaths, bestStreak, color: team === 1 ? ALLY : FOE, alive: true, ...extra });
 const ROWS = [
-  { name: 'Galaad', color: '#ff7a2f', team: 1, weapon: 0, paint: 1840, kills: 6, deaths: 2, isMe: true, isBot: false, ping: 31 },
-  { name: 'Bulle', color: '#ff9b52', team: 1, weapon: 1, paint: 2210, kills: 3, deaths: 4, isBot: true },
-  { name: 'Sépia', color: '#ffb36b', team: 1, weapon: 2, paint: 960, kills: 5, deaths: 3, isBot: true },
-  { name: 'Nautile', color: '#ff8a3d', team: 1, weapon: 5, paint: 1320, kills: 2, deaths: 5, isBot: true },
-  { name: 'Moule Rouge', color: '#ffa25c', team: 1, weapon: 6, paint: 1010, kills: 3, deaths: 3, isBot: true },
-  { name: 'Plancton', color: '#4f86ff', team: 2, weapon: 6, paint: 1222, kills: 3, deaths: 2, isBot: true },
-  { name: 'Octave', color: '#3f7bff', team: 2, weapon: 2, paint: 1105, kills: 7, deaths: 4, isBot: true },
-  { name: 'Kraken Jr', color: '#5d93ff', team: 2, weapon: 1, paint: 1990, kills: 2, deaths: 6, isBot: true },
-  { name: 'Ventouse', color: '#2f6be8', team: 2, weapon: 0, paint: 1410, kills: 4, deaths: 4, isBot: true },
-  { name: 'Gloups-le-Magnifique', color: '#6fa2ff', team: 2, weapon: 0, paint: 870, kills: 1, deaths: 5, isBot: false, ping: 88 },
+  row('Galaad', 1, 0, 5, 26, 14, 6, { isMe: true }), row('Octave', 1, 1, 0, 22, 17, 4), row('Bulle', 1, 3, 1, 20, 15, 5), row('Kraken Jr', 1, 2, 6, 17, 18, 3, { alive: false }), row('Tentacool', 1, 4, 8, 15, 19, 3),
+  row('Ventouse', 2, 4, 5, 21, 19, 5), row('Sépia', 2, 1, 2, 19, 20, 4, { alive: false }), row('Calamar Joe', 2, 2, 10, 16, 21, 3), row('Encre-Noire', 2, 3, 7, 14, 20, 3), row('WWWWWWWWWWWWWW', 2, 0, 9, 13, 20, 2, { alive: false }),
 ];
 
-function hudState(t, over = {}) {
-  return {
-    health: 72, maxHealth: 100, ink: 0.64, inkLow: false, bombCost: 0.55, special: 0.62, specialReady: false,
-    weaponIndex: 0, weaponName: 'Gicleur', charge: null, swimming: false, rolling: false,
-    timeLeft: 134 - t, myTeam: 1, teamColors: TEAM_COLORS,
-    planets: [
-      { t1: 0.42, t2: 0.18 }, { t1: 0.08, t2: 0.61 }, { t1: 0.36 + 0.05 * Math.sin(t), t2: 0.31 }, { t1: 0.12, t2: 0.1 }, { t1: 0, t2: 0 },
-    ],
-    team1: [
-      { name: 'Galaad', alive: true, specialReady: false, isMe: true },
-      { name: 'Bulle', alive: true, specialReady: true },
-      { name: 'Sépia', alive: false },
-      { name: 'Nautile', alive: true },
-      { name: 'Moule Rouge', alive: true },
-    ],
-    team2: [
-      { name: 'Octave', alive: true },
-      { name: 'Kraken Jr', alive: false },
-      { name: 'Ventouse', alive: true, specialReady: true },
-      { name: 'Gloups', alive: true },
-      { name: 'Plancton', alive: false },
-    ],
-    grapple: 'ready', aimName: 'Octave', aimColor: '#3f7bff', protect: false, lowHealth: false,
-    fps: 60, online: false, players: 8, spread: 0.25,
-    ...over,
-  };
-}
-
-let hudOver = {};
-let hudRunning = false;
-function startHud(over = {}) {
-  hudOver = over;
-  if (hudRunning) return;
-  hudRunning = true;
-  const t0 = performance.now();
-  const loop = () => {
-    const t = (performance.now() - t0) / 1000;
-    ui.hud.update(hudState(t, hudOver));
-    requestAnimationFrame(loop);
-  };
+const base = {
+  health: 78, maxHealth: 100, pressure: 0.62, pressureLow: false, weaponIndex: 5, hero: 0, charge: null,
+  myTeam: 1, teamColors: TEAM_COLORS, team1: ROWS.slice(0, 5), team2: ROWS.slice(5),
+  pvp: { rule: 1, score: [64, 58], zone: 0 }, lives: 2, grapple: 'ready', aimName: null, spread: 0.1, protect: false, lowHealth: false,
+  fps: null, online: false, players: 10, move: { name: 'Double vrille', id: 'volt-a', charges: 1, max: 2, cd: 0.93, cdMax: 3 },
+};
+let state = base, running = false;
+function match(over = {}) {
+  state = { ...base, ...over };
+  ui.setInGame(true);
+  ui.showScreen('none');
+  ui.hud.keysHint(0);
+  if (running) return;
+  running = true;
+  const loop = () => { ui.hud.update(state); requestAnimationFrame(loop); };
   loop();
 }
+const touch = () => ui.setTouchMode(true);
 
-function feed() {
-  ui.hud.killfeed({ killer: 'Galaad', killerColor: '#ff7a2f', victim: 'Octave', victimColor: '#3f7bff', weapon: 'Gicleur', mine: true });
-  ui.hud.killfeed({ killer: 'Ventouse', killerColor: '#3f7bff', victim: 'Sépia', victimColor: '#ffb36b', weapon: 'Tromblon', mine: false });
-  ui.hud.killfeed({ killer: null, victim: 'Kraken Jr', victimColor: '#5d93ff', weapon: 'Trou noir', mine: false });
-  ui.hud.killfeed({ killer: 'Bulle', killerColor: '#ff9b52', victim: 'Gloups-le-Magnifique', victimColor: '#6fa2ff', weapon: 'Harpon-charge', mine: false });
+function effects() {
+  const h = ui.hud;
+  h.killfeed({ killer: 'Octave', killerColor: ALLY, victim: 'Sépia', victimColor: FOE, weapon: 'Dauphins' });
+  h.killfeed({ killer: null, victim: 'Kraken Jr', victimColor: ALLY, weapon: 'le vide' });
+  h.killfeed({ killer: 'Galaad', killerColor: ALLY, victim: 'Ventouse', victimColor: FOE, weapon: 'Requin', mine: true });
+  h.confirmKill('Ventouse', FOE);
+  h.streak(5, 'Déferlante');
+  h.hitmarker(true);
+  h.damage(-0.9);
+  h.damageNumber(18);
+}
+
+function results(outcome, extra = {}) {
+  const winnerTeam = { win: 1, lose: 2, tie: 0 }[outcome];
+  ui.showResults({ rule: 1, mapName: 'Quai Azur', teamColors: TEAM_COLORS, percent: { win: [100, 83], lose: [61, 100], tie: [44, 44] }[outcome], winnerTeam, myTeam: 1, rows: ROWS,
+    online: false, isHost: false, reward: { gained: 38, points: 53, family: 'Requin', unlocked: [] }, ...extra });
+  ui.showScreen('results');
 }
 
 /* ------------------------------------------------------------------ scènes */
 
 const SCENES = {
-  loading() { ui.setLoading(0.62, 'Sculpture des planètes…'); },
+  loading() { ui.setLoading(0.62, 'Préparation des arènes…'); },
   title() { ui.showScreen('title'); },
   solo() { ui.showScreen('solo'); },
   online() { ui.setOnline({ status: 'available' }); ui.showScreen('online'); },
-  'online-off'() {
-    ui.setOnline({ status: 'unavailable', message: 'Le multijoueur en ligne fonctionne dans la page publiée sur claude.ai, avec les personnes à qui tu la partages. Ici, joue contre des bots.' });
-    ui.showScreen('online');
-  },
-  'online-checking'() { ui.setOnline({ status: 'checking', message: 'Recherche des salons…' }); ui.showScreen('online'); },
+  'online-off'() { ui.setOnline({ status: 'unavailable', message: 'Le multijoueur ne répond pas. Joue contre des bots en attendant.' }); ui.showScreen('online'); },
   'lobby-host'() { ui.setOnline({ status: 'available' }); lobby(true); ui.showScreen('lobby'); },
   'lobby-guest'() { ui.setOnline({ status: 'available' }); lobby(false); ui.showScreen('lobby'); },
   settings() { ui.showScreen('title'); ui.showScreen('settings'); },
   controls() { ui.showScreen('title'); ui.showScreen('controls'); },
   'controls-pad'() { ui.showScreen('title'); ui.showScreen('controls'); ui._selectTab(1, true); },
-  'controls-touch'() { ui.showScreen('title'); ui.showScreen('controls'); ui._selectTab(2, true); },
-  pause() { ui.setInGame(true); startHud(); ui.showScreen('none'); ui.showScreen('pause'); },
-  'results-win'() {
-    ui.showResults({ mapName: 'Le Récif', teamColors: TEAM_COLORS, percent: [48.6, 39.2], winnerTeam: 1, myTeam: 1, rows: ROWS, online: false, isHost: false });
-    ui.showScreen('results');
-  },
-  'results-lose'() {
-    ui.showResults({ mapName: 'Le Siphon', teamColors: TEAM_COLORS, percent: [31.4, 52.9], winnerTeam: 2, myTeam: 1, rows: ROWS, online: true, isHost: false });
-    ui.showScreen('results');
-  },
-  'results-tie'() {
-    ui.showResults({ mapName: 'Le Lagon', teamColors: TEAM_COLORS, percent: [44.1, 44.1], winnerTeam: 0, myTeam: 2, rows: ROWS, online: true, isHost: true });
-    ui.showScreen('results');
-  },
-  hud() {
-    ui.setInGame(true); ui.showScreen('none'); startHud();
-    feed();
-    ui.hud.toast('Planète prise !', 60000);
-  },
-  'hud-charge'() {
-    ui.setInGame(true); ui.showScreen('none');
-    startHud({ weaponIndex: 2, weaponName: 'Harpon-charge', charge: 0.7, spread: 0, aimName: 'Gloups', ink: 0.82, special: 1, specialReady: true, online: true, players: 6, grapple: 'hooked' });
-  },
-  'hud-swim'() {
-    ui.setInGame(true); ui.showScreen('none');
-    startHud({ weaponIndex: 5, weaponName: 'Mitraillette', swimming: true, ink: 0.35, aimName: null, special: 0.3, protect: true, timeLeft: 25, health: 100 });
-  },
-  'hud-roller'() {
-    ui.setInGame(true); ui.showScreen('none');
-    startHud({ weaponIndex: 1, weaponName: 'Rouleau', rolling: true, ink: 0.12, inkLow: true, health: 24, lowHealth: true, aimName: null, grapple: 'none', myTeam: 2 });
-  },
-  'hud-scores'() {
-    ui.setInGame(true); ui.showScreen('none'); startHud();
-    setTimeout(() => ui.hud.scoreboard(true, ROWS), 50);
-  },
-  'hud-death'() {
-    ui.setInGame(true); ui.showScreen('none'); startHud({ health: 0 });
-    ui.hud.death({ killerName: 'Octave', killerColor: '#3f7bff', weaponName: 'Harpon-charge', respawnIn: 4 });
-    setTimeout(() => ui.hud.death({ killerName: 'Octave', killerColor: '#3f7bff', weaponName: 'Harpon-charge', respawnIn: 2.4 }), 60);
-  },
-  'hud-touch'() {
-    ui.setInGame(true); ui.setTouchMode(true); ui.showScreen('none');
-    startHud({ special: 1, specialReady: true, ink: 0.4, fps: null });
-    feed();
-  },
-  'hud-hint'() { ui.setInGame(true); ui.showScreen('none'); startHud(); ui.setPointerHint(true); },
-  'hud-countdown'() { ui.setInGame(true); ui.showScreen('none'); startHud({ timeLeft: 180 }); ui.hud.bigMessage('3', '', 60000); },
-  'hud-start'() { ui.setInGame(true); ui.showScreen('none'); startHud({ timeLeft: 180 }); ui.hud.bigMessage('ENCRE !', 'Le Récif', 60000); },
+  pause() { match(); ui.showScreen('pause'); },
+  'results-win'() { results('win'); },
+  'results-lose'() { results('lose', { online: true, reward: { gained: 21, points: 27, family: 'Requin', unlocked: [{ letter: 'B', name: 'Marteau' }] } }); },
+  'results-tie'() { results('tie', { online: true, isHost: true, reward: { gained: 0, unlocked: [] } }); },
+  hud() { match(); },
+  'hud-start'() { match({ protect: true, health: 100, pressure: 1 }); ui.hud.keysHint(60000); ui.hud.bigMessage('Capture', 'Tiens le cercle central pendant 100 s cumulées.', 60000); },
+  'hud-count'() { match(); ui.hud.bigMessage('3', '', 60000); },
+  'hud-low'() { match({ health: 18, lowHealth: true, pressure: 0.08, pressureLow: true, weaponIndex: 2, charge: 0.7, spread: 0.9, aimName: 'Ventouse', fps: 58, online: true, pvp: { rule: 2, score: [41.2, 66.8], zone: 2 }, move: { name: 'Cloche', id: 'perle-b', charges: 0, max: 1, cd: 2, cdMax: 3 }, hero: 1 }); ui.hud.toast('Tu es maintenant l’hôte', 60000); },
+  'hud-scores'() { match(); requestAnimationFrame(() => ui.hud.scoreboard(true, ROWS)); },
+  'hud-death'() { match(); ui.hud.death({ killerName: 'Ventouse', weaponName: 'Requin', respawnIn: 3 }); ui.hud.death({ killerName: 'Ventouse', weaponName: 'Requin', respawnIn: 1.9 }); },
+  'hud-spectator'() { match({ pvp: { rule: 0, score: [4, 6], zone: 0 }, lives: 0 }); ui.hud.death({ killerName: 'Ventouse', weaponName: 'Homard', eliminated: true, respawnIn: 0 }); },
+  'hud-hint'() { match(); ui.setPointerHint(true); },
+  'hud-touch'() { touch(); match(); },
+  'hud-touch-low'() { touch(); SCENES['hud-low'](); },
+  'hud-touch-start'() { touch(); SCENES['hud-start'](); },
+  'pause-touch'() { touch(); SCENES.pause(); },
 };
 
-/** Effets éphémères (indicateurs de dégâts, hitmarker) déclenchés juste avant une capture. */
-window.__fx = () => {
-  if (sceneName === 'hud') {
-    ui.hud.damage(-0.9);
-    ui.hud.damage(2.4);
-    ui.hud.hitmarker(true);
-  }
-};
+window.__fx = () => { if (sceneName === 'hud' || sceneName === 'hud-touch') effects(); };
 window.__freeze = () => { for (const a of document.getAnimations()) a.pause(); };
-window.__scene = sceneName;
 window.__ready = false;
 
 (SCENES[sceneName] || SCENES.title)();

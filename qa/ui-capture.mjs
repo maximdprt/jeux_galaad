@@ -1,89 +1,85 @@
 /**
- * Captures de l'interface (banc qa/ui-harness.html).
- * Usage : node qa/ui-capture.mjs [port] [filtre]   (serveur Vite déjà lancé)
- * Vérifie : aucune erreur console, aucun débordement horizontal ; écrit qa/captures/ui-*.png
+ * Captures de l'interface sur le banc qa/ui-harness.html (aucun WebGL), avec contrôles automatiques.
+ * Usage : qa/verrou.sh node qa/ui-capture.mjs [dossier] [filtre de scène] [tailles 1280x720,390x844,844x390] [couple de couleurs]
+ * Contrôles : erreurs de page, débordement horizontal, texte coupé, contraste du texte sous 4,5:1, texte sous 13 px, cible tactile sous 44 px.
  */
-import { chromium } from '/opt/npm-tools/node_modules/playwright/index.mjs';
+import { chromium } from 'playwright-core';
+import { createServer } from 'vite';
 import { mkdirSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
 
-const here = dirname(fileURLToPath(import.meta.url));
-const out = join(here, 'captures');
+const [out = 'qa/runs/ui', filter = '', sizes = '1280x720,390x844,844x390', couleurs = '0'] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
-const PORT = process.argv[2] || '5174';
-const FILTER = process.argv[3] || '';
-const BASE = `http://localhost:${PORT}/qa/ui-harness.html`;
+const SCREENS = ['loading', 'title', 'solo', 'online', 'online-off', 'lobby-host', 'lobby-guest', 'settings', 'controls', 'controls-pad', 'pause',
+  'results-win', 'results-lose', 'results-tie', 'hud', 'hud-start', 'hud-count', 'hud-low', 'hud-scores', 'hud-death', 'hud-spectator', 'hud-hint'];
+const TOUCH = { hud: 'hud-touch', 'hud-low': 'hud-touch-low', 'hud-start': 'hud-touch-start', pause: 'pause-touch' };
 
-const SCREENS = [
-  'loading', 'title', 'solo', 'online', 'online-off', 'lobby-host', 'lobby-guest', 'settings', 'controls', 'controls-touch',
-  'pause', 'results-win', 'results-lose', 'results-tie',
-  'hud', 'hud-charge', 'hud-swim', 'hud-roller', 'hud-scores', 'hud-death', 'hud-touch', 'hud-hint', 'hud-countdown', 'hud-start',
-];
-const SIZES = [
-  [1280, 720],
-  [720, 800],
-];
-const PHONE = [844, 390];
-const PHONE_SCREENS = ['title', 'solo', 'online', 'lobby-host', 'results-win', 'hud', 'hud-touch', 'hud-scores', 'pause'];
-
-const WAIT = { 'results-win': 3600, 'results-lose': 3600, 'results-tie': 3600 };
-
-const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--disable-gpu'] });
+const server = await createServer({ configFile: false, logLevel: 'error', server: { port: 0, host: '127.0.0.1', hmr: false, watch: null } });
+await server.listen();
+const url = server.resolvedUrls.local[0] + 'qa/ui-harness.html';
+const browser = await chromium.launch({ channel: 'chrome', args: ['--disable-gpu'] });
 const problems = [];
 let count = 0;
 
-async function shoot(name, w, h) {
-  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
-  const page = await ctx.newPage();
+/** Exécuté dans la page. */
+function audit(small) {
+  const bad = [];
+  const name = (e) => (e.className?.baseVal ?? e.className ?? '').toString().split(' ')[0] + ' « ' + (e.textContent || e.getAttribute('aria-label') || '').trim().slice(0, 24) + ' »';
+  const parse = (c) => { const m = c.match(/[\d.]+/g).map(Number); return m.length < 4 ? [...m, 1] : m; };
+  const lum = (c) => { const [r, g, b] = c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const under = (e) => { // premier fond plein, couches translucides mélangées ; null sur une image
+    const layers = [];
+    for (let a = e; a; a = a.parentElement) {
+      const cs = getComputedStyle(a), c = parse(cs.backgroundColor);
+      if (cs.backgroundImage.includes('url')) return null;
+      if (c[3] > 0) layers.push(c);
+      if (c[3] === 1) return layers.reverse().reduce((b, t) => t.slice(0, 3).map((v, i) => v * t[3] + b[i] * (1 - t[3])), [0, 0, 0]);
+    }
+    return null;
+  };
+  if (document.documentElement.scrollWidth > innerWidth + 1) bad.push('page plus large que la fenêtre');
+  for (const e of document.querySelectorAll('.gpui *')) {
+    if (e.closest('svg') || e.closest('.gp-sr') || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || e.closest('[inert]')) continue;
+    const r = e.getBoundingClientRect(), cs = getComputedStyle(e);
+    if (!r.width || !r.height) continue;
+    const clipped = e.closest('.gp-tank__bar, .gp-hp__bar, .gp-progress, .gp-reward__bar, .gp-ring');
+    if (!clipped && (r.right > innerWidth + 1 || r.left < -1)) bad.push('déborde ' + name(e));
+    if (e.matches('button, .gp-opt, .gp-wcard') && small && (r.height < 43.5 || r.width < 43.5)) bad.push(`cible ${Math.round(r.width)}×${Math.round(r.height)} ` + name(e));
+    const own = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+    if (!own) continue;
+    if (e.scrollWidth > e.clientWidth + 1 && !(small && e.matches('.gp-nm')) && cs.display !== 'inline') bad.push('texte coupé ' + name(e));
+    if (parseFloat(cs.fontSize) < 12.9) bad.push('petit texte ' + cs.fontSize + ' ' + name(e));
+    const bg = under(e);
+    if (!bg) continue;
+    const a = lum(parse(cs.color)), b = lum(bg), k = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    if (k < 4.5) bad.push('contraste ' + k.toFixed(2) + ' ' + name(e));
+  }
+  return [...new Set(bad)].slice(0, 14);
+}
+
+for (const size of sizes.split(',')) {
+  const [width, height] = size.split('x').map(Number), small = width < 1000;
+  const page = await browser.newPage({ viewport: { width, height } });
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(String(e)));
-  await page.goto(`${BASE}?screen=${name}`, { waitUntil: 'load' });
-  await page.waitForFunction(() => window.__ready === true, null, { timeout: 10000 });
-  await page.waitForTimeout(WAIT[name] || 650);
-  await page.evaluate(() => window.__fx && window.__fx());
-  await page.waitForTimeout(110);
-  await page.evaluate(() => window.__freeze && window.__freeze());
-  const overflow = await page.evaluate(() => {
-    const W = innerWidth;
-    const bad = [];
-    if (document.documentElement.scrollWidth > W + 1) bad.push('document scrollWidth ' + document.documentElement.scrollWidth);
-    const desc = (e) => e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/).join('.') : '') + (e.textContent ? ' «' + e.textContent.trim().slice(0, 30) + '»' : '');
-    for (const e of document.querySelectorAll('.gpui *')) {
-      if (e.closest('.gp-sr')) continue;
-      if (e.closest('svg') && e.tagName.toLowerCase() !== 'svg') continue;
-      if (!e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
-      const r = e.getBoundingClientRect();
-      if (r.width === 0 && r.height === 0) continue;
-      if (r.right > W + 1 || r.left < -1) bad.push(desc(e) + ` [${Math.round(r.left)}→${Math.round(r.right)}]`);
-      const cs = getComputedStyle(e);
-      if (e.children.length === 0 && e.textContent.trim() && cs.overflowX === 'visible' && cs.display !== 'inline' && e.scrollWidth > e.clientWidth + 1 && !e.closest('[style*="ellipsis"]')) {
-        let p = e; let ell = false;
-        while (p && p !== document.body) { if (getComputedStyle(p).textOverflow === 'ellipsis') { ell = true; break; } p = p.parentElement; }
-        if (!ell) bad.push(desc(e) + ` texte ${e.scrollWidth}>${e.clientWidth}`);
-      }
-    }
-    return bad.slice(0, 12);
-  });
-  const file = join(out, `ui-${name}-${w}x${h}.png`);
-  await page.screenshot({ path: file });
-  count++;
-  if (errors.length) problems.push(`${name} ${w}x${h} : erreurs console : ${errors.join(' | ')}`);
-  if (overflow.length) problems.push(`${name} ${w}x${h} : débordements : ${overflow.join(' ; ')}`);
-  await ctx.close();
+  for (const s of SCREENS) {
+    if (filter && !new RegExp(filter).test(s)) continue;
+    const scene = (small && TOUCH[s]) || s;
+    await page.goto(`${url}?screen=${scene}&couleurs=${couleurs}`);
+    await page.waitForFunction(() => window.__ready === true, null, { timeout: 60000 });
+    await page.waitForTimeout(450);
+    await page.evaluate(() => window.__fx());
+    await page.waitForTimeout(170);
+    await page.evaluate(() => window.__freeze());
+    const bad = await page.evaluate(audit, small);
+    await page.screenshot({ path: `${out}/${size}-${s}.jpg`, type: 'jpeg', quality: 88 });
+    count++;
+    for (const x of [...errors.splice(0).map((e) => 'erreur ' + e), ...bad]) problems.push(`${size} ${s} : ${x}`);
+  }
+  await page.close();
 }
-
-for (const [w, h] of SIZES) {
-  for (const s of SCREENS) if (!FILTER || s.includes(FILTER)) await shoot(s, w, h);
-}
-for (const s of PHONE_SCREENS) if (!FILTER || s.includes(FILTER)) await shoot(s, PHONE[0], PHONE[1]);
-
 await browser.close();
+await server.close();
 console.log(`${count} captures dans ${out}`);
-if (problems.length) {
-  console.log('PROBLÈMES :\n- ' + problems.join('\n- '));
-  process.exitCode = 1;
-} else {
-  console.log('OK : aucune erreur console, aucun débordement horizontal.');
-}
+if (problems.length) { console.log('PROBLÈMES\n- ' + problems.join('\n- ')); process.exit(1); }
+console.log('RÉUSSI ui-capture : ni erreur, ni débordement, ni texte coupé, contraste et tailles corrects');

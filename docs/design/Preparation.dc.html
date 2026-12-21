@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Préparation</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#14225A}a:hover{color:#0C1740}
+button{font-family:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:4px solid #0B7F7C;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 1280px; height: 720px; box-sizing: border-box; padding: 22px 32px 24px; display: flex; flex-direction: column; gap: 16px; overflow: hidden; background: #FBF4E6; color: #14225A; font-family: Fredoka, ui-rounded, system-ui, sans-serif">
+  <div style="display: flex; align-items: center; justify-content: space-between; gap: 24px">
+    <div style="display: flex; align-items: center; gap: 16px">
+      <button type="button" aria-label="Retour" style="display: grid; place-items: center; width: 48px; height: 48px; border: 0; border-radius: 24px; background: #14225A"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="#FBF4E6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11H4M10 5l-6 6 6 6"></path></svg></button>
+      <h1 style="margin: 0; font-size: 36px; font-weight: 700; line-height: 1">Prépare ton poulpe</h1>
+    </div>
+    <div style="display: flex; gap: 8px" role="group" aria-label="Poulpe">
+      <sc-for list="{{ heroes }}" as="h" hint-placeholder-count="5">
+        <button type="button" onClick="{{ h.pick }}" aria-pressed="{{ h.on }}" style="display: flex; align-items: center; gap: 8px; height: 56px; padding: 4px 16px 4px 4px; border: 4px solid {{ h.edge }}; border-radius: 28px; background: {{ h.bg }}; font-size: 18px; font-weight: 600"><img src="{{ h.img }}" alt="" style="width: 40px; height: 40px; border-radius: 20px; object-fit: cover"><span>{{ h.name }}</span></button>
+      </sc-for>
+    </div>
+  </div>
+
+  <div style="flex: 1; min-height: 0; display: grid; grid-template-columns: 372px 1fr 300px; gap: 20px">
+    <section aria-label="Mouvement" style="display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 28px; background: {{ tint }}">
+      <div style="display: flex; align-items: center; gap: 14px">
+        <img src="{{ heroImg }}" alt="{{ heroName }}" style="width: 88px; height: 88px; border-radius: 28px; object-fit: cover">
+        <div><div style="font-size: 26px; font-weight: 700; line-height: 1.1">{{ heroName }}</div><div style="margin-top: 4px; font-size: 16px; font-weight: 500; line-height: 1.25; text-wrap: pretty">{{ passive }}</div></div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 600"><span style="padding: 2px 10px; border-radius: 9px; background: #14225A; color: #FBF4E6">Maj</span><span>Ton mouvement</span></div>
+      <sc-for list="{{ moves }}" as="m" hint-placeholder-count="3">
+        <button type="button" onClick="{{ m.pick }}" aria-pressed="{{ m.on }}" style="flex: 1; display: grid; grid-template-columns: 92px 1fr; align-items: center; gap: 12px; padding: 8px 12px; border: 4px solid {{ m.edge }}; border-radius: 20px; background: {{ m.bg }}; text-align: left">
+          <svg aria-hidden="true" viewBox="0 0 92 64" style="width: 92px; height: 64px"><path d="{{ m.path }}" fill="none" stroke="#0B7F7C" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="{{ m.x }}" cy="{{ m.y }}" r="7" fill="#14225A"></circle></svg>
+          <span><span style="display: block; font-size: 18px; font-weight: 700">{{ m.name }}</span><span style="display: block; font-size: 14.5px; font-weight: 500; line-height: 1.25; text-wrap: pretty">{{ m.desc }}</span></span>
+        </button>
+      </sc-for>
+    </section>
+
+    <section aria-label="Arme" style="display: flex; flex-direction: column; gap: 12px; min-width: 0">
+      <div style="flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 10px">
+        <sc-for list="{{ weapons }}" as="w" hint-placeholder-count="9">
+          <button type="button" onClick="{{ w.pick }}" aria-pressed="{{ w.on }}" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 6px; border: 4px solid {{ w.edge }}; border-radius: 22px; background: {{ w.bg }}; font-size: 17px; font-weight: 600"><img src="{{ w.img }}" alt="" style="width: 128px; height: 74px; object-fit: contain"><span>{{ w.name }}</span></button>
+        </sc-for>
+      </div>
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 18px; border-radius: 22px; background: #14225A; color: #FBF4E6">
+        <span style="font-size: 17px; font-weight: 500">{{ tip }}</span>
+        <span style="display: flex; gap: 8px" role="group" aria-label="Skin">
+          <sc-for list="{{ skins }}" as="s" hint-placeholder-count="3">
+            <button type="button" onClick="{{ s.pick }}" aria-pressed="{{ s.on }}" style="width: 48px; height: 44px; border: 0; border-radius: 14px; background: {{ s.bg }}; color: {{ s.fg }}; font-size: 19px; font-weight: 700">{{ s.name }}</button>
+          </sc-for>
+        </span>
+      </div>
+    </section>
+
+    <section aria-label="Partie" style="display: flex; flex-direction: column; gap: 10px">
+      <sc-for list="{{ groups }}" as="g" hint-placeholder-count="3">
+        <div role="group" aria-label="{{ g.title }}" style="display: flex; flex-direction: column; gap: 6px">
+          <span style="font-size: 16px; font-weight: 600">{{ g.title }}</span>
+          <div style="display: flex; flex-direction: {{ g.dir }}; gap: 6px">
+          <sc-for list="{{ g.items }}" as="i" hint-placeholder-count="3">
+            <button type="button" onClick="{{ i.pick }}" aria-pressed="{{ i.on }}" style="flex: 1 0 auto; min-height: 44px; padding: 0 14px; border: 0; border-radius: 16px; background: {{ i.bg }}; color: {{ i.fg }}; text-align: left; font-size: 17px; font-weight: 600">{{ i.name }}</button>
+          </sc-for>
+          </div>
+        </div>
+      </sc-for>
+      <div style="flex: 1"></div>
+      <button type="button" style="height: 72px; border: 0; border-radius: 26px; background: #FF7A1F; color: #0C1740; font-size: 28px; font-weight: 700">C’est parti</button>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":720}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { h: 0, m: [0, 0, 0, 0, 0], w: 1, s: 0, g: [1, 0, 0] }; }
+  renderVals() {
+    const st = this.state, b = '/_blob/';
+    const H = [
+      ['Volt', '51a309bcc17dc1786b2ac0843fa85b45', '#FFD9BC', 'Recharge ses mouvements plus vite.', [['Double vrille', 'Deux roulades de 3 m dans la direction de ton choix.', 'M8 44h34L78 20', 8, 44], ['Ricochet', 'Bond de 4 m, puis rebond sur un mur.', 'M8 50L46 14L80 46', 8, 50], ['Slalom', 'Deux crochets de 2 m enchaînés.', 'M8 40L30 18L52 48L82 26', 8, 40]]],
+      ['Perle', '615bd81ffcc614398c3b870ca3de7f8d', '#CFF3E2', 'Se soigne plus vite hors combat.', [['Ressac', 'Avance de 4 m, rappuie pour revenir.', 'M8 24h70c8 0 8 18 0 18H24', 8, 24], ['Cloche', 'Bond de 2,8 m, puis descente freinée.', 'M8 54C20 6 44 6 56 18S76 44 82 54', 8, 54], ['Sillage', 'Accélère de 35 % sur une courbe pendant 1 s.', 'M8 48C30 48 34 16 82 16', 8, 48]]],
+      ['Atlas', '677ad0e1255f1dd5e5f3a096e6c8cbdd', '#CBDCFF', 'Encaisse 18 % de dégâts en moins.', [['Bélier', 'Charge droite de 5 m.', 'M8 32h72M66 20l14 12-14 12', 8, 32], ['Ancre', 'En vol, plonge vers le sol et glisse.', 'M14 10L48 50h34', 14, 10], ['Treuil', 'Se hisse sur une corniche de 3,5 m.', 'M20 56V14h54', 20, 56]]],
+      ['Nimbus', '8c4559214a0087ec285967a8f6eecf51', '#E6D8FF', 'Dispose d’un troisième saut.', [['Alizé', 'Dévie de 4 m en plein vol.', 'M10 48C24 20 36 20 44 22H82', 10, 48], ['Ascenseur', 'Jet vertical de 4,6 m.', 'M46 58V10M34 22L46 10l12 12', 46, 58], ['Planeur', 'Maintiens pour planer 1,1 s.', 'M8 16C34 12 60 26 84 40', 8, 16]]],
+      ['Raja', 'c41afbeaba1f7e19b887e4ddcb938124', '#FFD3DF', 'Regagne 35 % de pression par élimination.', [['Orbite', 'Arc de 110° autour du point visé.', 'M12 46A36 36 0 0 1 80 46', 12, 46], ['Pas royal', 'Feinte de 1 m, puis fente de 3,5 m.', 'M20 50L12 34L80 14', 20, 50], ['Paroi', 'Course sur un mur, puis impulsion.', 'M12 50V22H62L82 44', 12, 50]]]
+    ];
+    const W = [['Dauphins', 'bdb511e162a46df1b35954a31d08e4ae', 'Deux jets alternés, à l’aise partout.'], ['Requin', 'a438eeee3e217ffecb500f7079b682a2', 'Rafale très rapide, courte portée.'], ['Hippocampe', 'f39d3cae9bde83183f208a65e80efc1f', 'Trois perles à chaque pression.'], ['Manta', '6e29ce67b140ef0ba83f9a1c167b6fec', 'Éventail de sept gouttes, redoutable de près.'], ['Espadon', '44dc702e19a81644136ed28f1be32c97', 'Charge, puis lance à longue portée.'], ['Homard', 'aa9dc02ed80cd7b0ca30a4a82410c5f7', 'Capsule lourde qui éclate.'], ['Anguille', '15494069dbcd6264fac934aa92987bba', 'L’arc saute sur une seconde cible.'], ['Résonance', '576dff1fd81c908541d372cbcb63a58b', 'Le tir rebondit une fois.'], ['Éclipse', 'cb766696c4f6ab4489c2fbd125b0cf46', 'Disque guidé après la charge.']];
+    const G = [['Mode', ['Survie', 'Élimination', 'Capture']], ['Carte', ['Quai Azur', 'Docks Corail', 'Prisme Abyssal']], ['Bots', ['Facile', 'Normal', 'Difficile']]];
+    const h = H[st.h], on = '#13B5B1', off = 'transparent';
+    return {
+      heroes: H.map((x, i) => ({ name: x[0], img: b + x[1], on: i === st.h, edge: i === st.h ? on : '#EADFC9', bg: i === st.h ? '#FFFFFF' : '#EADFC9', pick: () => this.setState({ h: i }) })),
+      heroName: h[0], heroImg: b + h[1], tint: h[2], passive: h[3],
+      moves: h[4].map((x, i) => ({ name: x[0], desc: x[1], path: x[2], x: x[3], y: x[4], on: i === st.m[st.h], edge: i === st.m[st.h] ? on : off, bg: i === st.m[st.h] ? '#FFFFFF' : 'rgba(255,255,255,0.55)', pick: () => this.setState({ m: st.m.map((v, k) => (k === st.h ? i : v)) }) })),
+      weapons: W.map((x, i) => ({ name: x[0], img: b + x[1], on: i === st.w, edge: i === st.w ? on : off, bg: i === st.w ? '#FFFFFF' : '#EADFC9', pick: () => this.setState({ w: i, s: 0 }) })),
+      tip: W[st.w][2],
+      skins: ['A', 'B', 'C'].map((n, i) => ({ name: n, on: i === st.s, bg: i === st.s ? '#3FE3F2' : '#2A3B7D', fg: i === st.s ? '#0C1740' : '#FBF4E6', pick: () => this.setState({ s: i }) })),
+      groups: G.map((g, k) => ({ title: g[0], dir: k === 2 ? 'row' : 'column', items: g[1].map((n, i) => ({ name: n, on: i === st.g[k], bg: i === st.g[k] ? '#14225A' : '#EADFC9', fg: i === st.g[k] ? '#FBF4E6' : '#14225A', pick: () => this.setState({ g: st.g.map((v, j) => (j === k ? i : v)) }) })) }))
+    };
+  }
+}
+</script>
+</body>
+</html>

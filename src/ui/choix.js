@@ -1,0 +1,190 @@
+/** Sélecteurs partagés par la préparation, le multijoueur et le salon. */
+import { RULES } from '../game/pvp.js';
+import { CREW } from '../game/crew.js';
+import { FAMILY_BY_TYPE } from '../game/arsenal.js';
+import { POINTS, UNLOCK_AT } from '../game/skins.js';
+import { WEAPONS, cleanName, el, heroArt, icon, refs, tpl, uid, weaponArt, weaponIndex, weaponInfo } from './dom.js';
+import { MOVES, moveAt, traceSVG } from './mouvements.js';
+
+export const DIFF_LABELS = ['Facile', 'Normal', 'Difficile'];
+/** Rappel très court de la condition de victoire, à droite de chaque mode. */
+export const RULE_HINTS = ['3 vies chacun', 'premier à 100', '100 s au centre'];
+/** Passifs tels que validés sur la planche, et fond de la carte du poulpe. */
+export const PASSIVES = [
+  'Recharge ses mouvements plus vite.',
+  'Se soigne plus vite hors combat.',
+  'Encaisse 18 % de dégâts en moins.',
+  'Dispose d’un troisième saut.',
+  'Regagne 35 % de pression par élimination.',
+];
+const TINTS = ['#FFD9BC', '#CFF3E2', '#CBDCFF', '#E6D8FF', '#FFD3DF'];
+const SKIN_HOW = `+${POINTS.match} par match, +${POINTS.kill} par élimination, +${POINTS.win} si victoire. B à ${UNLOCK_AT[1]} pts, C à ${UNLOCK_AT[2]} pts`;
+
+/** Garde un nombre et son unité sur la même ligne. */
+const unbreak = (t) => String(t || '').replace(/(\d) (?=[ms%])/g, '$1\u00a0');
+
+/* ------------------------------------------------------------------ poulpe */
+
+export class HeroPicker {
+  constructor(onPick) {
+    this.root = tpl(`<div class="gp-crew" role="group" aria-label="Ton poulpe"><div class="gp-lineup">${CREW.map(([name], i) =>
+      `<button type="button" class="gp-hero" data-diver="${i}" aria-pressed="false"><img alt="" src="${heroArt(i)}"><span>${name}</span></button>`).join('')}</div></div>`);
+    this.buttons = [...this.root.querySelectorAll('button')];
+    this.root.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (b) onPick(+b.dataset.diver);
+    });
+  }
+
+  set(hero) { for (const b of this.buttons) b.setAttribute('aria-pressed', String(+b.dataset.diver === hero)); }
+}
+
+/* ------------------------------------------------------------------ mouvement Shift */
+
+export class MovePicker {
+  constructor(onPick, { compact = false } = {}) {
+    this.root = tpl(`<section class="gp-moves${compact ? ' gp-moves--compact' : ''}" aria-label="Ton mouvement">
+  <div class="gp-moves__hero"><img alt="" data-ref="img"><div><p class="gp-moves__name" data-ref="name"></p><p class="gp-moves__passive" data-ref="passive"></p></div></div>
+  <p class="gp-moves__h"><kbd class="gp-key gp-moves__key">Maj</kbd><span data-ref="title">Ton mouvement</span></p>
+  <div class="gp-moves__list" data-ref="list">${'<button type="button" class="gp-mcard" aria-pressed="false"><span class="gp-mcard__trace"></span><span class="gp-mcard__txt"><span class="gp-mcard__name"></span><span class="gp-mcard__desc"></span></span></button>'.repeat(3)}</div>
+</section>`);
+    this.r = refs(this.root);
+    this.hero = -1;
+    this.cards = [...this.r.list.children];
+    this.cards.forEach((b, i) => { b.dataset.move = i; b.addEventListener('click', () => onPick(this.hero, i)); });
+  }
+
+  set(hero, variant) {
+    if (hero !== this.hero) {
+      this.hero = hero;
+      this.root.style.setProperty('--tint', TINTS[hero]);
+      this.r.img.src = heroArt(hero);
+      this.r.name.textContent = CREW[hero][0];
+      this.r.passive.textContent = unbreak(PASSIVES[hero]);
+      this.cards.forEach((b, i) => {
+        const m = moveAt(hero, i);
+        b.hidden = !MOVES[hero]?.[i];
+        b.children[0].innerHTML = traceSVG(hero, i, m.id);
+        b.children[1].children[0].textContent = m.name;
+        b.children[1].children[1].textContent = unbreak(m.desc);
+        b.title = m.desc;
+      });
+    }
+    this.cards.forEach((b, i) => b.setAttribute('aria-pressed', String(i === variant)));
+  }
+}
+
+/* ------------------------------------------------------------------ arme et skins */
+
+export class WeaponPicker {
+  /** skins : { info(type), pick(type, skin) } fourni par UI ; info renvoie null pour une arme sans skin. */
+  constructor({ skins, onChange }) {
+    const p = uid('w');
+    this.skins = skins;
+    this.value = 5;
+    this.root = tpl(`<fieldset class="gp-fieldset gp-wpick">
+  <legend class="gp-sr">Ton arme</legend>
+  <div class="gp-wpick__grid">${WEAPONS.map((w) => `<label class="gp-wcard">
+    <input class="gp-sr" type="radio" name="${p}" value="${w.idx}"><img class="gp-wcard__art" src="${weaponArt(w.idx)}" alt=""><span class="gp-wcard__name">${w.name}</span>
+  </label>`).join('')}</div>
+  <div class="gp-skins"><div class="gp-skins__txt"><p class="gp-skins__tip" data-ref="tip"></p><p class="gp-skins__how" data-ref="how"></p></div><div class="gp-skins__row" data-ref="row" role="group" aria-label="Skin de l’arme"></div></div>
+</fieldset>`);
+    this.r = refs(this.root);
+    this.skinRow = this.r.row;
+    this.inputs = [...this.root.querySelectorAll('input')];
+    this.root.addEventListener('change', (e) => { this.set(+e.target.value); onChange(this.value); });
+    this.skinRow.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-skin]');
+      if (!b || b.disabled) return;
+      const n = +b.dataset.skin;
+      if (this.skins.pick(this.value, n)) this.skinRow.querySelector(`[data-skin="${n}"]`)?.focus({ preventScroll: true });
+    });
+    this.set(this.value);
+  }
+
+  set(v) {
+    this.value = weaponIndex(v);
+    for (const i of this.inputs) i.checked = +i.value === this.value;
+    this.refresh();
+  }
+
+  get() { return this.value; }
+
+  /** Relit les skins : image portée sur chaque carte, lettres A/B/C de l'arme choisie. */
+  refresh() {
+    for (const i of this.inputs) {
+      const src = weaponArt(+i.value, this.skins.info(+i.value)?.chosen);
+      const img = i.nextElementSibling;
+      if (img.getAttribute('src') !== src) img.src = src;
+    }
+    this.r.tip.textContent = weaponInfo(this.value).tip;
+    const info = this.skins.info(this.value);
+    if (!info || !FAMILY_BY_TYPE[this.value]) {
+      this.skinRow.textContent = '';
+      this.r.how.textContent = 'Pas de skin pour cette arme';
+      return;
+    }
+    this.r.how.textContent = (info.skins.every((s) => s.unlocked) ? '' : `Tu as ${info.points} pts. `) + SKIN_HOW;
+    this.skinRow.innerHTML = info.skins.map((s, i) => {
+      const on = i === info.chosen;
+      const state = s.unlocked ? '' : `, encore ${s.need} points`;
+      return `<button type="button" class="gp-skin${on ? ' is-on' : ''}${s.unlocked ? '' : ' is-locked'}" data-skin="${i}" aria-pressed="${on}" aria-label="Skin ${s.letter}, ${s.name}${state}" title="${s.name}${state}"${s.unlocked ? '' : ' disabled'}>${s.letter}${s.unlocked ? '' : icon('lock')}</button>`;
+    }).join('');
+  }
+}
+
+/* ------------------------------------------------------------------ mode, carte, bots */
+
+export class OptionsForm {
+  constructor({ compact = false, onChange = null } = {}) {
+    const p = this.p = uid('o');
+    this.onChange = onChange;
+    this.value = { mapIndex: 0, difficulty: 0, rule: 0 };
+    const seg = (name, label, i, hint = '') => `<label class="gp-opt"><input class="gp-sr" type="radio" name="${p}-${name}" value="${i}"><span>${label}</span>${hint ? `<small>${hint}</small>` : ''}</label>`;
+    this.root = tpl(`<div class="gp-opts${compact ? ' gp-opts--compact' : ''}">
+  <fieldset class="gp-fieldset gp-rule"><legend class="gp-label">Mode</legend><div class="gp-optlist" data-ref="rule">${RULES.map((l, i) => seg('rule', l, i, RULE_HINTS[i])).join('')}</div></fieldset>
+  <fieldset class="gp-fieldset gp-maps"><legend class="gp-label">Carte</legend><div class="gp-optlist" data-ref="maps"></div></fieldset>
+  <fieldset class="gp-fieldset gp-field"><legend class="gp-label">Bots</legend><div class="gp-optlist gp-optlist--row" data-ref="diff">${DIFF_LABELS.map((l, i) => seg('diff', l, i)).join('')}</div></fieldset>
+</div>`);
+    this.r = refs(this.root);
+    for (const [ref, key] of [['rule', 'rule'], ['maps', 'mapIndex'], ['diff', 'difficulty']]) {
+      this.r[ref].addEventListener('change', (e) => { this.value[key] = +e.target.value; if (this.onChange) this.onChange(this.get()); });
+    }
+    this.set(this.value);
+  }
+
+  setMaps(maps) {
+    this.r.maps.textContent = '';
+    maps.forEach((m, i) => {
+      const lab = el('label', 'gp-opt');
+      const inp = el('input', 'gp-sr');
+      inp.type = 'radio';
+      inp.name = this.p + '-map';
+      inp.value = String(i);
+      inp.disabled = !!this.disabled;
+      lab.append(inp, el('span', null, cleanName(m.name, 40)));
+      if (m.blurb) lab.title = String(m.blurb);
+      this.r.maps.append(lab);
+    });
+    this.set(this.value);
+  }
+
+  set(v) {
+    const n = { ...this.value, ...(v || {}) };
+    n.difficulty = Math.max(0, Math.min(2, Math.round(n.difficulty ?? 1) || 0));
+    n.mapIndex = Math.max(0, Math.round(n.mapIndex ?? 0) || 0);
+    n.rule = RULES[n.rule] ? n.rule : 0;
+    this.value = n;
+    for (const [ref, key] of [['rule', 'rule'], ['maps', 'mapIndex'], ['diff', 'difficulty']]) {
+      for (const i of this.r[ref].querySelectorAll('input')) i.checked = +i.value === n[key];
+    }
+  }
+
+  get() { return { rule: this.value.rule, mapIndex: this.value.mapIndex, difficulty: this.value.difficulty }; }
+
+  setDisabled(on) {
+    this.disabled = !!on;
+    for (const i of this.root.querySelectorAll('input')) i.disabled = !!on;
+    this.root.classList.toggle('is-disabled', !!on);
+  }
+}

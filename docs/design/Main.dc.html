@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>En match</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#14225A}a:hover{color:#0C1740}
+</style>
+</helmet>
+<div style="position: relative; width: 1280px; height: 720px; overflow: hidden; font-family: Fredoka, ui-rounded, system-ui, sans-serif; color: #14225A; background: #2BB6C9">
+  <img src="/_blob/dff7b38c5c7d75c408794ee8814f9fde" alt="Quai Azur, sol de verre sur aquarium" style="position: absolute; inset: 0; width: 1280px; height: 720px; object-fit: cover">
+
+  <!-- score -->
+  <div style="position: absolute; left: 0; right: 0; top: 18px; display: flex; justify-content: center">
+    <div style="display: flex; align-items: center; gap: 6px; padding: 6px; border-radius: 22px; background: #FBF4E6">
+      <div style="display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 8px 0 12px; border-radius: 16px; background: #FF7A1F">
+        <div style="display: flex; gap: 5px">
+          <sc-for list="{{ allies }}" as="p" hint-placeholder-count="5">
+            <span style="width: 18px; height: 18px; border-radius: 9px 9px 5px 5px; background: {{ p.fill }}; border: 2px solid #14225A; box-sizing: border-box"></span>
+          </sc-for>
+        </div>
+        <span style="min-width: 44px; text-align: center; font-size: 30px; font-weight: 700; line-height: 1">64</span>
+      </div>
+      <div style="padding: 0 12px; text-align: center; line-height: 1.1">
+        <div style="font-size: 16px; font-weight: 700">Élimination</div>
+        <div style="font-size: 13px; font-weight: 600; color: #46507E">premier à 100</div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px 0 8px; border-radius: 16px; background: #14225A; color: #FBF4E6">
+        <span style="min-width: 44px; text-align: center; font-size: 30px; font-weight: 700; line-height: 1">58</span>
+        <div style="display: flex; gap: 5px">
+          <sc-for list="{{ rivals }}" as="p" hint-placeholder-count="5">
+            <span style="width: 18px; height: 18px; border-radius: 9px 9px 5px 5px; background: {{ p.fill }}; border: 2px solid #FBF4E6; box-sizing: border-box"></span>
+          </sc-for>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- fil des éliminations -->
+  <div style="position: absolute; right: 24px; top: 24px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; font-size: 16px; font-weight: 600">
+    <div style="display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 12px; background: #FBF4E6; border: 3px solid #FF7A1F">
+      <span>Toi</span><img src="/_blob/a438eeee3e217ffecb500f7079b682a2" alt="Requin" style="width: 46px; height: 28px; object-fit: contain"><span>Ventouse</span>
+    </div>
+    <div style="display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 12px; background: #FBF4E6">
+      <span>Octave</span><img src="/_blob/bdb511e162a46df1b35954a31d08e4ae" alt="Dauphins" style="width: 46px; height: 28px; object-fit: contain"><span>Sépia</span>
+    </div>
+  </div>
+
+  <!-- série -->
+  <div style="position: absolute; left: 0; right: 0; top: 104px; display: flex; justify-content: center">
+    <div style="display: flex; align-items: center; gap: 14px; padding: 8px 22px 8px 10px; border-radius: 30px; background: #14225A; color: #FBF4E6; transform: rotate(-2deg)">
+      <span style="display: grid; place-items: center; width: 44px; height: 44px; border-radius: 22px; background: #3FE3F2; color: #0C1740; font-size: 26px; font-weight: 700">5</span>
+      <span style="font-size: 30px; font-weight: 700; line-height: 1">Déferlante</span>
+    </div>
+  </div>
+
+  <!-- viseur et confirmation -->
+  <svg aria-hidden="true" viewBox="0 0 80 80" style="position: absolute; left: 600px; top: 320px; width: 80px; height: 80px">
+    <g fill="none" stroke="#0C1740" stroke-width="7" stroke-linecap="round"><path d="M40 14v10M40 56v10M14 40h10M56 40h10"></path></g>
+    <g fill="none" stroke="#FFFFFF" stroke-width="3.4" stroke-linecap="round"><path d="M40 14v10M40 56v10M14 40h10M56 40h10"></path></g>
+    <circle cx="40" cy="40" r="2.6" fill="#FFFFFF" stroke="#0C1740" stroke-width="1.6"></circle>
+  </svg>
+  <div style="position: absolute; left: 0; right: 0; top: 412px; display: flex; justify-content: center">
+    <span style="padding: 4px 14px; border-radius: 12px; background: #FBF4E6; font-size: 18px; font-weight: 700">Ventouse éclaboussé</span>
+  </div>
+
+  <!-- vie -->
+  <div style="position: absolute; left: 24px; bottom: 24px; display: flex; align-items: flex-end; gap: 12px">
+    <img src="/_blob/51a309bcc17dc1786b2ac0843fa85b45" alt="Volt" style="width: 84px; height: 84px; border-radius: 26px; border: 5px solid #FBF4E6; box-sizing: border-box; object-fit: cover">
+    <div style="width: 250px; padding: 10px 14px 12px; border-radius: 22px; background: #FBF4E6">
+      <div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 17px; font-weight: 600">Volt</span><span style="font-size: 34px; font-weight: 700; line-height: 1">78</span></div>
+      <div style="margin-top: 6px; height: 14px; border-radius: 7px; background: #D9CDB4; overflow: hidden"><div style="width: 78%; height: 14px; border-radius: 7px; background: #FF7A1F"></div></div>
+    </div>
+  </div>
+
+  <!-- mouvement Shift et pression -->
+  <div style="position: absolute; right: 24px; bottom: 24px; display: flex; align-items: flex-end; gap: 12px">
+    <div style="display: flex; flex-direction: column; align-items: center; gap: 6px">
+      <div style="position: relative; width: 84px; height: 84px">
+        <svg aria-hidden="true" viewBox="0 0 84 84" style="position: absolute; inset: 0; width: 84px; height: 84px">
+          <circle cx="42" cy="42" r="42" fill="#FBF4E6"></circle>
+          <circle cx="42" cy="42" r="35" fill="none" stroke="#D9CDB4" stroke-width="7"></circle>
+          <circle cx="42" cy="42" r="35" fill="none" stroke="#13B5B1" stroke-width="7" stroke-linecap="round" stroke-dasharray="152 220" transform="rotate(-90 42 42)"></circle>
+          <path d="M26 46c0-10 7-16 15-16 7 0 11 5 11 10s-4 8-8 8-6-3-6-6M52 40l7-7M59 33v9M59 33h-9" fill="none" stroke="#14225A" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"></path>
+        </svg>
+      </div>
+      <div style="display: flex; gap: 5px"><span style="width: 20px; height: 8px; border-radius: 4px; background: #13B5B1; border: 2px solid #FBF4E6"></span><span style="width: 20px; height: 8px; border-radius: 4px; background: #FBF4E6; border: 2px solid #FBF4E6"></span></div>
+      <span style="padding: 2px 10px; border-radius: 9px; background: #14225A; color: #FBF4E6; font-size: 15px; font-weight: 600">Maj</span>
+    </div>
+    <div style="width: 250px; padding: 10px 14px 12px; border-radius: 22px; background: #FBF4E6">
+      <div style="display: flex; justify-content: space-between; align-items: center"><span style="font-size: 17px; font-weight: 600">Requin</span><img src="/_blob/a438eeee3e217ffecb500f7079b682a2" alt="" style="width: 78px; height: 40px; object-fit: contain"></div>
+      <div style="margin-top: 4px; position: relative; height: 26px; border-radius: 13px; background: #14225A; overflow: hidden">
+        <div style="position: absolute; left: 0; top: 0; bottom: 0; width: 62%; background: #3FE3F2"></div>
+        <svg aria-hidden="true" viewBox="0 0 222 26" preserveAspectRatio="none" style="position: absolute; inset: 0; width: 100%; height: 26px"><path d="M0 7c12-5 22 4 35 0s22-5 35 0 22 4 34 0 22-4 33 0" fill="none" stroke="#FFFFFF" stroke-width="3"></path></svg>
+      </div>
+      <div style="margin-top: 5px; font-size: 14px; font-weight: 600; color: #46507E">Pression d’eau</div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":720}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const f = (on, col) => on.map((x) => ({ fill: x ? col : 'transparent' }));
+    return { allies: f([1, 1, 1, 0, 1], '#FBF4E6'), rivals: f([1, 0, 1, 1, 0], '#6FA0FF') };
+  }
+}
+</script>
+</body>
+</html>

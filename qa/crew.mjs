@@ -13,7 +13,7 @@ await p.goto(new URL('../dist/index.html?qa',import.meta.url).href);
 await p.waitForFunction(()=>window.__game);
 await p.getByText('Jouer contre des bots',{exact:true}).first().click();
 await p.locator('.gp-screen--solo [data-diver="3"]').click();
-await p.locator('.gp-screen--solo .gp-wcard').nth(2).click();
+await p.locator('.gp-screen--solo .gp-wcard',{hasText:'Éclipse'}).click();
 await p.waitForTimeout(500);
 await shot(p,tmpdir()+'/choix.jpg');
 const diff=await p.locator('.gp-screen--solo [data-ref="diff"]').boundingBox();

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Repères couleur et matière</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#14225A}a:hover{color:#0C1740}
+</style>
+</helmet>
+<div style="width: 1280px; height: 720px; box-sizing: border-box; padding: 32px 40px; display: flex; flex-direction: column; gap: 22px; overflow: hidden; background: #14225A; color: #FBF4E6; font-family: Fredoka, ui-rounded, system-ui, sans-serif">
+  <h1 style="margin: 0; font-size: 40px; font-weight: 700; line-height: 1">Un aquarium géant, trois lumières</h1>
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px">
+    <sc-for list="{{ maps }}" as="m" hint-placeholder-count="3">
+      <div style="border-radius: 28px; overflow: hidden; background: #FBF4E6; color: #14225A">
+        <div style="position: relative; height: 212px; background: {{ m.sky }}">
+          <svg aria-hidden="true" viewBox="0 0 386 212" preserveAspectRatio="none" style="position: absolute; inset: 0; width: 100%; height: 212px">
+            <circle cx="{{ m.sunX }}" cy="52" r="26" fill="{{ m.sun }}"></circle>
+            <path d="M0 128l46-30 40 18 54-40 46 30 60-24 50 28 48-22 42 24v40H0z" fill="{{ m.far }}"></path>
+            <path d="M40 84h306v18H40z" fill="{{ m.stone }}"></path><path d="M40 96h306v6H40z" fill="{{ m.band }}"></path>
+            <path d="M70 102h22l10 48H60zM294 102h22l10 48h-42z" fill="{{ m.stone }}"></path>
+            <path d="M0 150h386v62H0z" fill="{{ m.stone }}"></path>
+            <path d="M120 150h146l70 62H50z" fill="{{ m.water }}"></path>
+            <path d="M193 150v62M157 150l-36 62M229 150l36 62M104 164h178M76 188h234" stroke="#FFFFFF" stroke-width="3" fill="none" opacity="0.8"></path>
+            <path d="M14 178c0-22 20-30 34-18s16-10 28 2 6 24 6 30H14zM306 192c0-24 10-36 24-28s20-8 30 4 10 18 10 24z" fill="{{ m.coral }}"></path>
+          </svg>
+        </div>
+        <div style="padding: 14px 18px 16px"><div style="font-size: 24px; font-weight: 700">{{ m.name }}</div><div style="margin-top: 2px; font-size: 16px; font-weight: 500; line-height: 1.3; text-wrap: pretty">{{ m.text }}</div></div>
+      </div>
+    </sc-for>
+  </div>
+  <div style="flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px">
+    <sc-for list="{{ swatches }}" as="c" hint-placeholder-count="7">
+      <div style="display: flex; flex-direction: column; justify-content: flex-end; padding: 14px; border-radius: 22px; background: {{ c.hex }}; color: {{ c.on }}; box-shadow: {{ c.ring }}"><span style="font-size: 18px; font-weight: 700; line-height: 1.15">{{ c.name }}</span><span style="font-size: 15px; font-weight: 600">{{ c.hex }}</span><span style="margin-top: 4px; font-size: 14px; font-weight: 500; line-height: 1.25">{{ c.use }}</span></div>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":720}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      maps: [
+        { name: 'Quai Azur', text: 'Plein jour. Béton crème, bandes marine, coraux orange et turquoise.', sky: '#5CC3F5', sun: '#FFF6D0', sunX: 316, far: '#4FA98B', stone: '#FBF4E6', band: '#14225A', water: '#2BC6D3', coral: '#FF7A1F' },
+        { name: 'Docks Corail', text: 'Soleil bas. Pierre rosée, conteneurs ronds, grues, ombres longues.', sky: '#FFB07A', sun: '#FFF0B8', sunX: 84, far: '#B4577A', stone: '#FFE3CF', band: '#8E2F4F', water: '#2AA7B8', coral: '#FF5A5F' },
+        { name: 'Prisme Abyssal', text: 'Nuit claire. Pierre lilas, cristaux lumineux, puits de faible gravité.', sky: '#4B3FA8', sun: '#D9C8FF', sunX: 193, far: '#372B86', stone: '#DCD3F7', band: '#2B1F6E', water: '#4FD9F0', coral: '#C86BFF' }
+      ],
+      swatches: [
+        { name: 'Crème', hex: '#FBF4E6', on: '#14225A', use: 'panneaux, béton', ring: 'none' },
+        { name: 'Sable', hex: '#EADFC9', on: '#14225A', use: 'choix au repos', ring: 'none' },
+        { name: 'Marine', hex: '#14225A', on: '#FBF4E6', use: 'texte, bandes, équipe adverse', ring: 'inset 0 0 0 3px #FBF4E6' },
+        { name: 'Orange', hex: '#FF7A1F', on: '#0C1740', use: 'ton équipe, vie, action', ring: 'none' },
+        { name: 'Turquoise', hex: '#13B5B1', on: '#0C1740', use: 'sélection, recharge', ring: 'none' },
+        { name: 'Eau vive', hex: '#3FE3F2', on: '#0C1740', use: 'pression, tirs', ring: 'none' },
+        { name: 'Alerte', hex: '#D92B4B', on: '#FFFFFF', use: 'vie basse seulement', ring: 'none' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Fin de match</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#14225A}a:hover{color:#0C1740}
+button{font-family:inherit;color:inherit}
+</style>
+</helmet>
+<div style="position: relative; width: 1280px; height: 720px; box-sizing: border-box; padding: 32px 40px; display: grid; grid-template-columns: 420px 1fr; gap: 32px; overflow: hidden; background: #FF7A1F; color: #0C1740; font-family: Fredoka, ui-rounded, system-ui, sans-serif">
+  <svg aria-hidden="true" viewBox="0 0 1280 720" style="position: absolute; inset: 0; width: 1280px; height: 720px"><path d="M0 470c70-34 130 26 210 0s120-40 210 0 120 34 200 4 130-30 220 0 130 30 220-4 120-30 220 0V720H0z" fill="#FFA45E"></path></svg>
+  <div style="position: relative; display: flex; flex-direction: column; justify-content: space-between">
+    <div>
+      <h1 style="margin: 0; font-size: 92px; font-weight: 700; line-height: 0.95">Victoire</h1>
+      <div style="margin-top: 14px; display: flex; align-items: baseline; gap: 14px; font-weight: 700"><span style="font-size: 64px; line-height: 1">100</span><span style="font-size: 30px">à</span><span style="font-size: 64px; line-height: 1">83</span></div>
+      <div style="margin-top: 6px; font-size: 20px; font-weight: 600">Élimination, Quai Azur</div>
+    </div>
+    <div style="padding: 18px 20px; border-radius: 28px; background: #FBF4E6; color: #14225A">
+      <div style="display: flex; align-items: center; gap: 14px"><img src="/_blob/a438eeee3e217ffecb500f7079b682a2" alt="Requin" style="width: 132px; height: 72px; object-fit: contain"><div><div style="font-size: 22px; font-weight: 700">Requin</div><div style="font-size: 17px; font-weight: 500">+38 points avec cette arme</div></div></div>
+      <div style="margin-top: 10px; height: 16px; border-radius: 8px; background: #D9CDB4; overflow: hidden"><div style="width: 76%; height: 16px; border-radius: 8px; background: #13B5B1"></div></div>
+    </div>
+    <div style="display: flex; gap: 12px">
+      <button type="button" style="flex: 1; height: 68px; border: 0; border-radius: 24px; background: #14225A; color: #FBF4E6; font-size: 24px; font-weight: 700">Rejouer</button>
+      <button type="button" style="height: 68px; padding: 0 24px; border: 0; border-radius: 24px; background: #FBF4E6; color: #14225A; font-size: 20px; font-weight: 600">Changer d’arme</button>
+    </div>
+  </div>
+  <div style="position: relative; display: flex; flex-direction: column; gap: 16px; padding: 20px 24px; border-radius: 32px; background: #FBF4E6; color: #14225A">
+    <sc-for list="{{ teams }}" as="t" hint-placeholder-count="2">
+      <table style="flex: 1; width: 100%; border-collapse: separate; border-spacing: 0 4px; font-size: 18px; font-weight: 600">
+        <thead><tr style="font-size: 15px"><th scope="col" style="padding: 0 12px; text-align: left; font-size: 20px; font-weight: 700">{{ t.name }}</th><th scope="col" style="width: 120px; font-weight: 600; text-align: right">Éliminations</th><th scope="col" style="width: 80px; font-weight: 600; text-align: right">Morts</th><th scope="col" style="width: 130px; padding-right: 12px; font-weight: 600; text-align: right">Meilleure série</th></tr></thead>
+        <tbody>
+          <sc-for list="{{ t.rows }}" as="r" hint-placeholder-count="5">
+            <tr style="background: {{ r.bg }}"><td style="padding: 6px 12px; border-radius: 14px 0 0 14px"><span style="display: flex; align-items: center; gap: 10px"><img src="{{ r.img }}" alt="" style="width: 34px; height: 34px; border-radius: 12px; object-fit: cover"><span>{{ r.name }}</span></span></td><td style="text-align: right; font-variant-numeric: tabular-nums">{{ r.k }}</td><td style="text-align: right; font-variant-numeric: tabular-nums">{{ r.d }}</td><td style="padding-right: 12px; border-radius: 0 14px 14px 0; text-align: right; font-variant-numeric: tabular-nums">{{ r.s }}</td></tr>
+          </sc-for>
+        </tbody>
+      </table>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":720}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const I = ['51a309bcc17dc1786b2ac0843fa85b45', '615bd81ffcc614398c3b870ca3de7f8d', '677ad0e1255f1dd5e5f3a096e6c8cbdd', '8c4559214a0087ec285967a8f6eecf51', 'c41afbeaba1f7e19b887e4ddcb938124'];
+    const rows = (l, base) => l.map((x) => ({ name: x[0], img: '/_blob/' + I[x[1]], k: x[2], d: x[3], s: x[4], bg: x[5] ? '#FFD9BC' : base }));
+    return { teams: [
+      { name: 'Ton équipe', rows: rows([['Toi', 0, 26, 14, 6, 1], ['Octave', 1, 22, 17, 4], ['Bulle', 3, 20, 15, 5], ['Kraken Jr', 2, 17, 18, 3], ['Tentacool', 4, 15, 19, 3]], '#F1E7D3') },
+      { name: 'Équipe adverse', rows: rows([['Ventouse', 4, 21, 19, 5], ['Sépia', 1, 19, 20, 4], ['Calamar Joe', 2, 16, 21, 3], ['Encre-Noire', 3, 14, 20, 3], ['Homère', 0, 13, 20, 2]], '#E3E7F6') }
+    ] };
+  }
+}
+</script>
+</body>
+</html>
