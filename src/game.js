@@ -292,6 +292,11 @@ export class Game {
     this.fastWindows=fps>58?(this.fastWindows||0)+1:0;
     const scale=this.renderScale??1;
     const next=THREE.MathUtils.clamp(scale+(fps<51?-.08:this.fastWindows>=3?.04:0),.72,1);
+    // Résolution déjà au plancher : on allège halo et ombres.
+    if(next===scale&&fps<45){
+      const lower={high:'medium',medium:'low'}[this.post.quality];
+      if(lower){this.post.setQuality(lower);this.env.setQuality(lower);}
+    }
     if(next===scale)return;
     this.fastWindows=0;
     this.renderScale=next;
@@ -308,6 +313,7 @@ export class Game {
 
   _applySettings(s, save = true) {
     this.settings = { ...this.settings, ...s };
+    if (s.quality) { this.post.setQuality(s.quality); this.env.setQuality(s.quality); }
     delete this.settings.quality;
     if (save) saveSettings(this.settings);
     FLAGS.showFps = !!this.settings.showFps || DEBUG || URLP.has("rtx");
