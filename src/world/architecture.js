@@ -73,7 +73,7 @@ function pillars(kit,map){
   }
 }
 
-// Bordure du canal : margelle crème puis caillebotis marine, au ras du sol.
+// Margelle crème en léger relief autour des vitrages (la bande antidérapante est peinte par le sol).
 function floorTrim(kit,map){
   const W=2*HALF_X,H=2*HALF_Z,wet=new Uint8Array(W*H),c=kit.c;
   const cell=(i,j)=>i>=0&&j>=0&&i<W&&j<H&&wet[j*W+i];
@@ -93,9 +93,7 @@ function floorTrim(kit,map){
       const grow=horizontal?offset+width/2:0;
       place(from-(corners[0]?0:grow),to+(corners[1]?0:grow),offset,width,y,.06,tint);
     };
-    strip(.04,.5,-.005,c.cream);strip(.86,1.06,-.012,c.navyDark);
-    const a=from+(corners[0]?1.45:.1),b=to-(corners[1]?1.45:.1),n=Math.round((b-a)/.38);
-    for(let i=0;i<n;i++){const t=a+(i+.5)*(b-a)/n;place(t-.09,t+.09,.86,.94,.012,.03,c.navy);}
+    strip(.04,.5,-.005,c.cream);
   };
   for(let j=0;j<=H;j++)for(const side of [-1,1]){
     let from=-1;

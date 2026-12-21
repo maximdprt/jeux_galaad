@@ -48,7 +48,7 @@ export class BotBrain {
         goal.set(Math.sign(p.x)*34,.55,Math.sign(p.z)*41);
       }
       if(marker&&!enemy)goal.copy(marker.pos);
-      this.goal=center&&p.y<3?goal:waypoint(g.arena,p,goal);
+      this.goal=center||p.y>3?goal:waypoint(g.arena,p,goal);
       this.next=t+.27+Math.random()*.09+(this.next===0?c.botIndex*.018:0);
     }
     const dir=(this.goal||new V()).clone().sub(p);dir.y=0;dir.normalize();
@@ -79,8 +79,7 @@ export class BotBrain {
     input.fireHeld=!!enemy && ready && burst;
     if((c.weaponType===2||c.weaponType===9)&&c.charge>.82)input.fireHeld=false;
     this.jumpCd-=dt;
-    const wall=g.arena.raycast(p,dir,2);
-    if(this.jumpCd<0&&c.body.grounded&&wall&&wall.normal.y<.5){
+    if(this.jumpCd<0&&c.body.grounded&&g.arena.raycast(p,dir,2)){
       input.jumpPressed=true;this.jumpCd=.8;
     }
     if(!c.body.grounded && p.y>1.6 && !c.body.airUsed && g.arena.raycast(p,dir,2))input.jumpPressed=true;

@@ -143,6 +143,11 @@ export class Arena {
     panels.forEach(g=>g.dispose());
   }
   setTeamColors(...cs){cs.forEach((c,i)=>this.baseMaterials[i].color.set(c));}
+  // Emprises alignées des volumes, pour les ombres de contact du sol. Les pièces en biais n'y figurent pas.
+  get boxes(){
+    return this.volumes.solids.filter(o=>Math.abs(o.c*o.s)<1e-6)
+      .map(o=>({min:{x:o.minX,y:o.minY,z:o.minZ},max:{x:o.maxX,y:o.maxY,z:o.maxZ}}));
+  }
   update(time){if(this.backdrop.material.map.image)this.backdrop.visible=true;this.drift(time);this.school?.(time);if(this.wells.some(w=>w.dead))this.wells=this.wells.filter(w=>!w.dead);}
   inSpring(p){return this.springs.some(s=>s.distanceToSquared(p)<4);}
   pickSpawn(team,rng=Math.random){
