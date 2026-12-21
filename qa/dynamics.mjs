@@ -29,7 +29,8 @@ try{
    if(!g.arena.lineOfSight(a.eye,c.renderPos))throw Error('Blocked '+JSON.stringify(result));
    const dir=c.renderPos.clone().sub(a.eye).normalize();
    g._launch(a,5,a.eye,dir.multiplyScalar(82),0);
-   if(g.projectiles.list.at(-1).mesh.geometry.type!=='LatheGeometry')throw Error('bullet');
+   g.fx.update(0);
+   if(g.fx.water.drop.mesh.geometry.type!=='LatheGeometry'||!g.fx.water.drop.mesh.count)throw Error('bullet');
    for(let i=0;i<80;i++)tick();
    if(c.health===100)throw Error('Target '+c.name);
    g._kill(c,a.id,5);

@@ -241,12 +241,11 @@ export class Game {
         show(model.head,false);
         show(model.wake[0].mesh,true);
       }
-      for(const shot of this.projectiles.group.children)show(shot,true);
       // Exercise draw paths that otherwise first appear on a hook, hit or KO.
-      // Empty effect pools have a zero draw range, so compileAsync alone misses
+      // Empty effect batches draw nothing, so compileAsync alone misses
       // the driver work triggered by the first real draw.
       for(const c of this.combatants)if(c.rope)show(c.rope.mesh,true);
-      for(const pool of this.fx.pools)pool.geo.setDrawRange(0,1);
+      this.fx.prime(true);
       this.scene.traverseVisible(o=>{
         if(o.frustumCulled && (o.isMesh||o.isSprite)){
           culled.push(o);
@@ -262,7 +261,7 @@ export class Game {
       r.getContext().flush();
       this.actorsPrimed=true;
     }finally{
-      for(const pool of this.fx.pools)pool.geo.setDrawRange(0,pool.count);
+      this.fx.prime(false);
       for(const o of culled)o.frustumCulled=true;
       for(const [node,visible] of nodes)node.visible=visible;
       r.setRenderTarget(previous);
@@ -430,7 +429,7 @@ export class Game {
       this.viewmodel.setWeapon(c.weaponType);
       this.viewmodel.setGrapple('idle');
       this.ui.hud.death(null);
-      this.fx.bubblesAt(c.body.pos, s.up, 14, 1);
+      this.fx.spawn(c.body.pos, s.up, c.color);
       this.audio.play('respawn');
     }
   }
@@ -496,7 +495,6 @@ export class Game {
     if (spawnBots) this._addBots(opts.bots, opts.difficulty);
     this._spawn(this.local);
     if(this.range)this._setupRange();
-    this.projectiles.prepare(this.teamColors);
     this._warmShaders();
     this._primeActors();
     this.timeLeft = TUNE.matchTime;
@@ -746,9 +744,9 @@ export class Game {
 
   _deathFx(c) {
     const p = c.renderPos;
-    this.fx.cloud(p,c.body.up,0xb3cad7,6,.45,.36);
+    this.fx.ko(p, c.body.up, c.color);
     c.model?.die();
-    if (!c.isLocal) this.audio.play('death', { position: p, volume: 0.7 });
+    this.audio.play('ko', c.isLocal ? {} : { position: p });
   }
 
   /* ============================================================ weapons */
@@ -791,27 +789,8 @@ export class Game {
 
   _launch(c, weapon, pos, vel, charge) {
     if (!MAIN_WEAPONS.includes(weapon)) return;
-    const w = WEAPONS[weapon];
-    // Start the local visual at the barrel, retaining the exact eye ray for hit tests.
-    let barrel=null;
-    if(c.isLocal){
-      const vm=this.viewmodel,muzzle=vm.weapons[vm.shown]?.muzzle;
-      if(muzzle){
-        barrel=muzzle.getWorldPosition(new THREE.Vector3());
-        if(weapon===0&&!vm.alt)barrel.x=-Math.abs(barrel.x);
-        const ratio=Math.tan(this.camera.fov*Math.PI/360)/Math.tan(vm.camera.fov*Math.PI/360);
-        barrel.x*=ratio;barrel.y*=ratio;
-        barrel.applyQuaternion(this.camera.quaternion);
-      }
-    }
-    for (let i = 0; i < (weapon===10?3:w.fan || 1); i++) {
-      const v = vel.clone();
-      if(weapon===10)v.applyAxisAngle(c.body.up,(i-1)*.025);
-      if (w.fan) v.applyAxisAngle(c.body.up, (i / (w.fan - 1) - .5) * w.fanAngle);
-      this.projectiles.spawn({ owner: c.id, team: c.team, weapon, pos, vel: v, color: c.color, barrel, charge,delay:weapon===10?i*.075:0 });
-    }
-    c.model?.fire();
-    this.audio.play(w.sound, c.isLocal ? {} : { position: pos, volume: .6 });
+    this.projectiles.launch(c, weapon, pos, vel, charge);
+    c.model?.fire(weapon);
   }
 
   _weapons(c, input, edge, h) {
