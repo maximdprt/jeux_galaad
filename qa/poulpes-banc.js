@@ -100,7 +100,7 @@ function play(hero, weapon, name, onStep, dt = DT) {
   }
 }
 
-const VIEWS = {cote: [3.7, .75, -1.5], avant: [1.7, .9, -3.9], dos: [1.3, 1.5, 3.8], trois: [2.7, .8, -2.7]};
+const VIEWS = {cote: [3.7, .75, -1.5], avant: [1.7, .9, -3.9], dos: [1.3, 1.5, 3.8], trois: [2.7, .8, -2.7], main: [2.2, -.1, -2.4], gauche: [-2.9, .5, -2.4], face: [.4, .3, -4]};
 function shoot(m, view, zoom = 1) {
   const [x, y, z] = VIEWS[view], p = m.root.position;
   camera.position.set(p.x + x * zoom, Math.max(.25, p.y + y * zoom), p.z + z * zoom);
@@ -135,7 +135,7 @@ function strips(hero, weapon, names, view, zoom) {
 const GRIP = V(0, -.125, .03), R_GRIP = .036, R_ARM = .04;
 const FRONT_AT = {1: [V(0, -.02, -.27), .075], 2: [V(0, -.055, -.19), .05], 5: [V(0, -.125, -.25), .045], 6: [V(0, .02, -.24), .08], 8: [V(0, .02, -.27), .08], 10: [V(0, -.01, -.24), .07]};
 const seg = new T.Line3(), near = V();
-/** Jour entre la surface du bras (deux derniers os) et la surface de la poignée, en mètres. */
+/** Écart entre la surface du bras (deux derniers os) et celle de la poignée, en mètres : jour ou pénétration. */
 function gap(m, chain, at, r) {
   const w = m.weaponByType[m.weaponIndex];
   const c = V().copy(at).applyMatrix4(w.matrixWorld);
@@ -143,7 +143,7 @@ function gap(m, chain, at, r) {
   const tip = chain.bones[4].localToWorld(V(0, chain.tip, 0));
   let d = 9;
   for (const [a, b] of [[j3, j4], [j4, tip]]) { seg.set(a, b); d = Math.min(d, seg.closestPointToPoint(c, true, near).distanceTo(c)); }
-  return Math.max(0, d - r * 1.1 - R_ARM);
+  return Math.abs(d - r * 1.1 - R_ARM);
 }
 function measure(hero, weapon, names) {
   const res = {};

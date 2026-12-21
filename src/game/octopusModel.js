@@ -1,5 +1,5 @@
 import {marine, swimmer} from './fleet.js';
-import {KO_BURST, KO_END} from './poulpe.js';
+import {KO_BURST, KO_END, relativeMatrix} from './poulpe.js';
 import {CREW} from './crew.js';
 import * as THREE from 'three';
 import { softDotTexture, nameTagCanvas, drawNameTag } from '../util/textures.js';
@@ -243,8 +243,9 @@ export class OctopusModel {
     const w = this.weaponByType[this.weaponIndex], ud = w.userData;
     const node = ud.muzzles?.[main] || ud.muzzle;
     if (!node) return out.copy(this.root.position);
-    w.updateWorldMatrix(true, true);
-    out.setFromMatrixPosition(node.matrixWorld);
+    // Le repère peut être un simple Object3D jamais ajouté à l'arme.
+    w.updateWorldMatrix(true, false);
+    out.setFromMatrixPosition(relativeMatrix(node, w, _m)).applyMatrix4(w.matrixWorld);
     if (main && this.weaponIndex === 0 && !ud.muzzles) out.addScaledVector(_a.setFromMatrixColumn(w.matrixWorld, 0), GRIP_LEFT_X);
     return out;
   }

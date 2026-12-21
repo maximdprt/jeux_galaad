@@ -33,8 +33,8 @@ try {
     let grip = 0, slip = 0;
     for (const [hero, weapon] of [[0, 5], [1, 0], [2, 6], [3, 10], [4, 1], [0, 2], [2, 8]]) {
       const all = await page.evaluate(([h, w]) => banc.measure(h, w, banc.ACTIONS.filter(n => n !== 'ko' && n !== 'retour')), [hero, weapon]);
-      console.log(`héros ${hero} arme ${weapon} (cm)`);
-      console.table(all);
+      console.log(`héros ${hero} arme ${weapon} (cm) prise ${Math.max(...Object.values(all).flatMap(r => [r.arriere, r.avant]))}`);
+      if (weapon === 5) for (const [n, r] of Object.entries(all)) console.log(n.padEnd(9), JSON.stringify(r));
       for (const [n, r] of Object.entries(all)) {
         assert.ok(!r.nan, 'valeur invalide ' + n);
         grip = Math.max(grip, r.arriere, r.avant);

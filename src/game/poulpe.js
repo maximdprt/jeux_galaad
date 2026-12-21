@@ -14,6 +14,7 @@ const PIVOT = 1.15; // hauteur du centre du manteau dans le rig
 const PIVOT_Y = -.55 + PIVOT * RIG;
 const FOOT_H = .062; // rayon du bras au point d'appui
 const TIP = [.24, .26, .28, .24]; // longueur du dernier os, absente du fichier
+const TIP_WRAP = 1.6; // la pointe s'allonge pour faire le tour de la poignée
 const TAU = Math.PI * 2;
 export const HOLD_SCALE = 1.1;
 
@@ -21,23 +22,23 @@ export const HOLD_SCALE = 1.1;
 
 // Bras 1 : côté avant, 0 : côté arrière, 2 : arrière. Angle depuis l'avant, rayon au sol, décalage dans le cycle.
 const LEGS = {
-  1: {a: .98, r: .70, off: 0},
-  0: {a: 1.86, r: .74, off: .5},
-  2: {a: 2.72, r: .64, off: .04},
+  1: {a: 1.18, r: .72, off: 0},
+  0: {a: 1.94, r: .74, off: .5},
+  2: {a: 2.72, r: .68, off: .04},
 };
 const FRONT_ANGLE = .36;
 
 // Tenue par arme : position de l'arme, recul (m).
 const HOLD = {
-  0: {x: .473, y: -.15, z: -.47, kick: .032},
-  1: {x: .37, y: -.13, z: -.47, kick: .05},
-  2: {x: .36, y: -.10, z: -.42, kick: .055},
-  5: {x: .36, y: -.13, z: -.47, kick: .024},
-  6: {x: .38, y: -.13, z: -.45, kick: .055},
-  8: {x: .36, y: -.13, z: -.47, kick: .028},
-  10: {x: .37, y: -.13, z: -.45, kick: .03},
+  0: {x: .473, y: -.12, z: -.50, kick: .032},
+  1: {x: .37, y: -.09, z: -.52, kick: .05},
+  2: {x: .36, y: -.07, z: -.46, kick: .055},
+  5: {x: .36, y: -.09, z: -.52, kick: .024},
+  6: {x: .38, y: -.09, z: -.50, kick: .055},
+  8: {x: .36, y: -.09, z: -.52, kick: .028},
+  10: {x: .37, y: -.09, z: -.50, kick: .03},
 };
-const HOLD_DEFAULT = {x: .37, y: -.10, z: -.42, kick: .04};
+const HOLD_DEFAULT = {x: .37, y: -.07, z: -.46, kick: .04};
 
 // Prises dans le repère de l'arme. axis = axe de la poignée, r = son rayon.
 // La position vient de userData.gripRear / gripFront quand l'arme les fournit.
@@ -83,11 +84,11 @@ const POSES = {
   'volt-c': track([0, {stretch: .84}], [.15, {bank: .6, lean: .25, stretch: .88}], [.42, {bank: .7, lean: .3, stretch: .92}],
     [.58, {bank: -.7, lean: .3, stretch: .88}], [.88, {bank: -.6, lean: .2, stretch: .95}], [1, {}]),
   // --- Perle : ondulante, bras en traîne puis en ombrelle
-  'perle-a': track([0, {stretch: .85, lean: -.25, ball: .3}], [.15, {stretch: .86, lean: .2, ball: .5}], [.55, {lean: .85, stretch: 1.12, trail: 1, lift: .04}],
+  'perle-a': track([0, {stretch: .85, lean: -.25, ball: .3}], [.15, {stretch: .86, lean: .2, ball: .5}], [.55, {lean: .6, stretch: 1.12, trail: 1, lift: .04}],
     [.9, {lean: -.25, stretch: .92, reach: .6}], [1, {}]),
   'perle-b': track([0, {stretch: .76}], [.12, {stretch: .78, ball: .5}], [.32, {stretch: 1.26, down: 1}], [.52, {open: .7, stretch: 1}],
     [.64, {open: 1, stretch: .82, lift: .08}], [.78, {open: 1, stretch: .94}], [.9, {open: 1, stretch: .84, lift: .05}], [1, {open: .5}]),
-  'perle-c': track([0, {stretch: .9}], [.15, {lean: .7, trail: 1, stretch: 1.05, bank: .15}], [.5, {lean: .85, trail: 1, bank: .4, stretch: 1.12}],
+  'perle-c': track([0, {stretch: .9}], [.15, {lean: .5, trail: 1, stretch: 1.05, bank: .15}], [.5, {lean: .58, trail: 1, bank: .4, stretch: 1.12}],
     [.9, {lean: .5, trail: .8, bank: .2}], [1, {}]),
   // --- Atlas : lourd, casque en avant, grands écrasements
   'atlas-a': track([0, {lean: -.25, stretch: .84}], [.12, {lean: .3, stretch: .8, trail: .3}], [.3, {lean: .95, trail: 1, stretch: 1.06}],
@@ -103,9 +104,9 @@ const POSES = {
     [.88, {open: 1, stretch: .9, swirl: 2.3}], [1, {open: .7, swirl: 2.3}]),
   'nimbus-c': track([0, {ball: .5, stretch: .9}], [.12, {open: 1, stretch: .82}], [.5, {open: 1, stretch: .8, lean: .3}], [.9, {open: 1, stretch: .84, lean: .2}], [1, {open: .5}]),
   // --- Raja : danseuse, inclinaisons franches
-  'raja-a': track([0, {stretch: .86}], [.15, {avance: .4, lean: .3, stretch: .92}], [.55, {avance: .55, lean: .35, stretch: 1.04}], [.9, {avance: .3, lean: .1, stretch: .92}], [1, {}]),
-  'raja-b': track([0, {stretch: .88}], [.15, {bank: -.65, stretch: .82}], [.3, {bank: -.3, stretch: .76, ball: .4}], [.55, {lean: .7, reach: 1, stretch: 1.12}],
-    [.85, {lean: .55, reach: 1, stretch: .98}], [1, {stretch: .9}]),
+  'raja-a': track([0, {stretch: .86}], [.15, {avance: .25, lean: .3, stretch: .92}], [.55, {avance: .32, lean: .35, stretch: 1.04}], [.9, {avance: .3, lean: .1, stretch: .92}], [1, {}]),
+  'raja-b': track([0, {stretch: .88}], [.15, {bank: -.65, stretch: .82}], [.3, {bank: -.3, stretch: .76, ball: .4}], [.55, {lean: .42, reach: 1, stretch: 1.14}],
+    [.85, {lean: .35, reach: 1, stretch: .98}], [1, {stretch: .9}]),
   'raja-c': track([0, {stretch: .86}], [.15, {bank: -1.1, mur: 1}], [.78, {bank: -1.1, mur: 1, stretch: 1.04}], [.9, {bank: -.5, stretch: .76, mur: 1}], [1, {stretch: 1.2, trail: .7, lean: .3}]),
 };
 const KO_POSE = track([0, {}], [.17, {open: .7, stretch: 1.16, lift: .06}], [.375, {ball: .8, stretch: .82}], [.6, {ball: 1, stretch: .72}], [.667, {ball: 1, stretch: 1.12}], [1, {ball: 1}]);
@@ -149,7 +150,7 @@ function sample(data, t, out) {
 }
 
 /** Matrice d'un repère d'arme, relative à l'arme (il peut être rangé dans un sous-groupe animé). */
-function relativeMatrix(o, top, out) {
+export function relativeMatrix(o, top, out) {
   out.identity();
   for (; o && o !== top; o = o.parent) { o.updateMatrix(); out.premultiply(o.matrix); }
   return out;
@@ -240,6 +241,7 @@ class Poulpe {
         return frame(new T.Quaternion(), dir, new T.Vector3(0, i < 3 ? -.66 : -.1, 1)).invert().multiply(q);
       });
       c.tip = TIP[c.arm];
+      c.restCurl = c.bones[4].quaternion.clone();
       const spec = LEGS[c.arm];
       const angle = spec ? spec.a : FRONT_ANGLE;
       c.ax = c.side * Math.sin(angle); c.az = -Math.cos(angle);
@@ -505,7 +507,9 @@ class Poulpe {
     const stride = Math.min(1, .36 + .075 * speed), duty = lerp(.6, .24, clamp(speed / 8.5, 0, 1));
     if (active && e.grounded) this.phase = frac(this.phase + speed * dt * duty / stride);
 
-    const override = clamp(cur[BALL] + cur[OPEN] + cur[TRAIL] + cur[REACH] + cur[DOWN] + cur[HAUT] + cur[MUR], 0, 1);
+    // Hors saut, corde et mouvement, l'appui réel reprend la main d'un coup : pas de pied qui glisse à la réception.
+    const posed = !e.grounded || this.moving || this.hook > .3 || this.koT >= 0 || this.spawnT < SPAWN_TIME * .7;
+    const override = !posed ? 0 : clamp(cur[BALL] + cur[OPEN] + cur[TRAIL] + cur[REACH] + cur[DOWN] + cur[HAUT] + cur[MUR], 0, 1);
     let lifted = 0; // trépieds en l'air au repos : jamais les deux à la fois
     for (const c of this.legs) if (!c.planted) lifted |= 1 << c.group;
 
@@ -515,12 +519,13 @@ class Poulpe {
       if (this.fresh) { c.planted = false; c.s = 1; c.prev.set(hx, e.groundY, hz); c.from.copy(c.prev); c.lag.set(0, 0, 0); }
       const anchored = c.planted && e.grounded === false && this.airT < .07 && cur[BALL] < .3;
       if ((e.grounded || anchored) && override < .6) this._step(c, dt, e, hx, hz, dx, dz, active, stride, duty, lifted, anchored);
-      else { c.planted = false; c.s = 1; _foot.set(hx * .85, e.groundY + .1, hz * .85); c.from.copy(c.prev); }
+      else { c.planted = false; c.s = .55; _foot.set(hx * .85, e.groundY + .1, hz * .85); c.from.copy(c.prev); }
 
       if (override > 0) {
         this._overrideFoot(c, e, override);
-        if (c.planted && override > .6) c.planted = false;
+        if (override > .03) { c.planted = false; c.s = .55; }
         _foot.lerp(_ov, override);
+        c.from.copy(_foot);
       }
       if (!c.planted && !this.fresh) { // rattrapage doux dès que le pied n'est plus un appui
         const k = e.grounded && override < .05 ? 1 : damp(this.moving || this.koT >= 0 ? 34 : 22, dt);
@@ -578,7 +583,7 @@ class Poulpe {
     add(cur[BALL], ax * .34, -.27, az * .34, true);
     add(cur[OPEN], ax * .98, .1 + flap, az * .98, true);
     add(cur[DOWN], ax * .15, -.86, az * .15, true);
-    add(cur[TRAIL], -dir.x * .92 + c.ax * .24, -.08 + flap * 1.6 - .06 * c.arm, -dir.z * .92 + c.az * .24, false);
+    add(cur[TRAIL], -dir.x * .92 + c.ax * .24, -.08 + flap * 1.6 - .06 * c.arm - .4 * this.hook, -dir.z * .92 + c.az * .24, false);
     const floor = Math.max(e.groundY + FOOT_H - bp.y, -.6);
     add(cur[REACH], dir.x * .8 + c.ax * .3, floor, dir.z * .8 + c.az * .3, false);
     if (c.arm === 2) add(cur[HAUT], ax * .16, -.85, az * .16, true);
@@ -605,14 +610,14 @@ class Poulpe {
     const openness = clamp(cur[OPEN] * .8 + cur[TRAIL] + cur[DOWN] + cur[HAUT] + cur[REACH] * .6, 0, 1);
     const sway = Math.sin(this.time * 1.5 + c.arm * 2.1 + c.side), sway2 = Math.sin(this.time * 2.1 + c.arm * 1.4 - c.side * 2);
 
-    // Boucle d'origine (repasse dessous puis remonte) ou bras déroulé dans le prolongement.
+    // Au sol, la pointe s'enroule sous le bras dans le sens sculpté sur le modèle (l'inverse le froisse) ; en l'air il se déroule.
     _tan.subVectors(_foot, _root).normalize();
-    D[3].copy(_h).multiplyScalar(-.85).addScaledVector(UP, .1 + .08 * sway).addScaledVector(_s, .35 + .2 * sway2);
+    D[3].copy(_h).multiplyScalar(-.9).addScaledVector(UP, .16 + .08 * sway).addScaledVector(_s, .35 + .22 * sway2);
     _t.copy(_tan).multiplyScalar(.95).addScaledVector(_s, .25 * sway2);
     D[3].lerp(_t, openness).addScaledVector(c.lag, -.05).normalize();
-    D[4].copy(_h).multiplyScalar(-.12 + .3 * sway2).addScaledVector(UP, .85).addScaledVector(_s, .5 + .3 * sway);
     _t.copy(_tan).multiplyScalar(.6).addScaledVector(UP, .55 + .3 * sway).addScaledVector(_s, .4);
-    D[4].lerp(_t, openness).addScaledVector(c.lag, -.09).normalize();
+    D[4].copy(_t).addScaledVector(c.lag, -.09).normalize();
+    this.curl = (1 - openness) * (1 - .4 * clamp(c.lag.length() / 7, 0, 1));
 
     // Coude : le bras sort du corps, monte puis retombe sur son appui.
     const arch = (1 - openness) * (.16 + .1 * clamp(.8 - flat, 0, .5));
@@ -622,7 +627,7 @@ class Poulpe {
     N[0].copy(_s).addScaledVector(UP, -.66);
     N[1].copy(N[0]); N[2].copy(N[0]);
     N[3].copy(_s).addScaledVector(UP, -.1); N[4].copy(N[3]);
-    this._solve(c, _foot, 1);
+    this._solve(c, _foot, 1.3, 1.3, 1.3);
   }
 
   /* ---------------------------------------------------------- mains */
@@ -646,7 +651,8 @@ class Poulpe {
       _c1.x += c.side * (.17 + .1 * clamp(.8 - reach, 0, .5)); _c1.z -= reach * .3;
       _c2.copy(_foot).addScaledVector(_far, -.16).addScaledVector(UP, -.05);
       N[0].set(0, -1, -.35); N[1].set(-c.side * .5, -.8, -.2);
-      this._solve(c, _foot, 1.25);
+      this.curl = 0;
+      this._solve(c, _foot, 1.15, TIP_WRAP, this.koT < 0 && c.wrapStretch || 1);
     }
   }
 
@@ -678,7 +684,7 @@ class Poulpe {
     if (_t.subVectors(_c, _root).dot(_far) < 0) _far.negate();
 
     const thick = .04 * this.size, rho = r + thick;
-    const l3 = c.len[3] * RIG, l4 = c.tip * RIG * 1.35;
+    const l3 = c.len[3] * RIG, l4 = c.tip * RIG * TIP_WRAP;
     const a3 = 2 * Math.asin(Math.min(.96, l3 / (2 * rho))), a4 = 2 * Math.asin(Math.min(.96, l4 / (2 * rho)));
     const start = -.12, mid = start + a3, end = mid + a4;
     around(_foot, start, rho, -.012); around(_p1, mid, rho, .012); around(_p2, end, rho, .04);
@@ -687,6 +693,9 @@ class Poulpe {
     N[3].addVectors(_foot, _p1).multiplyScalar(-.5).add(_c);
     N[4].addVectors(_p1, _p2).multiplyScalar(-.5).add(_c);
     N[2].copy(_flank).negate();
+    // Mi-ventouses vers la poignée, mi-sens d'enroulement sculpté : la pointe épouse la poignée sans se froisser.
+    _t.crossVectors(D[3], D[4]).normalize().multiplyScalar(c.side);
+    N[3].normalize().multiplyScalar(.75).add(_t); N[4].normalize().multiplyScalar(.75).add(_t);
     c.wrapStretch = D[3].length() / RIG / c.len[3];
     D[3].normalize(); D[4].normalize();
   }
@@ -694,7 +703,7 @@ class Poulpe {
   /* ---------------------------------------------------------- cinématique inverse */
 
   /** Courbe guide _root, _c1, _c2, target puis FABRIK sur trois os ; D[3], D[4] orientent la boucle finale. */
-  _solve(c, target, tipScale) {
+  _solve(c, target, tipWide, tipLong, hookScale) {
     P[0].copy(c.base);
     this._toRig(P[3].copy(target));
     this._toRig(_c1); this._toRig(_c2);
@@ -714,14 +723,15 @@ class Poulpe {
     }
     for (let i = 0; i < 3; i++) D[i].subVectors(P[i + 1], P[i]);
     for (let i = 0; i < 5; i++) frame(Q[i], D[i], N[i]).multiply(c.offset[i]);
+    if (this.curl > .001) Q[4].slerp(_q2.copy(Q[3]).multiply(c.restCurl), this.curl);
     const b = c.bones;
     b[0].quaternion.copy(this.corpsInv).multiply(Q[0]);
     for (let i = 1; i < 5; i++) b[i].quaternion.copy(_q2.copy(Q[i - 1]).invert()).multiply(Q[i]);
     b[1].position.copy(c.rest[1]).multiplyScalar(s);
     b[2].position.copy(c.rest[2]).multiplyScalar(s);
     b[3].position.copy(c.rest[3]).multiplyScalar(s);
-    b[4].position.copy(c.rest[4]).multiplyScalar(c.arm === 3 && this.koT < 0 ? c.wrapStretch || 1 : 1);
-    b[4].scale.set(1, tipScale, 1);
+    b[4].position.copy(c.rest[4]).multiplyScalar(hookScale);
+    b[4].scale.set(tipWide, tipLong, tipWide);
   }
 
   /* ---------------------------------------------------------- visage */
