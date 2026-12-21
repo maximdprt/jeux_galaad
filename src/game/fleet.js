@@ -1,11 +1,10 @@
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {loadSkins,equippedSkin,chooseSkin} from './skins.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 // Copies web compressées (scripts/compress-models.mjs) : lod = héros légers, hd = héros détaillés, arsenal = 21 armes.
 const urls=import.meta.glob('../models/web/*/*.glb',{eager:true,query:'?url',import:'default'});
-const assets=new Map();
+export const assets=new Map();
 export async function loadFleet(){
  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
  await Promise.all(Object.entries(urls).map(async([file,url])=>{
@@ -54,69 +53,7 @@ export function reward(id){
  save[id]={kills,skin:skin(id)};persist();
  return null;
 }
-export function swimmer(id){
- const name=['Volt','Perle','Atlas','Nimbus','Raja'][id],a=assets.get(name);
- if(!a)return null;
- const root=clone(a.scene);
- root.rotation.y=Math.PI;root.position.y=-.55;
- // Both exports share the same rig. Swap buffers without restarting the action.
- const detailed=new Map(),parts=[];
- assets.get('HD'+name)?.scene.traverse(o=>{
-   if(o.isSkinnedMesh)detailed.set(o.material.name,o.geometry);
- });
- root.traverse(o=>{
-   if(!o.isSkinnedMesh)return;
-   o.frustumCulled=false;
-   const high=detailed.get(o.material.name);
-   if(high)parts.push({mesh:o,low:o.geometry,high});
- });
- let close=false;
- function setDistance(d){
-   const next=d<(close?14:11);
-   if(next===close)return;
-   close=next;
-   for(const p of parts)p.mesh.geometry=close?p.high:p.low;
- }
- const arms=[];
- root.traverse(bone=>{
-   if(!bone.isBone||!bone.name.startsWith('Bras'))return;
-   const digits=bone.name.match(/(\d)\.?(\d)$/);
-   if(digits)arms.push({bone,base:bone.quaternion.clone(),side:bone.name.includes('L')?-1:1,
-     arm:+digits[1],joint:+digits[2]});
- });
- // These rigs play one looping Blender action. Sample its original interpolants
- // directly so the animated tentacles only write one final quaternion per joint.
- const clip=a.animations[0],bases=new Map(arms.map(a=>[a.bone,a.base]));
- const bindings=clip.tracks.map(track=>{
-   const {nodeName,propertyName}=T.PropertyBinding.parseTrackName(track.name);
-   const bone=root.getObjectByName(nodeName);
-   const target=propertyName==='quaternion'&&bases.has(bone)?bases.get(bone):bone[propertyName];
-   return {target,sampler:track.createInterpolant()};
- });
- let phase=0,clock=0;
- const tempo=[1.17,.92,.78,1.05,.96][id];
- let reach=0,flight=0;
- const delta=new T.Quaternion(),euler=new T.Euler();
- function animate(dt,move,air,kick,slide,strafe,hook){
-   phase+=dt*(3.3+move*8)*tempo;
-   const blend=1-Math.exp(-dt*17);
-   reach+=(hook-reach)*blend;flight+=(air-flight)*blend;
-   clock=(clock+dt*(.82+move*.9))%clip.duration;
-   for(const b of bindings)b.target.fromArray(b.sampler.evaluate(clock));
-   for(const a of arms){
-     const {bone,base,side,joint,arm}=a;
-
-     const cycle=phase+arm*1.52+side*1.25-joint*.64;
-     const wave=Math.sin(cycle);
-     const lift=wave*(.032+move*(.083+joint*.018))+flight*(.09-joint*.028)+slide*.078;
-     const curl=arm===3?kick*(.16-joint*.027)+(side<0?reach*.12:0):wave*flight*.045;
-     euler.set(lift-curl,side*(Math.cos(cycle)*move*.085+slide*.035),strafe*.043+side*curl);
-     bone.quaternion.multiplyQuaternions(base,delta.setFromEuler(euler));
-   }
- }
-
- return {root,arms,animate,setDistance,dispose(){root.removeFromParent();const seen=new Set();root.traverse(o=>{if(o.skeleton&&!seen.has(o.skeleton)){seen.add(o.skeleton);o.skeleton.dispose()}})}};
-}
+export {swimmer} from './poulpe.js';
 export function marine(id,n=0,fps=false){
  const a=assets.get(species[id]+'-'+'ABC'[n]);
  if(!a)return null;

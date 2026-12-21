@@ -237,9 +237,8 @@ export class Game {
     try{
       for(const {model} of actors){
         show(model.root,true);
-        show(model.tentMesh,false);
-        show(model.head,false);
-        show(model.wake[0].mesh,true);
+        show(model.bubble,true);
+        show(model.drops,true);
       }
       for(const shot of this.projectiles.group.children)show(shot,true);
       // Exercise draw paths that otherwise first appear on a hook, hit or KO.
@@ -1100,6 +1099,7 @@ export class Game {
           c.rope.update(dt, _v, g.point, c.alive && this.mode === 'match' ? g.state : 'idle', up);
         } else {
           _v.copy(c.model?.root.position || c.renderPos).addScaledVector(c.body.up, 0.05).addScaledVector(c.look, 0.35);
+          if (g.state !== 'idle') c.model?.ropeOrigin?.(_v, g.point);
           c.rope.update(dt, _v, g.point, c.alive ? g.state : 'idle', c.body.up);
         }
       }

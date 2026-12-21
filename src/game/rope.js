@@ -9,6 +9,7 @@ const _n = new THREE.Vector3();
 const _b = new THREE.Vector3();
 const _v = new THREE.Vector3();
 const _p = new THREE.Vector3();
+const pts = Array.from({ length: SEGS + 1 }, () => new THREE.Vector3());
 
 /**
  * The grapple tentacle drawn in the world: a tapered tube from a hand point to the hook point,
@@ -78,14 +79,13 @@ export class Rope {
     const lift = _n.crossVectors(side, dir).normalize();
     const reach = len * this.ext;
     const slack = state === 'attached' ? 0.05 : 0.35;
-    const pts = [];
     for (let i = 0; i <= SEGS; i++) {
       const f = i / SEGS;
       const d = f * reach;
       const env = Math.sin(f * Math.PI);
       const wob = Math.sin(this.time * 30 - f * 12) * env * (state === 'attached' ? 0.04 : 0.18);
       const sag = env * slack * Math.min(1, len / 10);
-      pts.push(new THREE.Vector3().copy(from).addScaledVector(dir, d).addScaledVector(side, wob).addScaledVector(lift, -sag));
+      pts[i].copy(from).addScaledVector(dir, d).addScaledVector(side, wob).addScaledVector(lift, -sag);
     }
     // tube with parallel transport
     _n.copy(lift);
