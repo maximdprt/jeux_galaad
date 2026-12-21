@@ -49,16 +49,17 @@ export function buildNavigation(volumes,W,H){
     x:n=>cells[n]%W-halfX+.5,
     z:n=>Math.floor(cells[n]/W)-halfZ+.5,
     // Nœud porteur sous une position (y au centre du corps), en cherchant autour s'il le faut.
-    locate(x,y,z){
+    // `level` exige d'abord le bon étage : un point contre un meuble ou un garde-corps ne retombe pas au rez-de-chaussée.
+    locate(x,y,z,level=false){
       const ci=Math.max(0,Math.min(W-1,Math.floor(x+halfX))),cj=Math.max(0,Math.min(H-1,Math.floor(z+halfZ)));
       let best=-1,min=Infinity;
-      for(let ring=0;ring<=3&&best<0;ring++)for(let j=cj-ring;j<=cj+ring;j++)for(let i=ci-ring;i<=ci+ring;i++){
+      for(let ring=0;ring<=(level?2:3)&&best<0;ring++)for(let j=cj-ring;j<=cj+ring;j++)for(let i=ci-ring;i<=ci+ring;i++){
         if(i<0||j<0||i>=W||j>=H||Math.max(Math.abs(i-ci),Math.abs(j-cj))!==ring)continue;
-        const n=nodeUnder(j*W+i,y-R+.35);if(n<0)continue;
+        const n=nodeUnder(j*W+i,y-R+.35);if(n<0||(level&&ys[n]<y-R-1))continue;
         const d=(nav.x(n)-x)**2+(nav.z(n)-z)**2+4*(ys[n]-y+R)**2;
         if(d<min){min=d;best=n;}
       }
-      return best;
+      return best<0&&level?nav.locate(x,y,z):best;
     },
     // Marque tout ce qu'on atteint depuis un point. `onFoot` interdit même de se laisser tomber.
     reach(x,y,z,onFoot=true){
@@ -73,7 +74,7 @@ export function buildNavigation(volumes,W,H){
       return mark;
     },
     waypoint(p,target,out=new V()){
-      const start=nav.locate(p.x,p.y,p.z),goal=nav.locate(target.x,target.y,target.z);
+      const start=nav.locate(p.x,p.y,p.z,true),goal=nav.locate(target.x,target.y,target.z,true);
       if(start<0)return out.copy(target);
       stamp++;seen[start]=stamp;prev[start]=start;queue[0]=start;
       let end=1,best=start,min=Infinity;

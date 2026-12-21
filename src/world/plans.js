@@ -1,6 +1,7 @@
 // Plans des trois arènes, en données pures (envoyées telles quelles au worker du sol et à la mini-carte).
 // Repère : x de -48 à 48, z de -58 à 58, base de l'équipe 1 côté z positif. Toute pièce est posée avec
 // son image par demi-tour (x,z) -> (-x,-z) : les deux équipes ont exactement la même carte.
+import {Vector3} from 'three';
 export const HALF_X=48, HALF_Z=58;
 export const LANES=[-16,-8,0,8,16];
 const Q=Math.PI/4;
@@ -63,7 +64,7 @@ const docks={
   glassSolo:[[0,0,14,14]],
   pads:[
     {x:-34,z:41,to:[-38,8,13],kind:'high'},{x:34,z:41,to:[37,4,20],kind:'high'},
-    {x:45.8,z:-6,to:[39,8,-6],kind:'upper'},{x:-10.6,z:-15.5,to:[-8,4,-.5],kind:'mid'}],
+    {x:45.8,z:-6,to:[41.4,8,-6],kind:'upper'},{x:-10.6,z:-15.5,to:[-8,4,-.5],kind:'mid'}],
   anchors:[[0,10.5,19],[23,10.5,9],[38,13.5,-17],[38,13.5,10],[-12,9.5,12]],
   springs:[[27.8,30.2]],
   palms:[[27,51,6.5],[-27,52,6]],
@@ -128,3 +129,10 @@ export const MAPS=[
   {id:'siphon',name:'Prisme Abyssal',sky:'abyss',accent:0xb98aff,music:5,style:'prisme',
     blurb:'Gravité réduite au centre. Saute de l’anneau brisé vers les deux tours.',...plan(prisme)}
 ];
+// Tir balistique (gravité 24) culminant 2,6 m au-dessus du plus haut des deux points.
+export function launchVelocity(from,to){
+  const y=.55,apex=Math.max(y,to.y+.55)+2.6,vy=Math.sqrt(48*(apex-y)),time=vy/24+Math.sqrt(2*(apex-to.y-.55)/24);
+  // La traînée horizontale de l'air (0,08/s) est compensée.
+  const k=(1-Math.exp(-.08*time))/.08;
+  return new Vector3((to.x-from.x)/k,vy,(to.z-from.z)/k);
+}

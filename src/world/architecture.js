@@ -10,7 +10,7 @@ const PALETTES={
     coral:[0xff6a24,0x16b6ae],cargo:[0xff7a3a,0x18b2b0,0xf6c343,0xf2e8d5]},
   docks:{cream:0xf5d9b4,deck:0xe6c9a2,under:0xf0cfa6,navy:0x2b3f86,navyDark:0x1b2857,wood:0x9a5a34,steel:0xcfc6c0,warm:0xffc27a,accent:0xff9a62,
     coral:[0xff5b4a,0x18b0ad],cargo:[0xff6b45,0x1aaeb0,0xf5bb3f,0xf0e4d2]},
-  prisme:{cream:0xe6def5,deck:0xd3c9ea,under:0xcdbcf0,navy:0x5a3fc0,navyDark:0x33237e,wood:0x7a55b8,steel:0xc9c6ee,warm:0xe9c6ff,accent:0xc79bff,
+  prisme:{cream:0xf4e6e4,deck:0xe0d2dc,under:0xead2d4,navy:0x5a3fc0,navyDark:0x33237e,wood:0xb06a4a,steel:0xc9c6ee,warm:0xffd2a0,accent:0xc79bff,
     coral:[0xe0479c,0x22b8c9],cargo:[0xe0479c,0x22b8c9,0xf3b84a,0xe6def5]}
 };
 const COMMON={glass:0xa9ecf2,water:0x24c4d8,soil:0x6d543c,coralNiche:0x8a7a86,pink:0xff6f91,violet:0xa566f0,yellow:0xffc93a,leaf:0x2f9a45,leafLight:0x7ccf4a,bark:0xa97b4e};
@@ -160,7 +160,6 @@ function enclosure(kit,map){
       const t=-L/2+.5+i*(L-1)/n,a=side?x:t,b=side?t:z;
       const base=new T.Vector3(a,0,b),out=new T.Vector3(side?s:0,0,side?0:s),pts=[0,.25,.5,.75,1].map(k=>base.clone().addScaledVector(out,.25+1.7*k*k).setY(k*(H+2.6)));
       kit.sweep(pts,side?new T.Vector3(0,0,1):new T.Vector3(1,0,0),.85,.85,c.cream,MAT.BETON,k=>1.15-.6*k);
-      kit.box(a,2.3,b,side?1.12:.98,1.1,side?.98:1.12,c.navy,MAT.UNI,{c:.08});
     }
     const p=side?[new T.Vector3(x-s*.5,1.2,-L/2),new T.Vector3(x-s*.5,1.2,L/2)]:[new T.Vector3(-L/2,1.2,z-s*.5),new T.Vector3(L/2,1.2,z-s*.5)];
     kit.glassPane(p[0],p[1],H-1.4);

@@ -1,13 +1,18 @@
 // Vérifie les trois plans sans navigateur : node --test qa/arenes.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {MAPS,HALF_X,HALF_Z,LANES} from '../src/world/plans.js';
+import {MAPS,HALF_X,HALF_Z,LANES,launchVelocity} from '../src/world/plans.js';
 import {buildArchitecture} from '../src/world/architecture.js';
 import {buildNavigation} from '../src/world/navigation.js';
+import {Vector3} from 'three';
+import {Body} from '../src/game/body.js';
 const R=.55;
 for(const map of MAPS){
   const {volumes,kit}=buildArchitecture(map);
   const nav=buildNavigation(volumes,2*HALF_X,2*HALF_Z);
+  const world={boundsRadius:78,anchors:[],
+    gravityAt:(p,g)=>{g.up=new Vector3(0,1,0);g.strength=24;g.acc.set(0,-24,0);return g;},
+    resolveSphere:(p,v,r,up,c)=>volumes.resolveSphere(p,v,r,c)};
   const spawns=[1,-1].map(s=>LANES.map(x=>[x*s,41*s]));
   const triangles=[...kit.batches].reduce((n,[,b])=>n+b.index.length/3,0);
   console.log(map.name,'solides',volumes.solids.length,'ronds',volumes.rounds.length,'triangles',triangles,'lots',kit.batches.size,'noeuds',nav.count);
@@ -28,6 +33,31 @@ for(const map of MAPS){
       const ground=[...nav.free].filter(Boolean).length;
       let reached=0;for(let n=0;n<nav.count;n++)if(nav.ys[n]===0)reached+=seen[n];
       assert.ok(reached/ground>.99,`sol accessible ${reached}/${ground} depuis ${x},${z}`);
+    }
+  });
+  test(map.name+' : le corps du joueur monte partout en suivant les points de passage des bots',()=>{
+    for(const side of [1,-1])for(const lane of [-16,0,8])for(const [x,z,,,y] of [...map.decks,[0,0,0,0,0]]){
+      const body=new Body(),goal=new Vector3(x,y+R,z),fwd=new Vector3(),look=new Vector3(0,0,1),way=new Vector3();
+      body.placeAt(new Vector3(lane*side,R,41*side),new Vector3(0,1,0));
+      let left=4800,airborne=0,min=99;
+      while(left-->0){
+        if(left%30===0){nav.waypoint(body.pos,goal,way);fwd.set(way.x-body.pos.x,0,way.z-body.pos.z).normalize();}
+        body.step({moveX:0,moveY:.9,fwd,look,eye:body.pos},world,1/120);body.events.length=0;
+        if(!body.grounded)airborne++;
+        min=Math.hypot(body.pos.x-x,body.pos.z-z);
+        if(min<4&&Math.abs(body.pos.y-y-R)<.5)break;
+      }
+      assert.ok(left>0,`de ${lane*side},${41*side} vers ${x},${y},${z} : bloqué en ${body.pos.toArray().map(v=>v.toFixed(2))}, point ${way.toArray()}`);
+    }
+  });
+  test(map.name+' : chaque tremplin dépose le joueur sur sa cible',()=>{
+    for(const pad of map.pads){
+      const body=new Body(),from=new Vector3(pad.x,R,pad.z),to=new Vector3(...pad.to),fwd=new Vector3(0,0,1);
+      body.placeAt(from,new Vector3(0,1,0));
+      body.vel.copy(launchVelocity(from,to));body.launched=true;
+      let t=0;
+      do body.step({moveX:0,moveY:0,fwd,look:fwd,eye:body.pos},world,1/120);while(!body.grounded&&++t<400);
+      assert.ok(Math.abs(body.pos.y-to.y-R)<.02&&Math.hypot(body.pos.x-to.x,body.pos.z-to.z)<1.2,`${pad.kind} ${pad.x},${pad.z} : ${body.pos.toArray().map(v=>v.toFixed(2))} au lieu de ${pad.to}`);
     }
   });
   test(map.name+' : deux accès à pied distincts par position haute',()=>{

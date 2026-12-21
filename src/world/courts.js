@@ -2,7 +2,7 @@ import {RADIUS} from '../game/pvp.js';
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {reef} from './reef.js';
-import {MAPS,HALF_X,HALF_Z,LANES} from './plans.js';
+import {MAPS,HALF_X,HALF_Z,LANES,launchVelocity} from './plans.js';
 import {MAT} from './kit.js';
 import {buildArchitecture} from './architecture.js';
 import {paintMaterial,glassMaterial,aquariumMaterial} from './materials.js';
@@ -182,13 +182,6 @@ export class Arena {
   }
 }
 
-// Tir balistique (gravité 24) culminant 2,6 m au-dessus du plus haut des deux points.
-function launchVelocity(from,to){
-  const y=.55,apex=Math.max(y,to.y+.55)+2.6,vy=Math.sqrt(48*(apex-y)),time=vy/24+Math.sqrt(2*(apex-to.y-.55)/24);
-  // La traînée horizontale de l'air (0,08/s) est compensée.
-  const k=(1-Math.exp(-.08*time))/.08;
-  return new V((to.x-from.x)/k,vy,(to.z-from.z)/k);
-}
 // Le récif lointain arrive en petits morceaux : un lot par matériau.
 function batchByMaterial(root){
   const batches=new Map();
