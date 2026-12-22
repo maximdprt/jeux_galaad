@@ -104,6 +104,8 @@ function crownGeometry() {
 class Batch {
   constructor(scene, geometry, max, defines, minSize) {
     this.max = max;
+    this.near = .24; // taille maximale par mètre de distance à l'œil
+    this.hide = 0; // plus près que cette distance, rien n'est dessiné
     this.count = 0;
     const mat = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, defines, side: THREE.DoubleSide,
@@ -127,7 +129,9 @@ class Batch {
     // Collé aux yeux, un effet couvrirait l'écran : sa taille reste bornée par la distance à la caméra.
     const e = Batch.eye;
     if (e) {
-      const cap = Math.hypot(x - e.x, y - e.y, z - e.z) * .24 + .015, big = Math.max(sx, sy, sz * .5);
+      const far = Math.hypot(x - e.x, y - e.y, z - e.z);
+      if (far < this.hide) return;
+      const cap = far * this.near + .004, big = Math.max(sx, sy, sz * .5);
       if (big > cap) { const f = cap / big; sx *= f; sy *= f; sz *= f; }
     }
     const i = this.count++, m = this.attrs[0].array, o = i * 16;
@@ -174,6 +178,8 @@ export class Water {
     this.ring = new Batch(scene, new THREE.TorusGeometry(1, .13, 6, 28), 140, { RING: 1 }, 0);
     this.crown = new Batch(scene, crownGeometry(), 56, { CROWN: 1 }, 0);
     this.bead = new Batch(scene, new THREE.SphereGeometry(1, 9, 7), 760, {}, .0016);
+    this.bead.hide = .8;
+    this.bead.near = .05; // une goutte reste une goutte, même collée à la caméra
     this.batches = [this.drop, this.lance, this.ring, this.crown, this.bead];
   }
   begin() { for (const b of this.batches) b.count = 0; }
