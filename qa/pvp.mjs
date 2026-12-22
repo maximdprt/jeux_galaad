@@ -42,7 +42,7 @@ try{
      const lift=g.arena.pads.find(p=>p.high);
      body.placeAt(lift.pos.clone().setY(.55),body.up);
      for(let i=0;i<214;i++)tick();
-     check(body.pos.y>10&&body.grounded,'upper gallery '+map+' '+body.pos.toArray());
+     check(lift.target.y>=8&&body.pos.y>lift.target.y&&body.grounded,'upper gallery '+map+' '+body.pos.toArray());
      body.padLock=false;
      const pad=g.arena.pads.find(p=>p.upper);
      body.placeAt(pad.pos.clone().setY(.55),body.up);
