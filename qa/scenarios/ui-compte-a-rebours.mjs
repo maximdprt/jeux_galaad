@@ -15,11 +15,11 @@ for(const view of ['petit','desktop','paysage','portrait']){
       const V=window.__vis,Q=s=>document.querySelector(s),out=[];
       const big=V(Q('.gp-big__t')),sub=Q('.gp-big__s').textContent?V(Q('.gp-big__s')):null;
       if(!big)return {out:['gros texte invisible'],big};
-      for(const s of ['.gp-teams','.gp-planets','.gp-timer','.gp-vitals','.gp-tb--pause']){const r=V(Q(s));if(!r)continue;
+      for(const s of ['.gp-teams','.gp-mode','.gp-vitals','.gp-tank','.gp-tb--pause']){if(!Q(s)){out.push(s+' introuvable');continue;}const r=V(Q(s));if(!r)continue;
         if(window.__hit(big,r,1))out.push(`le gros texte [${big.t}..${big.b}] recouvre ${s} [${r.t}..${r.b}]`);
         if(sub&&window.__hit(sub,r,1))out.push(`le sous-titre recouvre ${s}`);}
       if(big.b>innerHeight||(sub&&sub.b>innerHeight))out.push('le message sort de l\'écran');
-      return {out,big,pl:V(Q('.gp-planets'))};
+      return {out,big,pl:V(Q('.gp-teams'))};
     });
     console.log(`[${view}/${nom}] gros=${JSON.stringify(res.big)} score=${JSON.stringify(res.pl)} défauts=${res.out.length}`);
     for(const x of res.out)bugs.push(`[${view}/${nom}] ${x}`);

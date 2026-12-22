@@ -15,7 +15,7 @@ for(const view of ['portrait','paysage']){
   const btn=await p.evaluate(()=>{
     const c=[...document.querySelectorAll('.gp-hud button')].filter(e=>/pause|menu/i.test((e.getAttribute('aria-label')||'')+' '+e.textContent)&&window.__vis(e));
     if(!c.length)return null; const e=c[0],r=window.__vis(e); e.id=e.id||'qa-pause';
-    const autres=['.gp-top','.gp-vitals','.gp-joy','.gp-tb--fire','.gp-tb--swim','.gp-tb--jump','.gp-tb--dash','.gp-tb--grapple'].filter(s=>window.__hit(r,window.__vis(document.querySelector(s)),1));
+    const autres=['.gp-top','.gp-vitals','.gp-joy','.gp-tb--fire','.gp-tb--move','.gp-tb--jump','.gp-tb--grapple'].filter(s=>window.__hit(r,window.__vis(document.querySelector(s)),1));
     return {id:e.id,r,autres,pe:getComputedStyle(e).pointerEvents};
   });
   await shot(p,'p2-match-tactile-'+view);
