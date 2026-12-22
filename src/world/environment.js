@@ -88,7 +88,7 @@ const toward = (height, heading) => new THREE.Vector3().setFromSphericalCoords(1
 export const SKY_PRESETS = {
   shallow: {
     kind: 0, top: '#0d55c4', mid: '#3f9cec', horizon: '#b9e6fa', bottom: '#4fa9b4', cloud: '#ffffff', shade: '#8fb4dc',
-    sunColor: '#fff0d2', sun: toward(52, 128), disc: toward(46, 128), discSize: 9, light: 3.1, hemi: 1.15, hemiSky: '#cfeaff', hemiGround: '#8fb3a8',
+    sunColor: '#fff0d2', sun: toward(52, 128), disc: toward(46, 128), discSize: 9, light: 3.1, hemi: 1.15, hemiSky: '#cfeaff', hemiGround: '#c4bcae',
     env: .55, fill: .45, exposure: .92, fog: '#a9dcf2', fogDensity: .0017,
     deep: '#0795a6', caustic: '#d8fff0', clarity: .052, sea: '#0a86a8', shore: '#3fd9cf',
   },
@@ -100,8 +100,8 @@ export const SKY_PRESETS = {
   },
   abyss: {
     kind: 2, top: '#0c0730', mid: '#22125e', horizon: '#5a3cb4', bottom: '#2c1c66', cloud: '#ffffff', shade: '#ffffff',
-    sunColor: '#cfc4ff', sun: toward(56, 215), disc: toward(30, 200), discSize: 4, light: 2.7, hemi: 1.9, hemiSky: '#a99bff', hemiGround: '#5a48b0',
-    env: .8, fill: .5, exposure: 1.05, fog: '#402b8c', fogDensity: .0021,
+    sunColor: '#cfc4ff', sun: toward(56, 215), disc: toward(30, 200), discSize: 4, light: 2.3, hemi: 1.05, hemiSky: '#a99bff', hemiGround: '#5a48b0',
+    env: .6, fill: .35, exposure: 1.0, fog: '#402b8c', fogDensity: .0021,
     deep: '#1c46b4', caustic: '#a8f4ff', clarity: .05, sea: '#140d44', shore: '#6a4ae0',
   },
 };

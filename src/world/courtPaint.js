@@ -8,7 +8,7 @@ const TEXELS = 4, REACH = 2, EDGE = 3; // texels par mètre ; portées en mètre
 const LOOKS = {
   lagon: { stone: 0xe9e2d3, joint: 0xd9f6f6, band: 0x1d2c5e, tint: 0x2cc7cf },
   recif: { stone: 0xefd2b0, joint: 0xffeede, band: 0x5a2744, tint: 0x35b7ab },
-  siphon: { stone: 0xb9b3e2, joint: 0xdcd2ff, band: 0x231a58, tint: 0x6a5cf0 },
+  siphon: { stone: 0x9d98cc, joint: 0xdcd2ff, band: 0x231a58, tint: 0x6a5cf0 },
 };
 
 /** Rouge : distance à l'obstacle posé au sol le plus proche. Vert : distance signée au bord du vitrage. */
@@ -77,7 +77,7 @@ float glassAlpha = mix(paneAlpha, .93, jointMix);
 
 // Dalle claire : grands carreaux, chanfrein, léger grain.
 vec2 slab = abs(fract(w / 4.0) - .5) * 4.0;
-float seam = smoothstep(1.955 - px, 1.985 + px * .5, max(slab.x, slab.y)) * min(1.0, .12 / px);
+float seam = smoothstep(1.972 - px, 1.99 + px * .5, max(slab.x, slab.y)) * min(1.0, .07 / px);
 vec3 stone = uStone * (.88 + .16 * grain.g + .06 * grain.b) * (1.0 - .38 * seam);
 // Bande antidérapante nervurée le long du vitrage.
 float gx = texture2D(uMask, (w + vec2(.5, 0.0)) / uHalf * .5 + .5).g - mask.g;
