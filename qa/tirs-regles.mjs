@@ -39,7 +39,7 @@ try{
     // Bassins : 4 000 effets d'affilée
     for(let i=0;i<4000;i++){g.fx.ko(eye,c.body.up,'#f00');g.fx.impact(eye,c.body.up,'#0f0',6);}g.fx.update(1/60);
     out.bassins=[g.fx.nBeads,g.fx.nBursts,...g.fx.water.batches.map(m=>m.mesh.count<=m.max)];
-    g.fx.move('inconnu',0,eye,x(1),'#fff');g.fx.update(5);out.vide=[g.fx.nBeads,g.fx.nBursts];
+    g.fx.move('inconnu',0,eye,x(1),'#fff');g.fx.update(5);g.fx.update(5);out.vide=[g.fx.nBeads,g.fx.nBursts];
     out.sons=g.errors;return out;
   });
   console.log(r);
