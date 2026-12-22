@@ -101,14 +101,18 @@ export class Wet {
     return Math.max(a, b) < 127.5 ? 0 : a >= b ? 1 : 2;
   }
 
-  /** Appelle `send(x, z, largeur, profondeur, octets)` pour chaque brique modifiée. */
-  drain(send) {
+  /** Appelle `send(x, z, largeur, profondeur, octets)` pour les briques modifiées, `max` par image : le reste attend la suivante. */
+  drain(send, max = 16) {
     if (!this.changed) return;
     this.changed = false;
+    this.cursor ??= 0;
+    const total = BX * BZ;
     this.brick ??= new Uint8Array(BRICK * BRICK * NY * 2);
-    for (let j = 0; j < BZ; j++) for (let i = 0; i < BX; i++) {
-      if (!this.dirty[j * BX + i]) continue;
-      this.dirty[j * BX + i] = 0;
+    for (let n = 0; n < total; n++) {
+      const q = (this.cursor + n) % total, i = q % BX, j = q / BX | 0;
+      if (!this.dirty[q]) continue;
+      if (!max--) { this.changed = true; this.cursor = q; return; }
+      this.dirty[q] = 0;
       const x = i * BRICK, z = j * BRICK, w = Math.min(BRICK, NX - x), d = Math.min(BRICK, NZ - z);
       let o = 0;
       for (let c = z; c < z + d; c++) for (let y = 0; y < NY; y++, o += w * 2) {
