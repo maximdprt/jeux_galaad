@@ -1,71 +1,95 @@
 import * as THREE from 'three';
-import { GLOBAL_UNIFORMS } from '../render/shaderMods.js';
 
 /**
- * Weapons. 0..2 are main weapons (pick one per match), 3 is the sub (ink bomb), 4 the special.
- * Swept projectiles use collision radii independent of the visible shell.
+ * Armes. L'index dans ce tableau est l'identifiant réseau : 3 et 4 (bombe, super-attaque)
+ * sont retirés du jeu mais leur place reste réservée.
+ * `radius` est le rayon de collision ; l'apparence est réglée à part, dans LOOK.
  */
 export const WEAPONS = [
   {
     id: 'squirt', name: 'Dauphins', kind: 'shooter',
     speed: 75, gravity: 0.13, damage: 23, interval: 0.127, inkCost: 0.011,
-    spread: 0.036, radius: 0.14, life: 1.05, size: 0.24, paint: 1.05, drip: 0.5,
-    recoil: 0.01, shake: 0.04, sound: 'shootSquirt', stats: [2, 3, 2],
+    spread: 0.036, radius: 0.14, life: 1.05,
+    recoil: 0.01, sound: 'tir-dauphins',
   },
   {
     id: 'roller', name: 'Manta', kind: 'shooter',
-    // flick: fan of drops
     speed: 38, gravity: .55, damage: 20, interval: 0.6, inkCost: 0.08, fan: 7, fanAngle: 0.7,
-    radius: 0.2, life: .93, size: 0.3, paint: 1.25, drip: 0,
-    rollPaint: 1.35, rollCost: 0.11, rollDamage: 140, rollSpeedMul: 0.75,
-    recoil: 0.03, shake: 0.12, sound: 'flick', stats: [1, 5, 4],
+    radius: 0.2, life: .93,
+    recoil: 0.03, sound: 'tir-manta',
   },
   {
     id: 'charger', name: 'Espadon', kind: 'charger',
     speed: 170, gravity: 0.05, damage: 40, chargeDamage: 100, chargeTime: 0.9, interval: 0.25,
-    inkCost: 0.05, chargeCost: 0.13, radius: 0.12, size: 0.28, paint: 1.4, line: 0.75,
-    rangeMin: 20, rangeMax: 62, chargeSpeedMul: 0.55, recoil: 0.04, shake: 0.18,
-    sound: 'shootCharger', stats: [5, 2, 5],
+    inkCost: 0.05, chargeCost: 0.13, radius: 0.12,
+    rangeMin: 20, rangeMax: 62, recoil: 0.04, sound: 'tir-espadon',
   },
-  {
-    id: 'bomb', name: 'Bombe d’encre', kind: 'bomb',
-    speed: 19, gravity: 1, radius: 0.3, life: 3.5, size: 0.5, fuse: 0.85,
-    damage: 100, splash: 3.6, paint: 3.6, knock: 12, inkCost: 0.55, sound: 'bombThrow',
-  },
-  {
-    id: 'well', name: 'Trou noir', kind: 'special',
-    speed: 22, gravity: 1, radius: 0.32, life: 1.2, size: 0.6, fuse: 0.8,
-    wellRadius: 10, wellPull: 46, wellTime: 3, damage: 110, splash: 4.8, paint: 6.5, knock: 14,
-    sound: 'specialActivate',
-  },
+  null,
+  null,
   {
     id: 'smg', name: 'Requin', kind: 'shooter',
     speed: 82, gravity: 0.09, damage: 16, interval: 0.084, inkCost: 0.008,
-    spread: 0.11, radius: 0.12, life: 0.64, size: 0.2, paint: 0.8, drip: 0.35,
-    recoil: 0.006, shake: 0.025, sound: 'shootSquirt', stats: [1, 3, 2],
+    spread: 0.11, radius: 0.12, life: 0.64,
+    recoil: 0.006, sound: 'tir-requin',
   },
   {
     id: 'blaster', name: 'Homard', kind: 'blaster',
     speed: 34, gravity: 0.5, damage: 108, splash: 2.4, interval: 0.85, inkCost: 0.09,
-    spread: 0.01, radius: 0.32, life: 0.55, size: 0.6, paint: 2.2, knock: 6,
-    recoil: 0.06, shake: 0.22, sound: 'shootBomb', stats: [2, 2, 5],
+    spread: 0.01, radius: 0.32, life: 0.55, knock: 6,
+    recoil: 0.06, sound: 'tir-homard',
   },
-  {id:'resonance',name:'Résonance',kind:'shooter',speed:56,gravity:.13,damage:42,interval:.29,inkCost:.029,radius:.16,size:.32,life:1.55,paint:1.55,drip:.5,recoil:.016,sound:'shootCharger'},
-  {id:'meduse',name:'Anguille',kind:'shooter',speed:50,gravity:.16,damage:32,interval:.24,inkCost:.026,radius:.22,size:.4,life:.56,paint:1.5,drip:.55,recoil:.01,sound:'shootSquirt'},
-  {id:'eclipse',name:'Éclipse',kind:'charger',speed:39,gravity:.13,damage:42,chargeDamage:78,chargeTime:.85,interval:.34,inkCost:.055,chargeCost:.11,radius:.34,size:.55,paint:2.1,line:1.16,rangeMin:19,rangeMax:48,recoil:.045,sound:'shootCharger'},
-  {id:'naja',name:'Hippocampe',kind:'shooter',speed:72,gravity:.16,damage:26,interval:.46,inkCost:.038,radius:.14,size:.23,life:1,paint:1.13,drip:.75,recoil:.021,sound:'shootSquirt'},
+  {
+    id: 'resonance', name: 'Résonance', kind: 'shooter',
+    speed: 56, gravity: .13, damage: 42, interval: .29, inkCost: .029,
+    radius: .16, life: 1.55, recoil: .016, sound: 'tir-resonance',
+  },
+  {
+    id: 'meduse', name: 'Anguille', kind: 'shooter',
+    speed: 50, gravity: .16, damage: 32, chainDamage: 22, chainRange: 6.5, interval: .24, inkCost: .026,
+    radius: .22, life: .56, recoil: .01, sound: 'tir-anguille',
+  },
+  {
+    id: 'eclipse', name: 'Éclipse', kind: 'charger',
+    speed: 39, gravity: .13, damage: 42, chargeDamage: 78, chargeTime: .85, interval: .34,
+    inkCost: .055, chargeCost: .11, radius: .34,
+    rangeMin: 19, rangeMax: 48, recoil: .045, sound: 'tir-eclipse',
+  },
+  {
+    id: 'naja', name: 'Hippocampe', kind: 'shooter',
+    speed: 72, gravity: .16, damage: 26, interval: .46, inkCost: .038, burst: 3, burstDelay: .075, burstAngle: .025,
+    radius: .14, life: 1, recoil: .021, sound: 'tir-hippocampe',
+  },
 ];
-export const BOMB = 3;
-export const MAIN_WEAPONS = [7,8,9,10,0,1,2,5,6];
-export const SPECIAL = 4;
+export const MAIN_WEAPONS = [7, 8, 9, 10, 0, 1, 2, 5, 6];
 
-const UP=new THREE.Vector3(0,1,0);
-const _v = new THREE.Vector3();
-const _d = new THREE.Vector3();
-const _n = new THREE.Vector3();
-const _g = { acc: new THREE.Vector3(), up: null, source: null, strength: 0 };
+const DAUPHINS = 0, ESPADON = 2, HOMARD = 6, RESONANCE = 7, ANGUILLE = 8, ECLIPSE = 9;
 
-/** Segment p0→p1 vs sphere (c, r). Returns t in [0,1] or -1. */
+/** Apparence : r rayon du ventre, l longueur, streak filet de queue, shed mètres entre deux gouttes perdues. */
+const LOOK = {
+  5: { r: .085, l: 1.15, streak: 2.6, shed: 5 },
+  0: { r: .125, l: 1.15, streak: 2.1, shed: 4.5 },
+  1: { r: .15, l: .75, streak: .5, shed: 3 },
+  2: { r: .085, l: 1.6, streak: 0, shed: 3.5 },
+  6: { r: .29, l: 1.4, streak: .5, shed: 1 },
+  8: { r: .13, l: 1, streak: 0, shed: 3 },
+  10: { r: .135, l: .7, streak: 1.3, shed: 4 },
+  7: { r: .135, l: 1.05, streak: 1, shed: 4 },
+  9: { r: .34, l: .8, streak: 0, shed: 2 },
+};
+
+/** Au-delà de cette distance, l'écart entre le canon et l'œil est rattrapé quoi qu'il arrive. */
+const CONVERGE_MAX = 20;
+/** Canon physique, identique sur toutes les machines : avant, droite, bas (depuis l'œil). */
+const BARREL = [.55, .2, .14];
+const TURN_MIN = .7, TURN_MAX = 2.1; // courbure de l'Éclipse, rad/s, selon la charge
+
+const V = () => new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
+const _v = V(), _d = V(), _n = V(), _aim = V(), _right = V(), _barrel = V(), _muzzle = V(), _look = V(), _pos = V(), _vel = V();
+const _color = new THREE.Color();
+const _g = { acc: V(), up: null, source: null, strength: 0 };
+
+/** Segment p0→p1 contre la sphère (c, r). Renvoie t dans [0,1] ou -1. */
 function segSphere(p0, p1, c, r) {
   _d.subVectors(p1, p0);
   const a = _d.lengthSq();
@@ -80,164 +104,160 @@ function segSphere(p0, p1, c, r) {
   return t >= 0 && t <= 1 ? t : -1;
 }
 
+const newProjectile = () => ({
+  pos: V(), prev: V(), vel: V(), offset: V(), wallPoint: V(), wallNormal: V(), tint: [1, 1, 1],
+});
+
 export class Projectiles {
   constructor(scene, fx, game) {
-    this.scene = scene;
     this.fx = fx;
     this.game = game;
     this.list = [];
-    this.pool = new Map();
-    this.arcs=[];
-    this.wells = [];
-    this.group = new THREE.Group();
-    scene.add(this.group);
-    this.mats=new Map();
-    this.rounds=new Map();
+    this.free = [];
+    fx.sources?.push(this);
   }
 
-  _round(w,color){
-    const key=w.id+color;
-    if(!this.rounds.has(key)){
-      // Tip along local +Z, copper jacket, enamel team bands and a recessed base.
-      const heavy=w.kind==='blaster',dart=w.kind==='charger';
-      const radius=heavy?.146:dart?.05:Math.min(.083,w.radius*.38);
-      const length=heavy?.76:dart?1.48:w.fan?.31:.57;
-      const jacket=0xffbb60,steel=0x304660,cap=0xfff0bd;
-      const profile=[[0,-.58,cap],[.55,-.58,cap],[.76,-.55,steel],[1,-.54,steel],
-        [1,-.46,jacket],[.84,-.45,jacket],[.84,-.39,steel],[1,-.38,steel],
-        [1,-.27,color],[1,.04,color],[1,.06,jacket],[1,.13,jacket],[.95,.15,color],
-        [.94,.27,color],[.86,.34,jacket],[.62,.45,jacket],[.26,.55,cap],[0,.58,cap]];
-      const geometry=new THREE.LatheGeometry(profile.map(([r,y])=>new THREE.Vector2(r*radius,y*length)),12);
-      const attr=geometry.attributes.position,colors=[],tint=new THREE.Color();
-      for(let i=0;i<attr.count;i++){
-        tint.set(profile[i%profile.length][2]);colors.push(tint.r,tint.g,tint.b);
-      }
-      geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
-      geometry.rotateX(Math.PI/2);
-      this.rounds.set(key,geometry);
-    }
-    this.jacket??=new THREE.MeshStandardMaterial({vertexColors:true,metalness:.32,roughness:.27});
-    return new THREE.Mesh(this.rounds.get(key),this.jacket);
-  }
-  _mat(color){
-    if(!this.mats.has(color))this.mats.set(color,new THREE.MeshStandardMaterial({color,roughness:.25,metalness:.35}));
-    return this.mats.get(color);
-  }
+  /* ---------------------------------------------------------------- tir */
 
   /**
-   * @param o { owner, team, weapon, pos, vel, color, charge }
+   * Tir complet d'un combattant : éventail, rafale, canon, son et souffle.
+   * `pos`/`vel` viennent de l'œil : ce rayon fait foi pour les collisions.
    */
-  spawn(o) {
-    if (!MAIN_WEAPONS.includes(o.weapon)) return;
-    const w = WEAPONS[o.weapon];
-    const key=o.weapon+':'+o.color;
-    let pool=this.pool.get(key);
-    if(!pool)this.pool.set(key,pool=[]);
-    const mesh=pool.pop() || this._mesh(w,o.color);
-    mesh.visible=!o.delay;
-    mesh.scale.setScalar(1);
-    mesh.quaternion.identity();
-    mesh.position.copy(o.pos);
-    this.group.add(mesh);
-    const charge = o.charge ?? 1;
-    const p = {
-      pool,
-      owner: o.owner,
-      team: o.team,
-      weapon: o.weapon,
-      w,
-      pos: o.pos.clone(),
-      prev: o.pos.clone(),
-      vel: o.vel.clone(),
-      color: o.color,
-      charge,
-      delay:o.delay||0,life: 0,
-      maxLife: w.kind === 'charger' ? (w.rangeMin + (w.rangeMax - w.rangeMin) * charge) / w.speed : w.life,
-      damage: w.kind === 'charger' ? w.damage + w.chargeDamage * charge : w.damage,
-      stuck: null,
-      fuseT: 0,
-      mesh,
-      alive: true,
-      barrel:o.barrel,
-      travelled: 0,
+  launch(c, weapon, pos, vel, charge = 0) {
+    if (!MAIN_WEAPONS.includes(weapon)) return;
+    const w = WEAPONS[weapon];
+    // Dauphins : la bouche de sortie alterne, un seul fuseau par tir.
+    // En vue FPS, c'est le pistolet sur le point de reculer qui tire (`alt` bascule dans viewmodel.fire).
+    const alt = c.isLocal ? this.game.viewmodel?.alt : undefined;
+    c.shotSide = weapon !== DAUPHINS ? 0 : alt !== undefined ? (alt ? 0 : 1) : 1 - (c.shotSide || 0);
+    const count = w.burst || w.fan || 1;
+    for (let i = 0; i < count; i++) {
+      _vel.copy(vel);
+      if (w.burst) _vel.applyAxisAngle(c.body.up, (i - 1) * w.burstAngle);
+      if (w.fan) _vel.applyAxisAngle(c.body.up, (i / (w.fan - 1) - .5) * w.fanAngle);
+      const p = this.spawn({ owner: c.id, team: c.team, weapon, pos, vel: _vel, color: c.color, charge, delay: w.burst ? i * w.burstDelay : 0 });
+      p.shooter = c;
+      p.main = c.shotSide;
+      p.lead = i === 0 || !!w.burst; // un souffle et un son par départ, pas par goutte
+      if (p.delay <= 0) this._leaveBarrel(p);
+    }
+  }
 
-    };
+  spawn(o) {
+    if (!MAIN_WEAPONS.includes(o.weapon)) return null;
+    const w = WEAPONS[o.weapon], charge = o.charge ?? 1;
+    const p = this.free.pop() || newProjectile();
+    p.owner = o.owner; p.team = o.team; p.weapon = o.weapon; p.w = w; p.color = o.color; p.charge = charge;
+    p.pos.copy(o.pos); p.prev.copy(o.pos); p.vel.copy(o.vel); p.offset.set(0, 0, 0);
+    p.delay = o.delay || 0;
+    p.life = 0;
+    p.maxLife = w.kind === 'charger' ? (w.rangeMin + (w.rangeMax - w.rangeMin) * charge) / w.speed : w.life;
+    p.damage = w.kind === 'charger' ? w.damage + w.chargeDamage * charge : w.damage;
+    p.alive = true;
+    p.bounced = false;
+    p.travelled = 0;
+    p.converge = CONVERGE_MAX;
+    p.ahead = 0; // distance œil → canon : la traîne ne remonte jamais derrière la buse
+    p.wallAt = Infinity;
+    p.shooter = null; p.main = 0; p.lead = false;
+    p.target = null; p.nextSeek = 0;
+    p.shedAt = 3;
+    p.seed = Math.random() * 6.28;
+    _color.set(o.color);
+    p.tint[0] = _color.r; p.tint[1] = _color.g; p.tint[2] = _color.b;
     this.list.push(p);
     return p;
   }
 
-  // Compile projectile programs alongside the world before the opening volley.
-  prepare(colors){
-    for(const color of colors)for(const id of MAIN_WEAPONS){
-      const key=id+':'+color;
-      if(this.pool.has(key))continue;
-      const mesh=this._mesh(WEAPONS[id],color);
-      mesh.visible=false;
-      this.group.add(mesh);
-      this.pool.set(key,[mesh]);
+  /** Bouche du canon affichée : modèle à l'écran si possible, sinon un point plausible près de l'œil. */
+  _muzzleOf(c, main, eye, dir, out) {
+    const g = this.game;
+    let ok = false;
+    if (c.isLocal) {
+      const vm = g.viewmodel;
+      if (vm?.muzzleWorld) ok = !!vm.muzzleWorld(g.camera, out, main);
+      else {
+        const muzzle = vm?.weapons?.[vm.shown]?.muzzle;
+        if (muzzle) {
+          // La vue FPS a sa propre caméra : on ramène le point dans la perspective du monde.
+          // Certains modèles ne rattachent pas leur repère au groupe : on passe par le maillage.
+          const mesh = vm.weapons[vm.shown].mesh;
+          if (muzzle.parent) muzzle.getWorldPosition(out);
+          else mesh.localToWorld(out.copy(muzzle.position));
+          if (main) out.x = -Math.abs(out.x);
+          const ratio = Math.tan(g.camera.fov * Math.PI / 360) / Math.tan(vm.camera.fov * Math.PI / 360);
+          out.x *= ratio; out.y *= ratio;
+          out.applyQuaternion(g.camera.quaternion).add(g.camera.position);
+          ok = true;
+        }
+      }
+    } else if (c.model?.muzzleWorld) ok = !!c.model.muzzleWorld(out, main);
+    if (ok && out.distanceToSquared(eye) < 9) return out;
+    _right.crossVectors(dir, c.body.up).normalize();
+    return out.copy(eye).addScaledVector(dir, .7).addScaledVector(_right, main ? -.26 : .26).addScaledVector(c.body.up, -.22);
+  }
+
+  /** Départ réel d'une goutte : écart visuel canon → œil, convergence, et mur entre le canon et la mire. */
+  _leaveBarrel(p) {
+    const c = p.shooter, arena = this.game.arena;
+    _look.copy(p.vel).normalize();
+    this._muzzleOf(c, p.main, p.pos, _look, _muzzle);
+
+    let far = arena.raycast(p.pos, _look, CONVERGE_MAX)?.t ?? CONVERGE_MAX;
+    for (const o of this.game.combatants) {
+      if (!o.alive || o.team === p.team) continue;
+      _d.subVectors(o.renderPos, p.pos);
+      const along = _d.dot(_look);
+      if (along > 0 && along < far && _d.lengthSq() - along * along < .8) far = along;
+    }
+    p.converge = Math.max(1.2, far);
+    p.offset.subVectors(_muzzle, p.pos);
+    // L'avance du canon est absorbée par la vitesse ; seul l'écart latéral est à rattraper.
+    p.ahead = Math.max(0, p.offset.dot(_look));
+    p.offset.addScaledVector(_look, -p.offset.dot(_look));
+
+    // Contrôle d'obstacle depuis un canon canonique : même verdict chez tous les joueurs.
+    _right.crossVectors(_look, c.body.up).normalize();
+    _barrel.copy(p.pos).addScaledVector(_look, BARREL[0]).addScaledVector(_right, BARREL[1]).addScaledVector(c.body.up, -BARREL[2]);
+    _aim.copy(p.pos).addScaledVector(_look, far).sub(_barrel);
+    const reach = _aim.length();
+    // Un obstacle tout près de la mire est la cible elle-même : on ne bloque que nettement avant.
+    if (far > 1.6) {
+      const h = arena.raycast(_barrel, _aim.multiplyScalar(1 / reach), reach * .72);
+      if (h && h.t > .02) {
+        p.wallAt = h.t + BARREL[0];
+        p.wallPoint.copy(h.point);
+        p.wallNormal.copy(h.normal);
+      }
+    }
+    if (!p.lead) return;
+    this.fx.muzzle(_muzzle, _look, p.color, p.weapon);
+    this._shotSound(c, p);
+  }
+
+  _shotSound(c, p) {
+    const audio = this.game.audio;
+    if (c.isLocal) audio.play(p.w.sound, { charge: p.charge, prio: 3 });
+    else {
+      const foe = c.team !== this.game.local?.team;
+      audio.play(p.w.sound, { charge: p.charge, position: p.pos, volume: foe ? .8 : .45, prio: foe ? 2 : 1 });
     }
   }
 
-  _mesh(w,color) {
-    const mesh=new THREE.Group();
-    if(w.id!=='eclipse')return this._round(w,color);
-    this.discGeo??=new THREE.SphereGeometry(1,20,10);
-    const core=new THREE.Mesh(this.discGeo,this._mat(color));
-    {
-      core.scale.set(.34,.075,.34);
-      this.rimGeo??=new THREE.TorusGeometry(.35,.04,6,24);
-      const rim=new THREE.Mesh(this.rimGeo,this._mat('#ff933e'));
-      rim.rotation.x=Math.PI/2;
-      mesh.add(rim);
-    }
-    mesh.add(core);
-    return mesh;
-  }
-
-  _release(p){
-    this.group.remove(p.mesh);
-    if(p.pool.length<32)p.pool.push(p.mesh);
-  }
+  /* -------------------------------------------------------- simulation */
 
   update(dt) {
     const arena = this.game.arena;
     const bodies = this.game.combatants;
-    for(let i=this.arcs.length-1;i>=0;i--){
-      const a=this.arcs[i];a.material.opacity-=dt*6;
-      if(a.material.opacity<=0){a.removeFromParent();a.geometry.dispose();a.material.dispose();this.arcs.splice(i,1);}
-    }
     for (const p of this.list) {
-      if (!p.alive) continue;
       const w = p.w;
-      if(p.delay>0){
-        p.delay-=dt;
-        if(p.delay>0)continue;
-        p.mesh.visible=true;
+      if (p.delay > 0) {
+        p.delay -= dt;
+        if (p.delay > 0) continue;
+        if (p.shooter) this._leaveBarrel(p);
       }
       p.life += dt;
-      if(p.weapon===9){
-        // A charged disc bends towards a visible target inside the forward cone.
-        let best=.78, target;
-        for(const c of bodies){
-          if(!c.alive||c.team===p.team)continue;
-          _d.subVectors(c.renderPos,p.pos);
-          const align=_d.normalize().dot(p.vel)/w.speed;
-          if(align>best&&arena.lineOfSight(p.pos,c.renderPos)){best=align;target=c;}
-        }
-        if(target)p.vel.lerp(_d.subVectors(target.renderPos,p.pos).setLength(w.speed),1-Math.exp(-dt*(1+5*p.charge))).setLength(w.speed);
-        else p.vel.applyAxisAngle(UP,dt*(.08+.24*p.charge));
-        p.mesh.rotation.z+=dt*8;
-      }
-      if (p.stuck) {
-        // a bomb sitting on a planet: ride along with it, tick its fuse
-        p.pos.copy(p.stuck.local).add(p.stuck.planet.center);
-        p.fuseT += dt;
-        p.mesh.position.copy(p.pos);
-        const blink = Math.sin(p.fuseT * 30) > 0 ? 1.3 : 0.9;
-        p.mesh.scale.setScalar(blink);
-        if (p.fuseT >= w.fuse) this._explode(p, p.pos.clone(), p.stuck.normal.clone());
-        continue;
-      }
+      if (p.weapon === ECLIPSE) this._steer(p, bodies, dt);
       arena.gravityAt(p.pos, _g);
       p.vel.addScaledVector(_g.acc, w.gravity * dt);
       p.prev.copy(p.pos);
@@ -245,18 +265,19 @@ export class Projectiles {
       const segLen = p.prev.distanceTo(p.pos);
       p.travelled += segLen;
 
-      // ---- hit enemy combatants (team-mates are ignored)
+      // Collision balayée entre deux pas : le premier contact l'emporte.
       let hitBody = null, hitT = 2;
-      if (w.kind !== 'bomb' || p.life > 0.05) {
-        for (const c of bodies) {
-          if (!c.alive || c.team === p.team) continue;
-          const t = segSphere(p.prev, p.pos, c.renderPos, c.body.radius + w.radius + 0.1);
-          if (t >= 0 && t < hitT) { hitT = t; hitBody = c; }
-        }
+      for (const c of bodies) {
+        if (!c.alive || c.team === p.team) continue;
+        const t = segSphere(p.prev, p.pos, c.renderPos, c.body.radius + w.radius + 0.1);
+        if (t >= 0 && t < hitT) { hitT = t; hitBody = c; }
       }
-      // ---- hit world
       let worldHit = null;
       if (segLen > 1e-5) {
+        if (p.travelled >= p.wallAt) {
+          const t = Math.max(0, 1 - (p.travelled - p.wallAt) / segLen);
+          if (t < hitT) { worldHit = p; hitBody = null; hitT = t; }
+        }
         _n.subVectors(p.pos, p.prev).multiplyScalar(1 / segLen);
         const h = arena.raycast(p.prev, _n, segLen + w.radius);
         if (h) {
@@ -269,176 +290,196 @@ export class Projectiles {
         p.pos.lerpVectors(p.prev, p.pos, hitT);
         this._impactBody(p, hitBody);
       } else if (worldHit) {
-        p.pos.copy(worldHit.point).addScaledVector(worldHit.normal, 0.03);
-        this._impactWorld(p, worldHit);
-      } else if (w.fuse && w.kind === 'special' && p.life > w.fuse) {
-        this._makeWell(p, p.pos.clone());
-      } else if (p.life > p.maxLife && w.kind === 'blaster') {
-        this._explode(p, p.pos.clone(), _n.copy(p.vel).normalize().negate().clone());
+        const byBarrel = worldHit === p;
+        const normal = byBarrel ? p.wallNormal : worldHit.normal;
+        p.pos.copy(byBarrel ? p.wallPoint : worldHit.point).addScaledVector(normal, 0.03);
+        p.wallAt = Infinity;
+        this._impactWorld(p, normal);
       } else if (p.life > p.maxLife) {
-        p.alive = false;
-      }
-
-      if (p.alive) {
-        p.mesh.position.copy(p.pos);
-        const blend=p.barrel?Math.max(0,1-p.travelled/5):0;
-        if(blend)p.mesh.position.addScaledVector(p.barrel,blend);
-        if(p.weapon!==9){
-          _v.copy(p.vel).normalize();
-          if(blend)_v.addScaledVector(p.barrel,-.2);
-          p.mesh.lookAt(_v.add(p.mesh.position));
+        if (w.kind === 'blaster') this._explode(p, _n.copy(p.vel).normalize().negate());
+        else {
+          p.alive = false;
+          for (let i = 0; i < 3; i++) this.fx.shed(p.pos, p.vel, LOOK[p.weapon].r * .5);
         }
       }
     }
     for (let i = this.list.length - 1; i >= 0; i--) {
       const p = this.list[i];
-      if (!p.alive) {
-        this._release(p);
-        this.list.splice(i, 1);
-      }
+      if (p.alive) continue;
+      p.shooter = p.target = null;
+      this.free.push(p);
+      this.list[i] = this.list[this.list.length - 1];
+      this.list.pop();
     }
-    if(this.wells.length)this._updateWells(dt);
   }
 
-  /** Ground point below a world position (toward its gravity source), or null if too high. */
-  _groundBelow(pos, maxH) {
-    if(pos.y>maxH)return null;
-    return {point:pos.clone().setY(0),normal:new THREE.Vector3(0,1,0)};
+  /** Éclipse : tourne vers la cible visible la mieux alignée, sans dépasser sa courbure maximale. */
+  _steer(p, bodies, dt) {
+    if (p.life >= p.nextSeek) {
+      p.nextSeek = p.life + .06;
+      p.target = null;
+      let best = .78;
+      for (const c of bodies) {
+        if (!c.alive || c.team === p.team) continue;
+        _v.subVectors(c.renderPos, p.pos);
+        const range = _v.length() || 1;
+        const align = _v.multiplyScalar(1 / range).dot(p.vel) / p.w.speed;
+        if (align > best && !this.game.arena.raycast(p.pos, _v, range - .04)) { best = align; p.target = c; }
+      }
+    }
+    if (!p.target?.alive) return;
+    const speed = p.w.speed;
+    _v.subVectors(p.target.renderPos, p.pos).normalize();
+    _d.copy(p.vel).normalize();
+    const angle = _d.angleTo(_v);
+    if (angle < 1e-4) return;
+    const step = Math.min(angle * (1 - Math.exp(-dt * (1 + 5 * p.charge))), (TURN_MIN + (TURN_MAX - TURN_MIN) * p.charge) * dt);
+    p.vel.copy(_d).applyAxisAngle(_right.crossVectors(_d, _v).normalize(), step).multiplyScalar(speed);
   }
 
   _impactBody(p, c) {
-    const w = p.w;
-    const normal = _n.copy(p.vel).normalize().negate().clone();
-    if (w.kind === 'bomb' || w.kind === 'blaster') { this._explode(p, p.pos.clone(), normal); return; }
-    if (w.kind === 'special') { this._makeWell(p, p.pos.clone()); return; }
+    if (p.w.kind === 'blaster') { this._explode(p, _n.copy(p.vel).normalize().negate()); return; }
     p.alive = false;
+    const game = this.game, dir = _look.copy(p.vel).normalize();
+    this.fx.hitBody(p.pos, dir, c.color);
+    game.onProjectileHit(p, c, p.damage, dir);
+    if (p.weapon !== ANGUILLE) return;
 
-    this.game.onProjectileHit(p, c, p.damage, _v.copy(p.vel).normalize().clone());
-    if(p.weapon===8){
-      let next=null,range=6.5;
-      for(const other of this.game.combatants){
-        if(other===c||!other.alive||other.team===p.team)continue;
-        const d=other.renderPos.distanceTo(c.renderPos);
-        if(d<range&&this.game.arena.lineOfSight(c.renderPos,other.renderPos)){next=other;range=d;}
-      }
-      if(next){
-        const path=Array.from({length:9},(_,i)=>c.renderPos.clone().lerp(next.renderPos,i/8).addScaledVector(UP,Math.sin(i*Math.PI/2)*.24));
-        const arc=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path),24,.046,5),
-          new THREE.MeshBasicMaterial({color:0xff94fd,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));
-        this.group.add(arc);this.arcs.push(arc);
-        this.game.onProjectileHit(p,next,22,_d.subVectors(next.renderPos,c.renderPos).normalize());
-      }
+    // Filament : la cible visible la plus proche de la première, jamais à travers un mur.
+    let next = null, range = p.w.chainRange;
+    for (const other of game.combatants) {
+      if (other === c || !other.alive || other.team === p.team) continue;
+      const d = other.renderPos.distanceTo(c.renderPos);
+      if (d < range && game.arena.lineOfSight(c.renderPos, other.renderPos)) { next = other; range = d; }
     }
+    if (!next) return;
+    this.fx.arc(c.renderPos, next.renderPos, p.color);
+    dir.subVectors(next.renderPos, c.renderPos).normalize();
+    this.fx.hitBody(_pos.copy(next.renderPos).addScaledVector(dir, -next.body.radius), dir, next.color);
+    game.audio.play('filament', { position: next.renderPos });
+    game.onProjectileHit(p, next, p.w.chainDamage, dir);
   }
 
-  _impactWorld(p, h) {
-    const w = p.w;
-    if(p.weapon===7&&!p.bounced){
-      p.bounced=true;
-      p.vel.reflect(h.normal);
-      p.pos.addScaledVector(h.normal,.12);
-      this.fx.sparkle(p.pos,'#80faff',10,3);
+  _impactWorld(p, normal) {
+    if (p.w.kind === 'blaster') { this._explode(p, normal); return; }
+    this.fx.impact(p.pos, normal, p.color, p.weapon);
+    if (p.weapon === RESONANCE && !p.bounced) {
+      p.bounced = true;
+      p.vel.reflect(normal);
+      p.pos.addScaledVector(normal, .12);
+      p.offset.set(0, 0, 0);
+      p.travelled = 0;
+      this.game.audio.play('ricochet', { position: p.pos });
       return;
     }
-    if (h.kind === 'blackhole') { p.alive = false; this.fx.sparkle(p.pos, '#c08bff', 6, 3); return; }
-    if (w.kind === 'bomb') {
-      if (h.kind === 'planet' || h.kind === 'obstacle') {
-        p.stuck = { planet: h.planet, local: p.pos.clone().sub(h.planet.center), normal: h.normal.clone() };
-        p.vel.set(0, 0, 0);
-        this.game.audio?.play('plop', { position: p.pos, volume: 0.8, pitch: 0.7 });
-      } else {
-        this._explode(p, p.pos.clone(), h.normal.clone());
-      }
-      return;
-    }
-    if (w.kind === 'special') { this._makeWell(p, p.pos.clone().addScaledVector(h.normal, 2)); return; }
-    if (w.kind === 'blaster') { this._explode(p, p.pos.clone(), h.normal.clone()); return; }
     p.alive = false;
-    this.fx.splash(p.pos,h.normal,0xc0cddd,3,2.4,_g.acc);
+    this.game.audio.play('impact-decor', { position: p.pos });
   }
 
-  _explode(p, pos, normal) {
+  _explode(p, normal) {
     p.alive = false;
     const w = p.w;
-    const g = this.game.arena.gravityAt(pos, _g).acc.clone().multiplyScalar(0.4);
-    this.fx.cloud(pos,normal,0x8296ae,8,w.splash*.45,1.3);
-    this.game.onExplosion(p, pos, w.splash, w.damage, w.knock);
+    this.fx.impact(p.pos, normal, p.color, p.weapon);
+    this.game.onExplosion(p, _pos.copy(p.pos), w.splash, w.damage, w.knock);
   }
 
-  _makeWell(p, pos) {
-    p.alive = false;
-    const w = p.w;
-    const well = {
-      pos, radius: w.wellRadius, pull: w.wellPull, t: 0, dur: w.wellTime,
-      owner: p.owner, team: p.team, color: p.color, active: true, dead: false, w,
-    };
-    const grp = new THREE.Group();
-    grp.position.copy(pos);
-    grp.add(new THREE.Mesh(new THREE.SphereGeometry(0.7, 24, 16), new THREE.MeshBasicMaterial({ color: 0x000000 })));
-    const ringMat = new THREE.ShaderMaterial({
-      uniforms: { uTime: GLOBAL_UNIFORMS.uTime, uColor: { value: new THREE.Color(p.color) }, uK: { value: 0 } },
-      vertexShader: /* glsl */ `varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-      fragmentShader: /* glsl */ `varying vec2 vP; uniform float uTime; uniform vec3 uColor; uniform float uK;
-        void main(){ float r = length(vP); float a = atan(vP.y, vP.x);
-          float s = sin(a * 4.0 + r * 3.0 - uTime * 9.0) * 0.5 + 0.5;
-          float band = smoothstep(0.7, 1.0, r) * (1.0 - smoothstep(2.0, 3.6, r));
-          float k = band * (0.35 + 0.65 * s) * uK;
-          gl_FragColor = vec4(mix(uColor, vec3(1.0), 0.3) * k * 2.2, k); }`,
-      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-    });
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.7, 3.6, 64, 2), ringMat);
-    grp.add(ring);
-    const ring2 = new THREE.Mesh(ring.geometry, ringMat);
-    ring2.rotation.x = Math.PI / 2;
-    grp.add(ring2);
-    const sphere = new THREE.Mesh(
-      new THREE.SphereGeometry(1, 32, 16),
-      new THREE.MeshBasicMaterial({ color: p.color, transparent: true, opacity: 0.07, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.BackSide })
-    );
-    sphere.scale.setScalar(w.wellRadius);
-    grp.add(sphere);
-    Object.assign(well, { group: grp, ring, ring2, mat: ringMat });
-    this.scene.add(grp);
-    this.wells.push(well);
-    this.game.arena.wells.push(well);
-    this.game.audio?.play('gravityWell', { position: pos });
-  }
+  /* ------------------------------------------------------------ dessin */
 
-  _updateWells(dt) {
-    for (const well of this.wells) {
-      well.t += dt;
-      const k = Math.min(1, well.t / 0.3);
-      well.mat.uniforms.uK.value = k;
-      well.ring.rotation.z += dt * 2;
-      well.ring2.rotation.y += dt * 1.5;
-      well.group.scale.setScalar(0.4 + k * 0.6 + Math.sin(well.t * 20) * 0.03);
-      this.fx.wellSwirl(well.pos, well.radius, well.color);
-      if (well.t >= well.dur && !well.dead) {
-        well.dead = true;
-        well.active = false;
-        this._freeWell(well);
-        this.fx.explosion(well.pos, new THREE.Vector3(0, 1, 0), well.color, well.w.splash);
-        this.fx.sparkle(well.pos, '#ffffff', 24, 9);
-        // paint everything in reach: around the well and on the nearest ground
-        const gnd = this._groundBelow(well.pos, well.w.paint + 2);
-        this.game.onExplosion({ owner: well.owner, team: well.team, weapon: SPECIAL, w: well.w, color: well.color }, well.pos, well.w.splash, well.w.damage, well.w.knock);
+  draw(water, fx) {
+    const myTeam = this.game.local?.team;
+    const time = this.game.time;
+    for (const p of this.list) {
+      if (p.delay > 0) continue;
+      const look = LOOK[p.weapon], [r, g, b] = p.tint;
+      // Accent discret pour les alliés, liseré coloré franc pour les adversaires.
+      const foe = p.team !== myTeam, accent = foe ? 1 : .55;
+      const out = Math.max(0, p.travelled - p.ahead); // trajet depuis la buse
+      const left = Math.max(0, 1 - p.travelled / p.converge);
+      _pos.copy(p.pos).addScaledVector(p.offset, left);
+      _d.copy(p.vel).normalize();
+      if (left > 0) _d.addScaledVector(p.offset, -1 / p.converge).normalize();
+      const fade = p.w.kind === 'blaster' ? 1 : Math.min(1, (p.maxLife - p.life) / (p.maxLife * .12) + .15);
+      const wob = time * 34 + p.seed;
+      // L'eau gonfle en sortant sous pression : l'écran n'est jamais masqué par son propre tir.
+      const swell = Math.min(1, .4 + p.travelled * .17) * fade;
+      let rad = look.r * swell, len = look.l;
+      const x = _pos.x, y = _pos.y, z = _pos.z, dx = _d.x, dy = _d.y, dz = _d.z;
+
+      if (p.travelled > p.shedAt) {
+        p.shedAt = p.travelled + look.shed * (.7 + Math.random() * .6);
+        fx.shed(_pos, p.vel, Math.min(.06, look.r * .35));
       }
+
+      if (p.weapon === ESPADON) {
+        rad *= 1 + p.charge * .6;
+        len = Math.min(len + 3.4 * p.charge, .25 + out);
+        water.lance.put(x, y, z, dx, dy, dz, rad, rad, len, r, g, b, 0, accent);
+        const back = len * .62;
+        water.ring.put(x - dx * back, y - dy * back, z - dz * back, dx, dy, dz, rad * 2.1, rad * 2.1, rad * 2.1, r, g, b, .15, 0, 1.2, wob);
+        continue;
+      }
+      if (p.weapon === ECLIPSE) {
+        // Disque à plat, légèrement cabré : l'anneau reste lisible de dos comme de profil.
+        const tilt = .55 + .12 * Math.sin(wob * .4);
+        _v.set(UP.x - dx * tilt, UP.y - dy * tilt, UP.z - dz * tilt).normalize();
+        const R = (.36 + .16 * p.charge) * swell;
+        water.ring.put(x, y, z, _v.x, _v.y, _v.z, R, R, R, r, g, b, 0, foe ? 1 : 0, 1.25, wob);
+        water.ring.put(x, y, z, _v.x, _v.y, _v.z, R * .68, R * .68, R * .68, r, g, b, accent, 0, .9, -wob);
+        water.drop.put(x + dx * R * .3, y + dy * R * .3, z + dz * R * .3, dx, dy, dz, R * .22, R * .22, Math.min(R * 2.6, .2 + out), r, g, b, 0, accent);
+        for (let i = 0; i < 3; i++) this._orbit(water, i * 2.094 + wob * .5, R * 1.02, _v, x, y, z, .035);
+        continue;
+      }
+
+      len = Math.min(len, .2 + out * .8);
+      const squash = p.weapon === HOMARD ? .1 * Math.sin(wob) : .05 * Math.sin(wob);
+      water.drop.put(x, y, z, dx, dy, dz, rad * (1 + squash), rad * (1 - squash), len * (1 - squash * .6), r, g, b, 0, accent);
+
+      const back = len * .8;
+      if (look.streak) { // filet d'eau étiré derrière la queue
+        const s = Math.min(look.streak, Math.max(0, out - back) * .8);
+        const q = back + s * .45;
+        water.bead.put(x - dx * q, y - dy * q, z - dz * q, dx, dy, dz, rad * .3, rad * .3, s * .5, r, g, b, accent * .7);
+      }
+      if (p.weapon === HOMARD) {
+        for (let i = 0; i < 2; i++) {
+          const R = rad * (1.32 + i * .34) * (1 + .06 * Math.sin(wob * .7 + i * 2)), q = -rad * .25 + i * rad * .9;
+          water.ring.put(x - dx * q, y - dy * q, z - dz * q, dx, dy, dz, R, R, R, r, g, b, i ? accent : 0, 0, .55, wob * .2);
+        }
+      } else if (p.weapon === RESONANCE) {
+        for (let i = 0; i < 2; i++) { // ondes concentriques qui s'ouvrent vers l'arrière
+          const k = (time * 5 + p.seed + i * .5) % 1, R = rad * (1.4 + k * 2), q = .05 + k * .75;
+          if (q > out) continue;
+          water.ring.put(x - dx * q, y - dy * q, z - dz * q, dx, dy, dz, R, R, R, r, g, b, p.bounced ? accent : 0, 0, 1.1 * (1 - k) + .05, wob * .1);
+        }
+      } else if (p.weapon === ANGUILLE) this._zigzag(water, p, back, out, rad, accent, wob);
     }
-    this.wells = this.wells.filter((w) => !w.dead);
   }
 
-  _freeWell(w) {
-    w.group.removeFromParent();
-    const geometry=new Set(), materials=new Set();
-    w.group.traverse(o=>{if(o.isMesh){geometry.add(o.geometry);materials.add(o.material);}});
-    for(const resource of [...geometry,...materials])resource.dispose();
+  /** Perle blanche en orbite dans le plan de normale `n`. */
+  _orbit(water, a, R, n, x, y, z, size) {
+    if (Math.abs(n.y) < .9) _look.set(n.z, 0, -n.x); else _look.set(0, -n.z, n.y);
+    _look.normalize();
+    _right.crossVectors(n, _look);
+    const c = Math.cos(a) * R, s = Math.sin(a) * R;
+    water.bead.put(x + _look.x * c + _right.x * s, y + _look.y * c + _right.y * s, z + _look.z * c + _right.z * s, 0, 1, 0, size, size, size, 1, 1, 1, 1);
+  }
+
+  /** Traîne électrique de l'Anguille : quatre brins d'eau en ligne brisée. */
+  _zigzag(water, p, back, out, rad, accent, wob) {
+    _right.crossVectors(_d, UP).normalize();
+    const reach = Math.min(1.7, Math.max(0, out - back * .6) * .8) / 4;
+    let px = _pos.x - _d.x * back * .6, py = _pos.y - _d.y * back * .6, pz = _pos.z - _d.z * back * .6;
+    for (let i = 1; i <= 4; i++) {
+      const q = back * .6 + reach * i, j = (i % 2 ? 1 : -1) * .13 * (.7 + .3 * Math.sin(wob + i * 2));
+      const x = _pos.x - _d.x * q + _right.x * j, y = _pos.y - _d.y * q + j * .8, z = _pos.z - _d.z * q + _right.z * j;
+      const ex = px - x, ey = py - y, ez = pz - z, l = Math.hypot(ex, ey, ez) || 1, s = rad * .34 * (1 - i * .17);
+      water.bead.put((x + px) / 2, (y + py) / 2, (z + pz) / 2, ex / l, ey / l, ez / l, s, s, l * .62, p.tint[0], p.tint[1], p.tint[2], i > 2 ? accent : 0);
+      px = x; py = y; pz = z;
+    }
   }
 
   clear() {
-    for(const a of this.arcs){a.removeFromParent();a.geometry.dispose();a.material.dispose();}this.arcs.length=0;
-    for (const p of this.list) this._release(p);
-    this.list = [];
-    for (const w of this.wells) { this._freeWell(w); w.dead = true; }
-    this.wells = [];
+    for (const p of this.list) { p.shooter = p.target = null; this.free.push(p); }
+    this.list.length = 0;
   }
 }

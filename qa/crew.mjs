@@ -49,7 +49,7 @@ const report=await p.evaluate(()=>{
  const pressure=c.pressure;
  tick({bombPressed:true,specialPressed:true,swimHeld:true,dashPressed:true});
  for(const id of [3,4])g.netRemoteShot(c.id,id,origin,up,0);
- if(c.pressure!==pressure||b.vel.length()>.01||b.swimming||'dashTime' in b||g.paint||g.projectiles.list.length||g.projectiles.wells.length||document.querySelector('.gp-special,.gp-bomb,[data-touch="bomb"],[data-touch="special"]'))throw Error('Retired action still active');
+ if(c.pressure!==pressure||b.vel.length()>.01||b.swimming||'dashTime' in b||g.paint||g.projectiles.list.length||document.querySelector('.gp-special,.gp-bomb,[data-touch="bomb"],[data-touch="special"]'))throw Error('Retired action still active');
  if([...document.querySelectorAll('.gp-lineup img')].some(im=>!im.naturalWidth))throw Error('Missing crew portrait');
 
  c.health=50;c.lastHitT=g.time;

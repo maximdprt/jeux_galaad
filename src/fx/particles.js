@@ -1,279 +1,307 @@
 import * as THREE from 'three';
-import { softDotTexture, inkPuffTexture } from '../util/textures.js';
+import { Water } from './water.js';
 
-const VERT = /* glsl */ `
-attribute float aSize;
-attribute vec4 aColor;
-varying vec4 vColor;
-uniform float uScale;
-void main() {
-  vColor = aColor;
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  vColor.a *= smoothstep(.5,2.0,-mv.z);
-  gl_PointSize = min(45.0,aSize * uScale / max(-mv.z, 0.05));
-  gl_Position = projectionMatrix * mv;
-}`;
+const MAX_BEADS = 620;
+const MAX_BURSTS = 170;
+const BEAD = 14;  // x y z vx vy vz âge durée taille gravité r g b teinte
+const BURST = 20; // forme x y z dx dy dz âge durée r0 r1 h r g b teinte vitesse retard roulis -
+const RING = 0, CROWN = 1, SPIKE = 2;
+const WATER = [0.42, 0.93, 1];
+const FOAM = [1, 1, 1];
 
-const FRAG = /* glsl */ `
-uniform sampler2D uMap;
-varying vec4 vColor;
-void main() {
-  vec4 t = texture2D(uMap, gl_PointCoord);
-  gl_FragColor = vec4(vColor.rgb * t.rgb, t.a * vColor.a);
-  if (gl_FragColor.a < 0.003) discard;
-}`;
+/** Signature d'impact par arme : [taille, gouttes, vitesse, anneaux, hauteur de couronne]. */
+const IMPACT = {
+  5: [.30, 4, 3.4, 1, .75],   // Requin
+  0: [.40, 5, 3.8, 1, .85],   // Dauphins
+  1: [.36, 3, 3.2, 1, .6],    // Manta
+  2: [.62, 10, 6.5, 2, 1],  // Espadon
+  6: [1, 22, 8.5, 3, .55],   // Homard
+  8: [.44, 7, 5, 1, .8],      // Anguille
+  10: [.40, 5, 3.8, 2, .7],   // Hippocampe
+  7: [.52, 6, 4.4, 3, .45],   // Résonance
+  9: [.85, 12, 6, 2, .6],     // Éclipse
+};
+/** Souffle à la bouche : [rayon, gouttes, anneaux]. */
+const MUZZLE = { 5: [.09, 2, 1], 0: [.11, 3, 1], 1: [.22, 6, 1], 2: [.2, 6, 2], 6: [.3, 8, 2], 8: [.12, 3, 1], 10: [.1, 2, 1], 7: [.16, 2, 2], 9: [.26, 4, 2] };
 
-class Pool {
-  constructor(max, map, blending, scene) {
-    this.max = max;
-    this.count = 0;
-    this.geo = new THREE.BufferGeometry();
-    this.pos = new Float32Array(max * 3);
-    this.col = new Float32Array(max * 4);
-    this.size = new Float32Array(max);
-    this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
-    this.geo.setAttribute('aColor', new THREE.BufferAttribute(this.col, 4).setUsage(THREE.DynamicDrawUsage));
-    this.geo.setAttribute('aSize', new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage));
-    this.uniforms = { uMap: { value: map }, uScale: { value: 500 } };
-    this.mat = new THREE.ShaderMaterial({
-      uniforms: this.uniforms,
-      vertexShader: VERT,
-      fragmentShader: FRAG,
-      transparent: true,
-      depthWrite: false,
-      blending,
-    });
-    this.points = new THREE.Points(this.geo, this.mat);
-    this.points.frustumCulled = false;
-    this.points.renderOrder = 5;
-    scene.add(this.points);
-    // sim arrays
-    this.p = [];
-    for (let i = 0; i < max; i++) {
-      this.p.push({
-        x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, ax: 0, ay: 0, az: 0,
-        life: 0, max: 1, s0: 1, s1: 1, r: 1, g: 1, b: 1, a: 1, drag: 0, fadeIn: 0,
-      });
+/**
+ * Mouvements Shift : [anneaux, rayon, couronne, gouttes, vitesse, dispersion, montée].
+ * vitesse < 0 : gouttes éjectées vers l'arrière du trajet.
+ */
+const MOVE = {
+  'volt-a': [2, .55, 0, 12, -4, 1.4, .6], 'volt-b': [1, .6, .7, 10, -5, 1.6, 2], 'volt-c': [1, .4, 0, 10, -3, 2.6, .4],
+  'perle-a': [2, .8, .9, 14, -3, 2, 1.6], 'perle-b': [2, .75, .5, 10, -1, 2, 3], 'perle-c': [1, .5, 0, 9, -5, 1, .5],
+  'atlas-a': [2, .95, .8, 16, -6, 2.2, 1], 'atlas-b': [2, 1, 1.1, 16, -2, 3.4, 2.4], 'atlas-c': [1, .6, 0, 10, -4, 1, -1],
+  'nimbus-a': [3, .6, 0, 8, -4, 1, .4], 'nimbus-b': [3, .7, .6, 14, -6, 1.2, 0], 'nimbus-c': [1, .6, 0, 6, -2, 1.6, .2],
+  'raja-a': [2, .6, 0, 12, -3, 1.6, .6], 'raja-b': [2, .5, .5, 9, -4, 1.4, .8], 'raja-c': [1, .5, .6, 11, -4, 1.6, 1.2],
+};
+
+const rnd = Math.random;
+const _c = new THREE.Color();
+
+/** Effets de combat : bassins fixes, aucune allocation en jeu, tout est opaque et disparaît en rétrécissant. */
+export class FX {
+  constructor(scene) {
+    this.water = new Water(scene);
+    this.beads = new Float32Array(MAX_BEADS * BEAD);
+    this.nBeads = 0;
+    this.bursts = new Float32Array(MAX_BURSTS * BURST);
+    this.nBursts = 0;
+    this.nextBurst = 0;
+    this.arcs = Array.from({ length: 12 }, () => ({ t: 1, dur: 1, a: new THREE.Vector3(), b: new THREE.Vector3(), seed: 0, r: 0, g: 0, b2: 0 }));
+    this.nextArc = 0;
+    /** Objets dessinés avec les effets : chacun expose draw(water, dt). */
+    this.sources = [];
+  }
+
+  /** Conservé pour l'appelant : la taille minimale à l'écran est gérée dans le shader. */
+  setScale() {}
+
+  /** Force un premier dessin de chaque lot pendant le préchargement (hors écran). */
+  prime(on) {
+    for (const b of this.water.batches) {
+      b.count = 0;
+      if (on) b.put(0, 0, 0, 0, 0, 1, 1e-4, 1e-4, 1e-4, 1, 1, 1);
+      b.flush();
     }
-  }
-
-  emit(o) {
-    if (this.count >= this.max) return null;
-    const q = this.p[this.count++];
-    q.x = o.x; q.y = o.y; q.z = o.z;
-    q.vx = o.vx || 0; q.vy = o.vy || 0; q.vz = o.vz || 0;
-    q.ax = o.ax || 0; q.ay = o.ay || 0; q.az = o.az || 0;
-    q.life = 0; q.max = o.life || 1;
-    q.s0 = o.s0 ?? 0.3; q.s1 = o.s1 ?? q.s0;
-    q.r = o.r ?? 1; q.g = o.g ?? 1; q.b = o.b ?? 1; q.a = o.a ?? 1;
-    q.drag = o.drag || 0;
-    q.fadeIn = o.fadeIn || 0;
-    return q;
-  }
-
-  update(dt) {
-    let n = 0;
-    for (let i = 0; i < this.count; i++) {
-      const q = this.p[i];
-      q.life += dt;
-      if (q.life >= q.max) continue;
-      const dk = Math.exp(-q.drag * dt);
-      q.vx = (q.vx + q.ax * dt) * dk;
-      q.vy = (q.vy + q.ay * dt) * dk;
-      q.vz = (q.vz + q.az * dt) * dk;
-      q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt;
-      if (n !== i) {
-        const t = this.p[n];
-        this.p[n] = q;
-        this.p[i] = t;
-      }
-      const k = q.life / q.max;
-      let alpha = q.a * (1 - k) * (1 - k * 0.3);
-      if (q.fadeIn > 0 && q.life < q.fadeIn) alpha *= q.life / q.fadeIn;
-      this.pos[n * 3] = q.x; this.pos[n * 3 + 1] = q.y; this.pos[n * 3 + 2] = q.z;
-      this.col[n * 4] = q.r; this.col[n * 4 + 1] = q.g; this.col[n * 4 + 2] = q.b; this.col[n * 4 + 3] = alpha;
-      this.size[n] = q.s0 + (q.s1 - q.s0) * k;
-      n++;
-    }
-    this.count = n;
-    this.geo.setDrawRange(0, n);
-    this.geo.attributes.position.needsUpdate = true;
-    this.geo.attributes.aColor.needsUpdate = true;
-    this.geo.attributes.aSize.needsUpdate = true;
-  }
-
-  clear() { this.count = 0; this.geo.setDrawRange(0, 0); }
-}
-
-function splatTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const g = c.getContext('2d');
-  g.fillStyle = '#fff';
-  let seed = 3;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  g.beginPath();
-  const N = 22;
-  for (let i = 0; i <= N; i++) {
-    const a = (i / N) * Math.PI * 2;
-    const r = 36 + rnd() * 18;
-    const x = 64 + Math.cos(a) * r, y = 64 + Math.sin(a) * r;
-    if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
-  }
-  g.closePath();
-  g.fill();
-  for (let i = 0; i < 12; i++) {
-    const a = rnd() * Math.PI * 2;
-    const d = 50 + rnd() * 12;
-    g.beginPath();
-    g.arc(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, 3 + rnd() * 6, 0, Math.PI * 2);
-    g.fill();
-  }
-  const t = new THREE.CanvasTexture(c);
-  return t;
-}
-
-/** Ink splats stuck to planet surfaces (instanced, shrink away after a while). */
-class Splats {
-  constructor(scene, max = 160) {
-    this.max = max;
-    const geo = new THREE.CircleGeometry(0.5, 16);
-    geo.rotateX(-Math.PI / 2);
-    const mat = new THREE.MeshStandardMaterial({
-      map: splatTexture(),
-      transparent: true,
-      alphaTest: 0.4,
-      roughness: 0.15,
-      metalness: 0,
-      polygonOffset: true,
-      polygonOffsetFactor: -3,
-      polygonOffsetUnits: -3,
-      depthWrite: false,
-    });
-    this.mesh = new THREE.InstancedMesh(geo, mat, max);
-    this.mesh.count = 0;
-    this.mesh.frustumCulled = false;
-    this.mesh.receiveShadow = true;
-    scene.add(this.mesh);
-    this.items = [];
-    this.next = 0;
-    this._m = new THREE.Matrix4();
-    this._q = new THREE.Quaternion();
-    this._s = new THREE.Vector3();
-    this._p = new THREE.Vector3();
-    this._c = new THREE.Color();
-  }
-
-  add(point, normal, color, size, planet) {
-    const it = {
-      local: planet ? point.clone().sub(planet.center) : point.clone(),
-      normal: normal.clone(),
-      planet,
-      size,
-      age: 0,
-      rot: Math.random() * Math.PI * 2,
-    };
-    const i = this.next;
-    this.next = (this.next + 1) % this.max;
-    this.items[i] = it;
-    this._c.set(color);
-    this.mesh.setColorAt(i, this._c);
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
-    this.mesh.count = Math.max(this.mesh.count, i + 1);
-  }
-
-  update(dt) {
-    const up = new THREE.Vector3(0, 1, 0);
-    const tw = new THREE.Quaternion();
-    for (let i = 0; i < this.items.length; i++) {
-      const it = this.items[i];
-      if (!it) continue;
-      it.age += dt;
-      const k = it.age < 0.12 ? it.age / 0.12 : it.age > 9 ? Math.max(0, 1 - (it.age - 9) / 2) : 1;
-      this._p.copy(it.local);
-      if (it.planet) this._p.add(it.planet.center);
-      this._p.addScaledVector(it.normal, 0.05);
-      this._q.setFromUnitVectors(up, it.normal);
-      tw.setFromAxisAngle(up, it.rot);
-      this._q.multiply(tw);
-      const s = Math.max(0.0001, it.size * k);
-      this._s.set(s, s, s);
-      this._m.compose(this._p, this._q, this._s);
-      this.mesh.setMatrixAt(i, this._m);
-      if (k <= 0) this.items[i] = null;
-    }
-    this.mesh.instanceMatrix.needsUpdate = true;
   }
 
   clear() {
-    this.items = [];
-    this.mesh.count = 0;
-    this.next = 0;
-  }
-}
-
-export class FX {
-  constructor(scene) {
-    this.scene = scene;
-    this.ink = new Pool(1400, softDotTexture(), THREE.NormalBlending, scene);
-    this.mist = new Pool(260, inkPuffTexture(), THREE.NormalBlending, scene);
-    this.splats = new Splats(scene);
-    this.pools = [this.ink, this.mist];
-    this._c = new THREE.Color();
+    this.nBeads = 0;
+    this.nBursts = 0;
+    for (const a of this.arcs) a.t = 1e9;
+    this.water.begin();
+    this.water.end();
   }
 
-  setScale(s) { for (const p of this.pools) p.uniforms.uScale.value = s; }
+  /* ------------------------------------------------------------ émetteurs */
+
+  _bead(x, y, z, vx, vy, vz, life, size, grav, c, body) {
+    if (this.nBeads >= MAX_BEADS) return;
+    const b = this.beads, o = this.nBeads++ * BEAD;
+    b[o] = x; b[o + 1] = y; b[o + 2] = z; b[o + 3] = vx; b[o + 4] = vy; b[o + 5] = vz;
+    b[o + 6] = 0; b[o + 7] = life; b[o + 8] = size; b[o + 9] = grav;
+    b[o + 10] = c[0]; b[o + 11] = c[1]; b[o + 12] = c[2]; b[o + 13] = body;
+  }
+
+  /** Une forme animée. Bassin plein : la plus ancienne est remplacée. */
+  _burst(kind, pos, d, life, r0, r1, h, c, body, speed = 0, delay = 0) {
+    let i;
+    if (this.nBursts < MAX_BURSTS) i = this.nBursts++;
+    else { i = this.nextBurst; this.nextBurst = (i + 1) % MAX_BURSTS; }
+    const b = this.bursts, o = i * BURST;
+    b[o] = kind; b[o + 1] = pos.x; b[o + 2] = pos.y; b[o + 3] = pos.z;
+    b[o + 4] = d.x; b[o + 5] = d.y; b[o + 6] = d.z;
+    b[o + 7] = 0; b[o + 8] = life; b[o + 9] = r0; b[o + 10] = r1; b[o + 11] = h;
+    b[o + 12] = c[0]; b[o + 13] = c[1]; b[o + 14] = c[2]; b[o + 15] = body;
+    b[o + 16] = speed; b[o + 17] = delay; b[o + 18] = rnd() * 6.28;
+  }
+
+  _rgb(color) { _c.set(color); this._tint ??= [1, 1, 1]; this._tint[0] = _c.r; this._tint[1] = _c.g; this._tint[2] = _c.b; return this._tint; }
+
+  /** Gouttes en gerbe autour de `d`. */
+  _spray(pos, d, n, speed, spread, size, life, grav, c, body) {
+    for (let i = 0; i < n; i++) {
+      const k = speed * (.45 + rnd() * .75), s = speed * spread;
+      this._bead(pos.x, pos.y, pos.z,
+        d.x * k + (rnd() - .5) * s, d.y * k + (rnd() - .5) * s, d.z * k + (rnd() - .5) * s,
+        life * (.6 + rnd() * .6), size * (.55 + rnd() * .8), grav, c, body);
+    }
+  }
+
+  /** Goutte abandonnée par un projectile ; on économise quand le bassin se remplit. */
+  shed(pos, vel, size) {
+    if (this.nBeads > MAX_BEADS * .6) return;
+    this._bead(pos.x, pos.y, pos.z, vel.x * .1 + rnd() - .5, vel.y * .1 + rnd() - .3, vel.z * .1 + rnd() - .5,
+      .16 + rnd() * .14, size, 9, rnd() < .35 ? FOAM : WATER, 1);
+  }
+
+  /* ----------------------------------------------------- interface du jeu */
+
+  muzzle(pos, dir, color, type) {
+    const [r, n, rings] = MUZZLE[type] || MUZZLE[5];
+    for (let i = 0; i < rings; i++) this._burst(RING, pos, dir, .1 + i * .05, r * .35, r * (1 - i * .25), 0, i ? this._rgb(color) : WATER, i ? .8 : 0, 3 + i * 3);
+    this._burst(SPIKE, pos, dir, .07, r * .32, r * .2, r * 3, FOAM, 1, 2);
+    this._spray(pos, dir, n, 5, .9, r * .16, .16, 6, WATER, 0);
+  }
+
+  impact(pos, normal, color, type) {
+    const [r, n, speed, rings, high] = IMPACT[type] || IMPACT[5];
+    this._burst(CROWN, pos, normal, .24 + r * .12, r * .45, r * 1.15, r * high * 1.35, WATER, 0);
+    for (let i = 0; i < rings; i++)
+      this._burst(RING, pos, normal, .26 + r * .12, r * .3, r * (1.5 + i * .55), 0, i % 2 ? this._rgb(color) : WATER, i % 2 ? .85 : 0, .25, i * .05);
+    this._spray(pos, normal, n, speed, 1.1, .035 + r * .055, .34, 15, WATER, 0);
+    this._spray(pos, normal, 1 + (n >> 2), speed * 1.1, 1.2, .03 + r * .04, .3, 15, FOAM, 1);
+    if (type === 6) for (let i = 0; i < 10; i++) {
+      // Éclatement radial du Homard : langues d'eau dans toutes les directions libres.
+      const a = i * .6283 + rnd() * .3, up = .25 + rnd() * .7;
+      this._radial(pos, normal, a, up, .3, .17, .95, WATER, 0, 6);
+    }
+  }
+
+  /** Touche sur un poulpe : étoile blanche nette et gouttes à la couleur touchée, jamais de couronne. */
+  hitBody(pos, dir, color) {
+    _back.copy(dir).negate();
+    for (let i = 0; i < 6; i++) this._radial(pos, _back, i * 1.047 + rnd() * .5, .35, .15, .075, .62, FOAM, 1, 3);
+    const c = this._rgb(color);
+    this._burst(RING, pos, _back, .15, .1, .42, 0, FOAM, 1);
+    this._spray(pos, _back, 6, 5, 1.3, .06, .3, 13, c, 1);
+  }
+
+  /** Langue d'eau inclinée de `lift` par rapport au plan de normale `n`, à l'angle `a`. */
+  _radial(pos, n, a, lift, life, r, len, c, body, speed) {
+    if (Math.abs(n.y) < .9) _t1.set(n.z, 0, -n.x); else _t1.set(0, -n.z, n.y);
+    _t1.normalize();
+    _t2.crossVectors(n, _t1);
+    _dir.copy(n).multiplyScalar(lift).addScaledVector(_t1, Math.cos(a)).addScaledVector(_t2, Math.sin(a)).normalize();
+    this._burst(SPIKE, pos, _dir, life * (.8 + rnd() * .4), r, r * .5, len, c, body, speed);
+  }
+
+  /** Élimination : le poulpe éclate en gouttes à sa couleur, écume et anneaux. */
+  ko(pos, up, color) {
+    const c = this._rgb(color);
+    for (let i = 0; i < 46; i++) {
+      const u = rnd() * 2 - 1, a = rnd() * 6.283, s = Math.sqrt(1 - u * u), k = 3.2 + rnd() * 5.2;
+      const x = s * Math.cos(a), z = s * Math.sin(a), big = i < 14;
+      this._bead(pos.x + x * .3, pos.y + u * .3, pos.z + z * .3, x * k + up.x * 2.2, u * k + up.y * 2.2, z * k + up.z * 2.2,
+        .42 + rnd() * .45, big ? .17 + rnd() * .13 : .05 + rnd() * .07, 14, i % 5 === 4 ? FOAM : c, 1);
+    }
+    for (let i = 0; i < 8; i++) this._radial(pos, up, i * .785 + rnd() * .3, .3 + rnd() * .5, .34, .15, 1.15, i % 2 ? c : FOAM, 1, 5);
+    this._burst(RING, pos, up, .36, .3, 1.9, 0, FOAM, 1);
+    this._burst(RING, pos, up, .44, .2, 1.45, 0, c, 1, 1.5, .06);
+  }
+
+  move(id, phase, pos, dir, color) {
+    const m = MOVE[id];
+    if (!m) return;
+    const [rings, r, crown, n, speed, spread, lift] = m, k = phase ? .7 : 1, c = this._rgb(color);
+    for (let i = 0; i < rings; i++) this._burst(RING, pos, dir, .24 + i * .06, r * .4, r * k * (1.25 - i * .18), 0, i ? c : WATER, i ? .8 : 0, speed * (.4 + i * .5), i * .05);
+    if (crown) this._burst(CROWN, _t1.copy(pos).addScaledVector(UP, -.45), UP, .32, r * .5, r * 1.3 * k, crown * .7, WATER, 0);
+    for (let i = 0; i < n * k; i++) {
+      const s = speed * (.4 + rnd() * .8);
+      this._bead(pos.x, pos.y - .2, pos.z, dir.x * s + (rnd() - .5) * spread * 2, dir.y * s + lift + (rnd() - .5) * spread, dir.z * s + (rnd() - .5) * spread * 2,
+        .25 + rnd() * .25, .05 + rnd() * .06, 11, i % 3 ? WATER : c, i % 3 ? 0 : 1);
+    }
+  }
+
+  spawn(pos, up, color) {
+    const c = this._rgb(color);
+    _t1.copy(pos).addScaledVector(up, -.5);
+    for (let i = 0; i < 3; i++) this._burst(RING, _t1, up, .55, .95, .5, 0, i === 1 ? c : WATER, i === 1 ? .9 : 0, 3.4, i * .11);
+    this._burst(CROWN, _t1, up, .42, .5, 1.05, .9, WATER, 0);
+    this.bubblesAt(pos, up, 14);
+  }
+
+  land(pos, up, k = .5) {
+    const s = .35 + Math.min(1, Math.max(0, k)) * .75;
+    this._burst(RING, pos, up, .26, s * .4, s * 1.25, 0, WATER, 0, .2);
+    if (k > .3) this._burst(CROWN, pos, up, .26, s * .5, s, s * .45, WATER, 0);
+    this._spray(pos, up, 3 + Math.round(6 * s), 2.6 * s + 1, 1.6, .05, .28, 13, WATER, 0);
+  }
+
+  /** Filament de l'Anguille entre deux cibles. */
+  arc(from, to, color) {
+    const a = this.arcs[this.nextArc], c = this._rgb(color);
+    this.nextArc = (this.nextArc + 1) % this.arcs.length;
+    a.a.copy(from); a.b.copy(to);
+    a.t = 0; a.dur = .3; a.seed = rnd() * 100;
+    a.r = c[0]; a.g = c[1]; a.b2 = c[2];
+  }
+
+  splash(pos, normal, color, count = 12, speed = 7) {
+    this._spray(pos, normal, count, speed, 1.2, .06, .32, 14, this._rgb(color), .7);
+  }
+  cloud(pos, dir, color, count = 10, spread = 1, size = 1.4) {
+    this._spray(pos, dir, count, 2 + spread, 1.6, .07 * size, .35, 4, this._rgb(color), 1);
+  }
+  explosion(pos, normal, color, radius = 4) {
+    this._burst(CROWN, pos, normal, .4, radius * .2, radius * .5, radius * .4, WATER, 0);
+    this._burst(RING, pos, normal, .4, radius * .15, radius * .8, 0, this._rgb(color), .8);
+    this._spray(pos, normal, 26, 9, 1.2, .1, .5, 14, WATER, 0);
+  }
+  sparkle(pos, color, count = 8, speed = 3) {
+    this._spray(pos, UP, count, speed, 2, .035, .26, 3, this._rgb(color), .8);
+  }
+  bubblesAt(pos, up, count = 8, spread = 1) {
+    for (let i = 0; i < count; i++) this._bead(pos.x + (rnd() - .5) * spread, pos.y + (rnd() - .5) * spread, pos.z + (rnd() - .5) * spread,
+      up.x * 1.2 + (rnd() - .5) * .8, up.y * (1 + rnd() * 1.6), up.z * 1.2 + (rnd() - .5) * .8, .45 + rnd() * .5, .03 + rnd() * .05, -2, i % 3 ? WATER : FOAM, i % 3 ? 0 : 1);
+  }
+
+  /* ------------------------------------------------------- mise à jour */
 
   update(dt) {
-    for (const p of this.pools) p.update(dt);
-    this.splats.update(dt);
+    const w = this.water;
+    w.begin();
+    this._drawBeads(dt, w.bead);
+    this._drawBursts(dt, w);
+    this._drawArcs(dt, w.bead);
+    for (const s of this.sources) s.draw(w, this, dt);
+    w.end();
   }
 
-  clear() { for (const p of this.pools) p.clear(); this.splats.clear(); }
-
-  /** Droplets spraying out of an impact. */
-  splash(pos, normal, color, count = 12, speed = 7, grav = null) {
-    const c = this._c.set(color);
-    for (let i = 0; i < count; i++) {
-      const rx = Math.random() * 2 - 1, ry = Math.random() * 2 - 1, rz = Math.random() * 2 - 1;
-      const vx = normal.x * speed * (0.4 + Math.random()) + rx * speed * 0.6;
-      const vy = normal.y * speed * (0.4 + Math.random()) + ry * speed * 0.6;
-      const vz = normal.z * speed * (0.4 + Math.random()) + rz * speed * 0.6;
-      this.ink.emit({
-        x: pos.x, y: pos.y, z: pos.z, vx, vy, vz,
-        ax: grav ? grav.x : 0, ay: grav ? grav.y : 0, az: grav ? grav.z : 0,
-        life: 0.12 + Math.random() * 0.16, s0: 0.055 + Math.random() * 0.05, s1: 0.01,
-        r: c.r, g: c.g, b: c.b, a: 1, drag: 1.5,
-      });
+  _drawBeads(dt, batch) {
+    const b = this.beads, drag = Math.exp(-1.6 * dt);
+    for (let i = 0; i < this.nBeads; i++) {
+      const o = i * BEAD;
+      if ((b[o + 6] += dt) >= b[o + 7]) { // échange avec la dernière
+        const last = --this.nBeads * BEAD;
+        if (last !== o) b.copyWithin(o, last, last + BEAD);
+        i--;
+        continue;
+      }
+      const vx = b[o + 3] *= drag, vy = b[o + 4] = b[o + 4] * drag - b[o + 9] * dt, vz = b[o + 5] *= drag;
+      b[o] += vx * dt; b[o + 1] += vy * dt; b[o + 2] += vz * dt;
+      const speed = Math.hypot(vx, vy, vz), k = b[o + 6] / b[o + 7], s = b[o + 8] * (1 - k * k);
+      const stretch = 1 + Math.min(1.7, speed * .13);
+      const n = speed > .01 ? 1 / speed : 0;
+      batch.put(b[o], b[o + 1], b[o + 2], n ? vx * n : 0, n ? vy * n : 1, n ? vz * n : 0, s, s, s * stretch,
+        b[o + 10], b[o + 11], b[o + 12], b[o + 13]);
     }
   }
 
-  /** Dark ink cloud (dash, death). */
-  cloud(pos, dir, color, count = 10, spread = 1, size = 1.4) {
-    const c = this._c.set(color).multiplyScalar(0.35);
-    for (let i = 0; i < count; i++) {
-      this.mist.emit({
-        x: pos.x + (Math.random() - 0.5) * spread * 0.6,
-        y: pos.y + (Math.random() - 0.5) * spread * 0.6,
-        z: pos.z + (Math.random() - 0.5) * spread * 0.6,
-        vx: dir.x * (2 + Math.random() * 4) + (Math.random() - 0.5) * 2 * spread,
-        vy: dir.y * (2 + Math.random() * 4) + (Math.random() - 0.5) * 2 * spread,
-        vz: dir.z * (2 + Math.random() * 4) + (Math.random() - 0.5) * 2 * spread,
-        life: 0.2 + Math.random() * 0.2, s0: size * (0.6 + Math.random() * 0.5), s1: size * (2 + Math.random()),
-        r: c.r, g: c.g, b: c.b, a: 0.32, drag: 2.5,
-      });
+  _drawBursts(dt, w) {
+    const b = this.bursts;
+    for (let i = 0; i < this.nBursts; i++) {
+      const o = i * BURST;
+      if (b[o + 17] > 0) { b[o + 17] -= dt; continue; }
+      if ((b[o + 7] += dt) >= b[o + 8]) {
+        const last = --this.nBursts * BURST;
+        if (last !== o) b.copyWithin(o, last, last + BURST);
+        i--;
+        continue;
+      }
+      const kind = b[o], k = b[o + 7] / b[o + 8], out = 1 - (1 - k) * (1 - k);
+      const dx = b[o + 4], dy = b[o + 5], dz = b[o + 6], go = b[o + 16] * b[o + 7];
+      const x = b[o + 1] + dx * go, y = b[o + 2] + dy * go, z = b[o + 3] + dz * go;
+      const r = b[o + 9] + (b[o + 10] - b[o + 9]) * out, cr = b[o + 12], cg = b[o + 13], cb = b[o + 14], body = b[o + 15];
+      if (kind === RING) w.ring.put(x + dx * .02, y + dy * .02, z + dz * .02, dx, dy, dz, r, r, r, cr, cg, cb, body, 0, 1.15 * (1 - k) * Math.min(1, .5 / r) + .02, b[o + 18]);
+      else if (kind === CROWN) w.crown.put(x, y, z, dx, dy, dz, r, r, b[o + 11] * Math.sin(Math.PI * Math.pow(Math.min(1, k * .92 + .08), .62)) + .001, cr, cg, cb, body, 0, 1 - k * k, b[o + 18]);
+      else { // langue : la goutte s'allonge puis s'amincit, base au point d'origine
+        const len = b[o + 11] * out, thin = r * (1 - k * k);
+        w.drop.put(x + dx * len * .82, y + dy * len * .82, z + dz * len * .82, dx, dy, dz, thin, thin, len, cr, cg, cb, body);
+      }
     }
   }
 
-  // Simulation hooks for cosmetic effects disabled in the combat renderer.
-  bubblesAt() {}
-  sparkle() {}
-  trail() {}
-  wellSwirl() {}
-
-  /** Big ink explosion. */
-  explosion(pos, normal, color, radius = 4, grav = null) {
-    this.splash(pos, normal, color, 40, 12, grav);
-    this.cloud(pos, normal, color, 18, radius * 0.6, 2.2);
+  _drawArcs(dt, batch) {
+    const N = 12;
+    for (const a of this.arcs) {
+      if (a.t >= a.dur) continue;
+      a.t += dt;
+      const k = Math.min(1, a.t / a.dur), reach = Math.min(1, k * 4), r = .055 * (1 - k * k);
+      const lx = a.b.x - a.a.x, ly = a.b.y - a.a.y, lz = a.b.z - a.a.z, flat = 1 / (Math.hypot(lx, lz) || 1);
+      let px = a.a.x, py = a.a.y, pz = a.a.z;
+      for (let i = 1; i <= N * reach; i++) {
+        const u = i / N, amp = .2 * Math.sin(Math.PI * u) * (i % 2 ? 1 : -1);
+        const j = amp * (.6 + .4 * Math.sin(a.seed + i * 5.1 + a.t * 40));
+        const x = a.a.x + lx * u + lz * flat * j, y = a.a.y + ly * u + j * .9, z = a.a.z + lz * u - lx * flat * j;
+        const ex = x - px, ey = y - py, ez = z - pz, len = Math.hypot(ex, ey, ez) || 1;
+        batch.put((x + px) / 2, (y + py) / 2, (z + pz) / 2, ex / len, ey / len, ez / len, r, r, len * .62, a.r, a.g, a.b2, i % 3 ? 0 : .8);
+        px = x; py = y; pz = z;
+      }
+    }
   }
 }
+
+const UP = new THREE.Vector3(0, 1, 0);
+const _back = new THREE.Vector3(), _t1 = new THREE.Vector3(), _t2 = new THREE.Vector3(), _dir = new THREE.Vector3();

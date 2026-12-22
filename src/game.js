@@ -246,12 +246,11 @@ export class Game {
         show(model.bubble,true);
         show(model.drops,true);
       }
-      for(const shot of this.projectiles.group.children)show(shot,true);
       // Exercise draw paths that otherwise first appear on a hook, hit or KO.
-      // Empty effect pools have a zero draw range, so compileAsync alone misses
+      // Empty effect batches draw nothing, so compileAsync alone misses
       // the driver work triggered by the first real draw.
       for(const c of this.combatants)if(c.rope)show(c.rope.mesh,true);
-      for(const pool of this.fx.pools)pool.geo.setDrawRange(0,1);
+      this.fx.prime(true);
       this.scene.traverseVisible(o=>{
         if(o.frustumCulled && (o.isMesh||o.isSprite)){
           culled.push(o);
@@ -267,7 +266,7 @@ export class Game {
       r.getContext().flush();
       this.actorsPrimed=true;
     }finally{
-      for(const pool of this.fx.pools)pool.geo.setDrawRange(0,pool.count);
+      this.fx.prime(false);
       for(const o of culled)o.frustumCulled=true;
       for(const [node,visible] of nodes)node.visible=visible;
       r.setRenderTarget(previous);
@@ -444,8 +443,7 @@ export class Game {
       this.ui.hud.death(null);
       this.audio.play('respawn');
     }
-    if (this.fx.spawn) this.fx.spawn(c.body.pos, s.up, c.color);
-    else if (c.isLocal) this.fx.bubblesAt(c.body.pos, s.up, 14, 1);
+    this.fx.spawn(c.body.pos, s.up, c.color);
   }
 
   /* =============================================================== title */
@@ -510,7 +508,6 @@ export class Game {
     if (spawnBots) this._addBots(opts.bots, opts.difficulty);
     this._spawn(this.local);
     if(this.range)this._setupRange();
-    this.projectiles.prepare(this.teamColors);
     this._warmShaders();
     this._primeActors();
     this.timeLeft = TUNE.matchTime;
@@ -766,10 +763,9 @@ export class Game {
   _deathFx(c) {
     const p = c.renderPos;
     // le modèle éclate un tiers de seconde après le coup : les gouttes partent à cet instant
-    if (this.fx.ko && !(c.model && 'onBurst' in c.model)) this.fx.ko(p, c.body.up, c.color);
-    else if (!this.fx.ko) this.fx.cloud(p, c.body.up, 0xb3cad7, 6, .45, .36);
+    if (!(c.model && 'onBurst' in c.model)) this.fx.ko(p, c.body.up, c.color);
     c.model?.die(c.lastHitDir);
-    if (!c.isLocal) this._sound('ko', 'death', { position: p, volume: 0.7 });
+    this.audio.play('ko', c.isLocal ? {} : { position: p });
   }
 
   /* ============================================================ weapons */
@@ -816,45 +812,10 @@ export class Game {
     }
   }
 
-  /** Décalage entre l'œil, d'où part le vrai rayon, et la bouche visible du canon. */
-  _barrelOffset(c, weapon, pos) {
-    const side = weapon === 0 ? c.barrel : 0;
-    const out = new THREE.Vector3(NaN, 0, 0);
-    if (!c.isLocal) {
-      if (!c.model?.muzzleWorld || !c.model.root.visible) return null;
-      c.model.muzzleWorld(out, side);
-      out.sub(pos);
-      return out.lengthSq() < 9 ? out : null; // faux aussi pour NaN
-    }
-    const vm = this.viewmodel;
-    if (vm.muzzleWorld) {
-      vm.muzzleWorld(this.camera, out, side);
-      out.sub(this.camera.position);
-      return out.lengthSq() < 9 ? out : null;
-    }
-    const muzzle = vm.weapons[vm.shown]?.muzzle;
-    if (!muzzle) return null;
-    muzzle.getWorldPosition(out);
-    if (weapon === 0 && !vm.alt) out.x = -Math.abs(out.x);
-    const ratio = Math.tan(this.camera.fov * Math.PI / 360) / Math.tan(vm.camera.fov * Math.PI / 360);
-    out.x *= ratio;
-    out.y *= ratio;
-    return out.applyQuaternion(this.camera.quaternion);
-  }
-
   _launch(c, weapon, pos, vel, charge) {
     if (!MAIN_WEAPONS.includes(weapon)) return;
-    const w = WEAPONS[weapon];
-    const barrel = this._barrelOffset(c, weapon, pos);
-    if (weapon === 0) c.barrel ^= 1;
-    for (let i = 0; i < (weapon===10?3:w.fan || 1); i++) {
-      const v = vel.clone();
-      if(weapon===10)v.applyAxisAngle(c.body.up,(i-1)*.025);
-      if (w.fan) v.applyAxisAngle(c.body.up, (i / (w.fan - 1) - .5) * w.fanAngle);
-      this.projectiles.spawn({ owner: c.id, team: c.team, weapon, pos, vel: v, color: c.color, barrel, charge,delay:weapon===10?i*.075:0 });
-    }
+    this.projectiles.launch(c, weapon, pos, vel, charge);
     c.model?.fire(weapon);
-    this.audio.play(w.sound, c.isLocal ? {} : { position: pos, volume: .6 });
   }
 
   _weapons(c, input, edge, h) {

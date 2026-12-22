@@ -4,6 +4,8 @@
 // Spatialisation optionnelle des sfx : opts.position → PannerNode HRTF + setListener().
 
 const MAX_VOICES = 24;      // polyphonie sfx (un appel à play() = une voix)
+const MAX_HRTF = 6;         // voix spatialisées en binaural (coûteux) ; au-delà, simple panoramique
+const HEARING = 52;         // m : au-delà, un effet ordinaire n'est pas joué
 const LOOKAHEAD = 0.15;     // s de planification à l'avance
 const TICK_MS = 25;         // période de l'ordonnanceur
 const XFADE = 1.6;          // s de fondu enchaîné entre deux musiques
@@ -199,7 +201,9 @@ export class AudioEngine {
     this._wantMood = null;     // musique demandée avant init()
     this._track = null;        // piste musicale courante
     this._timer = null;
-    this._voices = 0;
+    this._voices = [];         // voix en cours, de la plus ancienne à la plus récente
+    this._hrtf = 0;
+    this._ear = { x: 0, y: 0, z: 0 };
     this._last = Object.create(null); // anti-rafale par nom d'effet
     this._amb = null;
     this._bubT = 1;
@@ -324,6 +328,9 @@ export class AudioEngine {
     this.sfxBus.connect(this.master);
     this.sfxRevBus = gain(this._vol.sfx * SFX_GAIN);
     this.sfxRevBus.connect(this.reverb);
+    // Sous-bus des effets ordinaires : s'efface un instant sous le signal d'élimination.
+    this.duck = gain(1);
+    this.duck.connect(this.sfxBus);
 
     // Ambiance sous-marine (suit le volume sfx).
     this.ambBus = gain(this._vol.sfx);
@@ -395,6 +402,7 @@ export class AudioEngine {
     try {
       const l = this.ctx.listener;
       if (isVec(position)) {
+        this._ear.x = position.x; this._ear.y = position.y; this._ear.z = position.z;
         if (l.positionX) {
           l.positionX.value = position.x; l.positionY.value = position.y; l.positionZ.value = position.z;
         } else if (l.setPosition) l.setPosition(position.x, position.y, position.z);
@@ -430,6 +438,7 @@ export class AudioEngine {
   // Déconnecte tout quand la source se termine (pas de fuite de nœuds).
   _finish(v, src, nodes) {
     v.n++;
+    v.srcs?.push(src);
     src.onended = () => {
       for (const n of nodes) { try { n.disconnect(); } catch (e) { /* ignoré */ } }
       if (--v.n === 0 && v.end) v.end();
@@ -563,16 +572,23 @@ export class AudioEngine {
 
   // Une voix sfx = gain de sortie (volume) [→ PannerNode 3D] → bus sfx, + envoi réverb.
   // Tout est libéré quand la dernière source de la voix se termine.
-  _voice(volume, wet, position) {
-    if (this._voices >= MAX_VOICES) return null;
+  // Polyphonie pleine : la voix la moins prioritaire (à égalité, la plus ancienne) cède sa place.
+  _voice(volume, wet, position, prio) {
+    if (this._voices.length >= MAX_VOICES) {
+      let victim = null;
+      for (const o of this._voices) if (o.prio <= prio && (!victim || o.prio < victim.prio)) victim = o;
+      if (!victim) return null;
+      this._cut(victim);
+    }
     const ctx = this.ctx;
     const out = ctx.createGain();
     out.gain.value = volume;
     const nodes = [out];
-    let tail = out;
+    let tail = out, binaural = false;
     if (isVec(position) && ctx.createPanner) {
       const p = ctx.createPanner();
-      p.panningModel = 'HRTF';
+      binaural = prio >= 2 && this._hrtf < MAX_HRTF;
+      p.panningModel = binaural ? 'HRTF' : 'equalpower';
       p.distanceModel = 'inverse';
       p.refDistance = 4;
       p.maxDistance = 80;
@@ -584,7 +600,7 @@ export class AudioEngine {
       nodes.push(p);
       tail = p;
     }
-    tail.connect(this.sfxBus);
+    tail.connect(prio >= 5 ? this.sfxBus : this.duck);
     if (wet > 0) { // envoi pris après le panner : la réverb s'atténue aussi avec la distance
       const send = ctx.createGain();
       send.gain.value = wet;
@@ -592,19 +608,39 @@ export class AudioEngine {
       send.connect(this.sfxRevBus);
       nodes.push(send);
     }
-    this._voices++;
-    return {
-      out, n: 0,
+    if (binaural) this._hrtf++;
+    const v = {
+      out, n: 0, prio, srcs: [],
+      release: () => { // rend la place une seule fois, que la voix finisse ou soit coupée
+        const i = this._voices.indexOf(v);
+        if (i < 0) return;
+        this._voices.splice(i, 1);
+        if (binaural) this._hrtf--;
+      },
       end: () => {
         for (const n of nodes) { try { n.disconnect(); } catch (e) { /* ignoré */ } }
-        this._voices--;
+        v.release();
       },
     };
+    this._voices.push(v);
+    return v;
+  }
+
+  // Coupe une voix en 15 ms, sans clic ; ses nœuds se libèrent à la fin de ses sources.
+  _cut(v) {
+    const t = this.ctx.currentTime;
+    v.release();
+    try {
+      v.out.gain.setValueAtTime(v.out.gain.value, t);
+      v.out.gain.linearRampToValueAtTime(0, t + 0.015);
+      for (const src of v.srcs) src.stop(t + 0.02);
+    } catch (e) { /* ignoré */ }
   }
 
   // ─────────────────────────── Effets ───────────────────────────
 
-  // opts : { volume = 1, pitch = 1, position?: {x,y,z}, delay = 0 (s) } + options propres à l'effet.
+  // opts : { volume = 1, pitch = 1, position?: {x,y,z}, delay = 0 (s), prio } + options propres à l'effet.
+  // prio : 5 élimination et séries, 4 dégâts reçus et KO, 3 mes actions, 2 tirs adverses, 1 et 0 décor.
   play(name, opts = {}) {
     if (!this._ok) return;
     const def = SFX[name];
@@ -613,19 +649,49 @@ export class AudioEngine {
       this._resume();
       const o = opts || {};
       const now = this.ctx.currentTime + clamp(Number.isFinite(o.delay) ? o.delay : 0, 0, 10);
-      if (def.gap) { // anti-rafale
-        const last = this._last[name];
+      const prio = Number.isFinite(o.prio) ? o.prio : def.prio ?? (o.position ? 1 : 3);
+      if (isVec(o.position) && prio < 4) {
+        const e = this._ear;
+        if (Math.hypot(o.position.x - e.x, o.position.y - e.y, o.position.z - e.z) > HEARING) return;
+      }
+      if (def.gap) { // anti-rafale, compté à part pour mes sons et ceux des autres
+        const key = o.position ? name + '@' : name;
+        const last = this._last[key];
         if (last !== undefined && Math.abs(now - last) < def.gap) return;
-        this._last[name] = now;
+        this._last[key] = now;
       }
       const volume = clamp(Number.isFinite(o.volume) ? o.volume : 1, 0, 2);
       if (volume <= 0) return;
-      const pitch = clamp(Number.isFinite(o.pitch) ? o.pitch : 1, 0.25, 4);
-      const v = this._voice(volume, def.wet, o.position);
+      const pitch = clamp(Number.isFinite(o.pitch) ? o.pitch : 1, 0.25, 4) * (def.vary ? rnd(0.97, 1.03) : 1);
+      const v = this._voice(volume * (def.gain ?? 1), def.wet, o.position, prio);
       if (!v) return;
+      if (def.duck) this._duckOthers(def.duck);
       def.fn(this, v, now + 0.004, pitch, o);
       if (v.n === 0) v.end(); // sécurité : rien n'a été créé
     } catch (e) { /* un son raté ne doit jamais casser le jeu */ }
+  }
+
+  // Baisse brièvement les effets ordinaires (−8 dB environ) sous un signal prioritaire.
+  _duckOthers(seconds) {
+    const t = this.ctx.currentTime, g = this.duck.gain;
+    g.cancelScheduledValues(t);
+    g.setTargetAtTime(0.4, t, 0.012);
+    g.setTargetAtTime(1, t + seconds, 0.09);
+  }
+
+  // Tir en couches : clic sec, pression grave, souffle filtré, claquement humide, bulles.
+  _shot(v, t, p, L) {
+    const [cf, cp] = L.clic;
+    this._noise(v, t, { type: 'highpass', f: cf * p, dur: 0.012, peak: cp, attack: 0.002 });
+    this._tone(v, t, { type: 'triangle', f: cf * 0.5 * p, f1: cf * 0.2 * p, dur: 0.018, peak: cp * 0.6, attack: 0.002 });
+    const [gf, gf1, gd, gp] = L.grave;
+    this._tone(v, t, { f: gf * p, f1: gf1 * p, dur: gd, peak: gp, attack: 0.003 });
+    const [sf, sf1, q, sd, sp] = L.souffle;
+    this._noise(v, t + 0.004, { type: 'bandpass', f: sf * p, f1: sf1 * p, q, dur: sd, peak: sp, attack: 0.004 });
+    const [hd, hf, hf1, hl, hp] = L.humide;
+    this._noise(v, t + hd, { type: 'bandpass', f: hf * p, f1: hf1 * p, q: 2.2, dur: hl, peak: hp, attack: 0.003 });
+    this._tone(v, t + hd, { f: hf * 0.42 * p, f1: hf * 0.95 * p, dur: hl * 0.8, peak: hp * 0.5, attack: 0.004 });
+    for (let i = 0; i < (L.bulles || 0); i++) this._bubble(v, t + hd + 0.04 + i * rnd(0.03, 0.05), rnd(480, 1050) * p, 0.05, rnd(-0.4, 0.4));
   }
 
   // ─────────────────────── Ambiance sous-marine ───────────────────────
@@ -1020,7 +1086,60 @@ export class AudioEngine {
 // ─────────────────────── Table des effets ───────────────────────
 // fn(moteur, voix, t, pitch, opts) ; wet = envoi réverb ; gap = intervalle minimal (s).
 
-const PEARL_BASE = 523.25; // do5
+// Recettes de tir. clic [Hz, niveau] ; grave [Hz, Hz fin, s, niveau] ;
+// souffle [Hz, Hz fin, Q, s, niveau] ; humide [retard s, Hz, Hz fin, s, niveau].
+const TIRS = {
+  requin: { gain: 1.68, clic: [5200, 0.2], grave: [240, 95, 0.05, 0.34], souffle: [2700, 900, 1.1, 0.055, 0.4], humide: [0.022, 1500, 700, 0.045, 0.24] },
+  dauphins: { gain: 1.35, clic: [4300, 0.22], grave: [310, 120, 0.075, 0.36], souffle: [1900, 620, 1.4, 0.08, 0.4], humide: [0.034, 2100, 1100, 0.06, 0.26] },
+  manta: { gain: 0.98, clic: [3000, 0.24], grave: [170, 58, 0.17, 0.46], souffle: [3000, 420, 0.8, 0.24, 0.42], humide: [0.05, 1100, 480, 0.12, 0.3], bulles: 4 },
+  espadon: { gain: 0.84, clic: [6200, 0.34], grave: [150, 44, 0.24, 0.5], souffle: [4600, 1300, 3.2, 0.3, 0.42], humide: [0.06, 1800, 600, 0.1, 0.2] },
+  homard: { gain: 0.66, clic: [2200, 0.26], grave: [120, 36, 0.32, 0.62], souffle: [900, 180, 0.8, 0.3, 0.46], humide: [0.07, 760, 330, 0.16, 0.34], bulles: 3 },
+  resonance: { gain: 1.12, clic: [4800, 0.2], grave: [200, 74, 0.12, 0.36], souffle: [2200, 760, 2.4, 0.11, 0.3], humide: [0.03, 1300, 900, 0.08, 0.2] },
+  anguille: { gain: 1.41, clic: [5600, 0.24], grave: [190, 82, 0.09, 0.34], souffle: [3300, 1500, 2, 0.12, 0.3], humide: [0.028, 2500, 1200, 0.07, 0.24] },
+  eclipse: { gain: 0.56, clic: [2600, 0.2], grave: [130, 52, 0.28, 0.44], souffle: [700, 2100, 2.6, 0.28, 0.32], humide: [0.05, 950, 1500, 0.12, 0.2] },
+  hippocampe: { gain: 1.84, clic: [3800, 0.2], grave: [340, 150, 0.06, 0.32], souffle: [1700, 800, 2.2, 0.06, 0.3], humide: [0.02, 1200, 2200, 0.055, 0.3] },
+};
+// Signature propre à quelques armes, par-dessus les couches communes.
+const TIRS_PLUS = {
+  espadon: (e, v, t, p, c) => e._tone(v, t + 0.015, { f: (1900 + 900 * c) * p, f1: 700 * p, dur: 0.2 + 0.2 * c, peak: 0.05 + 0.05 * c, attack: 0.01 }),
+  resonance: (e, v, t, p) => { e._tone(v, t, { f: 660 * p, dur: 0.24, peak: 0.12, attack: 0.004 }); e._tone(v, t, { f: 668 * p, dur: 0.24, peak: 0.1, attack: 0.004 }); },
+  anguille: (e, v, t, p) => e._noise(v, t, { type: 'bandpass', f: 3900 * p, f1: 2200 * p, q: 3, dur: 0.13, peak: 0.24, am: 95, am1: 48 }),
+  eclipse: (e, v, t, p) => e._tone(v, t, { f: 210 * p, f1: 330 * p, dur: 0.34, peak: 0.16, attack: 0.03, release: 0.14, vib: 16, vibRate: 13 }),
+};
+
+// Mouvements Shift : [souffle Hz début, milieu, fin, durée, niveau, note début, note fin, coups].
+const MOVES = {
+  'volt-a': [700, 2600, 900, 0.22, 0.3, 300, 620, 2], 'volt-b': [600, 2900, 1200, 0.24, 0.3, 260, 780, 2], 'volt-c': [1200, 3200, 1500, 0.3, 0.26, 420, 520, 3],
+  'perle-a': [400, 1500, 500, 0.42, 0.34, 230, 340, 1], 'perle-b': [500, 1700, 300, 0.5, 0.26, 330, 660, 1], 'perle-c': [500, 1300, 900, 0.6, 0.24, 260, 390, 1],
+  'atlas-a': [260, 900, 320, 0.42, 0.42, 120, 70, 1], 'atlas-b': [900, 300, 160, 0.34, 0.42, 210, 52, 1], 'atlas-c': [500, 1100, 1500, 0.44, 0.24, 140, 300, 3],
+  'nimbus-a': [900, 2200, 1100, 0.36, 0.26, 440, 660, 1], 'nimbus-b': [350, 2400, 3000, 0.46, 0.32, 180, 720, 1], 'nimbus-c': [800, 1200, 900, 0.7, 0.2, 392, 440, 1],
+  'raja-a': [600, 1800, 700, 0.4, 0.28, 294, 440, 1], 'raja-b': [1000, 2400, 700, 0.26, 0.3, 350, 520, 2], 'raja-c': [500, 1500, 2300, 0.46, 0.28, 262, 524, 3],
+};
+const moveSound = ([f, f1, f2, dur, peak, n0, n1, hits]) => ({
+  wet: 0.12, vary: true,
+  fn(e, v, t, p) {
+    e._noise(v, t, { type: 'bandpass', f: f * p, f1: f1 * p, f2: f2 * p, glide: dur * 0.45, q: 1, dur, peak, attack: 0.02, release: dur * 0.5 });
+    e._tone(v, t, { f: n0 * p, f1: n1 * p, dur: Math.min(0.26, dur), peak: 0.22, attack: 0.006 });
+    for (let i = 0; i < hits; i++) { // un claquement humide par appui
+      const tt = t + i * dur * 0.55;
+      e._noise(v, tt, { type: 'bandpass', f: 1700 * p, f1: 600 * p, q: 1.6, dur: 0.05, peak: 0.2, attack: 0.003 });
+      e._bubble(v, tt + 0.05, (520 + i * 160) * p, 0.06);
+    }
+  },
+});
+
+// Séries : pentatonique montante, une goutte grave sous chaque note. 2, 3 puis 4 notes.
+const streakSound = (notes, step) => ({
+  wet: 0.3, prio: 5, duck: 0.3 + notes.length * step,
+  fn(e, v, t, p) {
+    notes.forEach((f, i) => {
+      const tt = t + i * step, last = i === notes.length - 1;
+      e._bell(v, tt, f * p, 0.17, last ? 0.75 : 0.26);
+      e._tone(v, tt, { type: 'triangle', f: f / 2 * p, dur: last ? 0.4 : 0.16, peak: 0.1, attack: 0.005, lp: 2400 });
+      e._tone(v, tt, { f: f / 4 * p, f1: f / 8 * p, dur: 0.12, peak: 0.16, attack: 0.004 });
+    });
+  },
+});
 
 const SFX = {
   // ── Déplacement / plateforme ──
@@ -1038,40 +1157,6 @@ const SFX = {
       e._noise(v, t, { f: 520 * p, f1: 130 * p, q: 0.8, dur: 0.14 + 0.1 * i, peak: 0.16 + 0.34 * i });
       e._tone(v, t, { f: 115 * p, f1: 46 * p, dur: 0.16 + 0.08 * i, peak: 0.2 + 0.32 * i });
       if (i > 0.6) e._bubble(v, t + 0.06, rnd(500, 800) * p, 0.07);
-    },
-  },
-  plop: {
-    wet: 0.04, gap: 0.06,
-    fn(e, v, t, p) {
-      const f = rnd(380, 640) * p;
-      e._tone(v, t, { f, f1: f * 0.55, dur: 0.05, peak: 0.085, attack: 0.003 });
-      e._noise(v, t, { f: 900 * p, dur: 0.022, peak: 0.03, attack: 0.002 });
-    },
-  },
-  footstep: {
-    wet: 0.06, gap: 0.03,
-    fn(e, v, t, p) {
-      const f = rnd(250, 420) * p;
-      e._tone(v, t, { f, f1: f * 0.5, dur: 0.075, peak: 0.15, attack: 0.003 });
-      e._noise(v, t, { f: 750 * p, f1: 300 * p, dur: 0.055, peak: 0.1, attack: 0.003 });
-      e._tone(v, t + 0.035, { f: f * 2.4, f1: f * 3.4, dur: 0.03, peak: 0.03 }); // petit décollement de ventouse
-    },
-  },
-  pearl: {
-    wet: 0.35,
-    fn(e, v, t, p, o) {
-      const c = clamp(Math.floor(Number.isFinite(o.combo) ? o.combo : 0), 0, 10);
-      const f = PEARL_BASE * p * 2 ** (Math.floor(c / 5) + PENTA_MAJ[c % 5] / 12);
-      e._bell(v, t, f, 0.2, 0.55);
-      e._tone(v, t + 0.045, { f: f * 3, dur: 0.16, peak: 0.022, attack: 0.004 }); // scintillement
-    },
-  },
-  ink: {
-    wet: 0.15,
-    fn(e, v, t, p) {
-      e._noise(v, t, { type: 'bandpass', f: 2500 * p, f1: 400 * p, q: 1.1, dur: 0.38, peak: 0.42, attack: 0.012 });
-      e._noise(v, t, { f: 320 * p, dur: 0.3, peak: 0.14, attack: 0.02 });
-      for (let i = 0; i < 4; i++) e._bubble(v, t + 0.04 + i * rnd(0.05, 0.075), rnd(480, 1100) * p, 0.09, rnd(-0.4, 0.4));
     },
   },
   grappleShoot: {
@@ -1096,152 +1181,110 @@ const SFX = {
       e._tone(v, t, { f: 240 * p, f1: 720 * p, dur: 0.16, peak: 0.12, attack: 0.03 });
     },
   },
-  swim: {
-    wet: 0.08, gap: 0.08,
-    fn(e, v, t, p) {
-      const k = p * rnd(0.8, 1.25); // varié : appelé toutes les ~0,25 s en nage
-      e._noise(v, t, {
-        type: 'bandpass', f: 450 * k, f1: 1200 * k, f2: 600 * k, glide: 0.1, q: 0.9,
-        dur: rnd(0.22, 0.3), peak: rnd(0.11, 0.16), attack: 0.07, release: 0.14, pan: rnd(-0.3, 0.3),
-      });
-      if (Math.random() < 0.4) e._bubble(v, t + rnd(0.08, 0.18), rnd(450, 900) * p, 0.035, rnd(-0.5, 0.5));
-    },
-  },
-  whoosh: {
-    wet: 0.08, gap: 0.12,
-    fn(e, v, t, p, o) {
-      const s = clamp01(o.speed ?? 0.5);
-      const dur = 0.35 + 0.25 * s;
-      const f = (500 + 1500 * s) * p;
-      e._noise(v, t, {
-        type: 'bandpass', f: f * 0.5, f1: f * 1.4, f2: f * 0.6, glide: dur * 0.45, q: 0.8,
-        dur, peak: 0.08 + 0.24 * s, attack: dur * 0.4, release: dur * 0.5,
-      });
-    },
-  },
-  bubble: {
-    wet: 0.15, gap: 0.03,
-    fn(e, v, t, p) { e._bubble(v, t, rnd(500, 1200) * p, 0.09, rnd(-0.3, 0.3)); },
-  },
 
   // ── Armes ──
-  shootSquirt: { // Gicleur : « pschit » mouillé, hauteur légèrement variée à chaque tir
-    wet: 0.07,
+
+  ...Object.fromEntries(Object.entries(TIRS).map(([name, L]) => ['tir-' + name, {
+    wet: 0.08, vary: true, gap: 0.018, gain: L.gain,
+    fn(e, v, t, p, o) {
+      const c = clamp01(o.charge ?? 1);
+      e._shot(v, t, name === 'espadon' || name === 'eclipse' ? p * (1.14 - 0.14 * c) : p, L);
+      TIRS_PLUS[name]?.(e, v, t, p, c);
+    },
+  }])),
+  ...Object.fromEntries(Object.entries(MOVES).map(([id, m]) => ['move-' + id, moveSound(m)])),
+
+  'impact-decor': { // tir sur un mur : petit « plaf » mat, sans aigu
+    wet: 0.06, vary: true, gap: 0.028, prio: 0, gain: 1.3,
     fn(e, v, t, p) {
       const k = p * rnd(0.9, 1.1);
-      e._noise(v, t, { type: 'bandpass', f: 2100 * k, f1: 650 * k, q: 1.3, dur: 0.075, peak: 0.36, attack: 0.002 });
-      e._tone(v, t, { f: 430 * k, f1: 150 * k, dur: 0.06, peak: 0.24, attack: 0.002 });
-      e._tone(v, t + 0.02, { f: 950 * k, f1: 1500 * k, dur: 0.035, peak: 0.035 });
+      e._noise(v, t, { f: 1150 * k, f1: 260 * k, q: 0.9, dur: 0.09, peak: 0.3, attack: 0.003 });
+      e._tone(v, t, { f: 210 * k, f1: 95 * k, dur: 0.06, peak: 0.2, attack: 0.003 });
+      if (Math.random() < 0.4) e._bubble(v, t + 0.05, rnd(400, 700) * k, 0.05);
     },
   },
-  shootBomb: { // « plonk » grave + souffle
-    wet: 0.15,
+  ricochet: { // Résonance : la goutte rebondit, note qui remonte
+    wet: 0.2, vary: true, gap: 0.03, prio: 1,
     fn(e, v, t, p) {
-      e._tone(v, t, { f: 190 * p, f1: 62 * p, dur: 0.24, peak: 0.42, attack: 0.003 });
-      e._tone(v, t, { f: 330 * p, f1: 540 * p, dur: 0.06, peak: 0.16, attack: 0.004 });
-      e._noise(v, t, { f: 1000 * p, f1: 260 * p, dur: 0.28, peak: 0.24, attack: 0.012 });
+      e._tone(v, t, { f: 520 * p, f1: 1180 * p, dur: 0.13, peak: 0.24, attack: 0.003 });
+      e._tone(v, t + 0.02, { f: 1320 * p, dur: 0.22, peak: 0.06, attack: 0.004 });
+      e._noise(v, t, { f: 1500 * p, f1: 500 * p, dur: 0.05, peak: 0.18, attack: 0.002 });
     },
   },
-  shootHarpoon: { // claquement élastique + sifflement aigu qui file
-    wet: 0.2,
+  filament: { // Anguille : grésillement d'eau vers la seconde cible
+    wet: 0.12, vary: true, gap: 0.05, prio: 1,
     fn(e, v, t, p) {
-      e._noise(v, t, { type: 'bandpass', f: 2600 * p, q: 0.8, dur: 0.035, peak: 0.34, attack: 0.002 });
-      e._tone(v, t, { type: 'triangle', f: 950 * p, f1: 170 * p, dur: 0.16, peak: 0.26, vib: 70, vibRate: 42, attack: 0.002 });
-      e._tone(v, t, { f: 150 * p, f1: 58 * p, dur: 0.16, peak: 0.3, attack: 0.003 });
-      e._tone(v, t + 0.03, { f: 2700 * p, f1: 1500 * p, dur: 0.42, peak: 0.05, attack: 0.03 });
-      e._noise(v, t + 0.03, { type: 'bandpass', f: 4200 * p, f1: 1900 * p, q: 6, dur: 0.4, peak: 0.16, attack: 0.03 });
+      e._noise(v, t, { type: 'bandpass', f: 4200 * p, f1: 1600 * p, q: 2.4, dur: 0.2, peak: 0.34, am: 120, am1: 40 });
+      e._tone(v, t, { f: 1500 * p, f1: 420 * p, dur: 0.12, peak: 0.12, vib: 120, vibRate: 55 });
     },
   },
-  explosion: { // éclaboussure d'encre explosive, grave et mouillée, + bulles
-    wet: 0.3,
+  explosion: { // capsule du Homard : coup sourd puis gerbe d'eau et bulles
+    wet: 0.22, vary: true, gap: 0.03, prio: 2,
     fn(e, v, t, p, o) {
       const i = clamp01(o.intensity ?? 0.7);
-      e._noise(v, t, { f: 1500 * p, f1: 110 * p, q: 0.8, dur: 0.5 + 0.4 * i, peak: 0.34 + 0.3 * i, attack: 0.004 });
-      e._tone(v, t, { f: 98 * p, f1: 32 * p, dur: 0.42 + 0.3 * i, peak: 0.36 + 0.26 * i, attack: 0.004 });
-      e._noise(v, t + 0.02, { type: 'bandpass', f: 1000 * p, f1: 280 * p, q: 0.9, dur: 0.32, peak: 0.16 + 0.1 * i, attack: 0.02 });
-      const n = 4 + Math.round(4 * i);
-      for (let k = 0; k < n; k++) {
-        e._bubble(v, t + 0.12 + k * rnd(0.05, 0.09), rnd(300, 900) * p, 0.07, rnd(-0.7, 0.7));
-      }
+      e._tone(v, t, { f: 128 * p, f1: 34 * p, dur: 0.3 + 0.12 * i, peak: 0.4 + 0.2 * i, attack: 0.003 });
+      e._noise(v, t, { f: 2400 * p, f1: 180 * p, q: 0.8, dur: 0.3 + 0.2 * i, peak: 0.34 + 0.2 * i, attack: 0.003 });
+      e._noise(v, t + 0.06, { type: 'bandpass', f: 2600 * p, f1: 900 * p, q: 0.8, dur: 0.34, peak: 0.16, attack: 0.05, release: 0.2 });
+      for (let k = 0; k < 4; k++) e._bubble(v, t + 0.14 + k * rnd(0.05, 0.08), rnd(320, 880) * p, 0.06, rnd(-0.6, 0.6));
     },
   },
-  hitmarker: { // « tic » court, aigu, distinct
-    wet: 0.03, gap: 0.03,
+  hitmarker: { // touche : « toc » de verre, aigu et sec, sans rapport avec le décor
+    wet: 0.02, gap: 0.03, prio: 4, vary: true, gain: 1.6,
     fn(e, v, t, p) {
-      e._tone(v, t, { f: 2100 * p, dur: 0.04, peak: 0.17, attack: 0.002 });
-      e._tone(v, t, { type: 'triangle', f: 3150 * p, dur: 0.025, peak: 0.07, attack: 0.002 });
+      e._tone(v, t, { type: 'triangle', f: 1760 * p, f1: 1480 * p, dur: 0.05, peak: 0.26, attack: 0.002 });
+      e._tone(v, t, { f: 3520 * p, dur: 0.03, peak: 0.1, attack: 0.002 });
+      e._noise(v, t, { type: 'highpass', f: 5200, dur: 0.01, peak: 0.12, attack: 0.002 });
     },
   },
-  kill: { // double ding brillant
-    wet: 0.3,
+  kill: { // élimination : coup grave, éclat, quinte montante
+    wet: 0.24, prio: 5, duck: 0.28,
     fn(e, v, t, p) {
-      e._bell(v, t, 1318.5 * p, 0.17, 0.35);
-      e._bell(v, t + 0.095, 1975.5 * p, 0.17, 0.6);
+      e._tone(v, t, { f: 196 * p, f1: 62 * p, dur: 0.16, peak: 0.42, attack: 0.003 });
+      e._noise(v, t, { type: 'bandpass', f: 2300 * p, f1: 700 * p, q: 1.1, dur: 0.09, peak: 0.24, attack: 0.002 });
+      e._bell(v, t + 0.03, 987.77 * p, 0.2, 0.22);
+      e._bell(v, t + 0.12, 1479.98 * p, 0.22, 0.5);
     },
   },
-  reload: { // deux temps mouillés (~0,9 s)
-    wet: 0.1,
+  streak3: streakSound([659.25, 987.77], 0.13),
+  streak5: streakSound([659.25, 880, 1318.51], 0.12),
+  streak8: streakSound([659.25, 880, 1174.66, 1760], 0.12),
+  ko: { // un poulpe éclate : « plop » creux puis pluie de gouttes
+    wet: 0.2, prio: 4, vary: true,
     fn(e, v, t, p) {
-      e._tone(v, t, { f: 320 * p, f1: 190 * p, dur: 0.05, peak: 0.2, attack: 0.003 });
-      e._noise(v, t + 0.03, { type: 'bandpass', f: 500 * p, f1: 1600 * p, q: 3, dur: 0.24, peak: 0.3, attack: 0.05 });
-      for (let k = 0; k < 3; k++) e._bubble(v, t + 0.36 + k * 0.07, (420 + k * 140) * p, 0.07);
-      const t2 = t + 0.68;
-      e._tone(v, t2, { f: 560 * p, f1: 150 * p, glide: 0.05, dur: 0.09, peak: 0.28, attack: 0.002 });
-      e._noise(v, t2, { f: 1800 * p, dur: 0.03, peak: 0.13, attack: 0.002 });
-      e._tone(v, t2 + 0.09, { f: 820 * p, f1: 1150 * p, dur: 0.07, peak: 0.07 });
+      e._tone(v, t, { f: 520 * p, f1: 110 * p, glide: 0.09, dur: 0.16, peak: 0.42, attack: 0.003 });
+      e._noise(v, t + 0.03, { f: 2000 * p, f1: 320 * p, dur: 0.24, peak: 0.34, attack: 0.004 });
+      for (let i = 0; i < 6; i++) e._bubble(v, t + 0.1 + i * rnd(0.035, 0.06), (980 - i * 95) * p, 0.075, rnd(-0.6, 0.6));
     },
   },
-  weaponSwitch: {
-    wet: 0.06, gap: 0.05,
+  moveReady: {
+    wet: 0.1, gap: 0.1,
     fn(e, v, t, p) {
-      e._tone(v, t, { f: 720 * p, f1: 480 * p, dur: 0.045, peak: 0.11, attack: 0.003 });
-      e._noise(v, t, { type: 'bandpass', f: 1500 * p, q: 1, dur: 0.025, peak: 0.07, attack: 0.002 });
+      e._bubble(v, t, 620 * p, 0.1);
+      e._tone(v, t + 0.05, { f: 1174.66 * p, dur: 0.14, peak: 0.09, attack: 0.004 });
     },
   },
-  empty: { // clic à vide
-    wet: 0.03, gap: 0.1,
+  pressureEmpty: { // réservoir vide : soupape qui crachote, note qui tombe
+    wet: 0.05, gap: 0.25, prio: 4,
     fn(e, v, t, p) {
-      e._noise(v, t, { type: 'bandpass', f: 2600 * p, q: 1.5, dur: 0.022, peak: 0.12, attack: 0.002 });
-      e._tone(v, t, { f: 300 * p, f1: 240 * p, dur: 0.035, peak: 0.07, attack: 0.002 });
+      e._noise(v, t, { type: 'bandpass', f: 2400 * p, f1: 800 * p, q: 1.6, dur: 0.16, peak: 0.24, am: 44, am1: 18 });
+      e._tone(v, t, { f: 420 * p, f1: 210 * p, dur: 0.14, peak: 0.2, attack: 0.004 });
     },
   },
-  lowInk: {
-    wet: 0.05, gap: 0.15,
+  pressureFull: { // pression pleine : remplissage bref et déclic
+    wet: 0.1, gap: 0.3,
     fn(e, v, t, p) {
-      e._tone(v, t, { f: 1250 * p, dur: 0.035, peak: 0.09, attack: 0.002 });
-      e._tone(v, t + 0.055, { f: 830 * p, dur: 0.045, peak: 0.08, attack: 0.002 });
-    },
-  },
-  gravityWell: { // mini trou noir : bourdonnement grave qui tourne (~2,3 s) puis implosion
-    wet: 0.35,
-    fn(e, v, t, p) {
-      const d = 2.3;
-      e._tone(v, t, { type: 'sawtooth', f: 52 * p, f1: 74 * p, dur: d, peak: 0.09, attack: 1.2, release: 0.12, lp: 300, spin: 1.5, spin1: 9 });
-      e._tone(v, t, { f: 46 * p, f1: 62 * p, dur: d, peak: 0.12, attack: 1.0, release: 0.12, vib: 3, vibRate: 7 });
-      e._tone(v, t, { f: 104 * p, f1: 148 * p, dur: d, peak: 0.09, attack: 1.4, release: 0.12, vib: 5, vibRate: 11 });
-      e._noise(v, t, { type: 'bandpass', f: 180 * p, f1: 900 * p, q: 2.5, dur: d, peak: 0.13, attack: 1.7, release: 0.1, spin: 2, spin1: 12 });
-      // Implosion.
-      const ti = t + d - 0.05;
-      e._tone(v, ti, { f: 340 * p, f1: 30 * p, dur: 0.3, peak: 0.36, attack: 0.01 });
-      e._noise(v, ti, { type: 'bandpass', f: 3200 * p, f1: 120 * p, q: 1.2, dur: 0.28, peak: 0.26, attack: 0.01 });
-      e._bubble(v, ti + 0.22, 520 * p, 0.09);
+      e._noise(v, t, { type: 'bandpass', f: 500 * p, f1: 1900 * p, q: 3, dur: 0.18, peak: 0.16, attack: 0.05, release: 0.05 });
+      e._tone(v, t + 0.15, { f: 880 * p, dur: 0.1, peak: 0.12, attack: 0.003 });
+      e._noise(v, t + 0.15, { type: 'highpass', f: 4200, dur: 0.012, peak: 0.12, attack: 0.002 });
     },
   },
 
   // ── Dégâts / vie ──
   hurt: {
-    wet: 0.15,
+    wet: 0.15, prio: 4, vary: true,
     fn(e, v, t, p) {
       e._tone(v, t, { type: 'triangle', f: 780 * p, f1: 300 * p, dur: 0.24, peak: 0.24, vib: 35, vibRate: 28, attack: 0.006 });
       e._tone(v, t, { f: 1170 * p, f1: 450 * p, dur: 0.18, peak: 0.06, attack: 0.006 });
-    },
-  },
-  zap: {
-    wet: 0.12,
-    fn(e, v, t, p) {
-      e._noise(v, t, { type: 'bandpass', f: 3400 * p, f1: 1800 * p, q: 2, dur: 0.28, peak: 0.26, am: 62, am1: 34 });
-      e._tone(v, t, { type: 'square', f: 180 * p, f1: 95 * p, dur: 0.24, peak: 0.05, lp: 1400, vib: 60, vibRate: 70 });
-      e._tone(v, t, { f: 1900 * p, f1: 700 * p, dur: 0.08, peak: 0.05 });
     },
   },
   lowHealth: { // battement de cœur discret
@@ -1252,7 +1295,7 @@ const SFX = {
     },
   },
   death: {
-    wet: 0.35,
+    wet: 0.35, prio: 4,
     fn(e, v, t, p) {
       const notes = [880, 698.46, 587.33, 440, 349.23, 293.66]; // la fa ré, descendant
       notes.forEach((f, i) => {
@@ -1276,62 +1319,12 @@ const SFX = {
   },
 
   // ── Événements ──
-  portalOpen: {
-    wet: 0.55,
+  launch: { // jet d'eau qui propulse vers l'étage
+    wet: 0.15,
     fn(e, v, t, p) {
-      // do add9 qui gonfle, puis scintillements pentatoniques.
-      [261.63, 392, 523.25, 659.25, 783.99, 1174.66].forEach((f, i) => {
-        e._tone(v, t, {
-          type: i % 2 ? 'triangle' : 'sine', f: f * p, dur: 1.55, peak: 0.065 - i * 0.006,
-          attack: 0.9 + i * 0.04, release: 0.5, detune: i * 3 - 6,
-        });
-      });
-      e._noise(v, t, { type: 'bandpass', f: 600 * p, f1: 3000 * p, q: 2, dur: 1.4, peak: 0.035, attack: 1.0, release: 0.35 });
-      for (let i = 0; i < 9; i++) {
-        const f = 1046.5 * p * 2 ** (PENTA_MAJ[Math.floor(Math.random() * 5)] / 12 + (i > 5 ? 1 : 0));
-        e._tone(v, t + 0.35 + i * 0.13 + rnd(0, 0.05), { f, dur: 0.22, peak: 0.035, pan: rnd(-0.7, 0.7) });
-      }
-    },
-  },
-  portalEnter: {
-    wet: 0.4,
-    fn(e, v, t, p) {
-      e._noise(v, t, {
-        type: 'bandpass', f: 280 * p, f1: 3200 * p, q: 3, dur: 0.95, peak: 0.38,
-        attack: 0.5, release: 0.2, spin: 4, spin1: 14,
-      });
-      e._tone(v, t, { f: 110 * p, f1: 880 * p, dur: 0.95, peak: 0.17, attack: 0.45, release: 0.2, vib: 14, vibRate: 9 });
-      e._tone(v, t, { type: 'triangle', f: 165 * p, f1: 1320 * p, dur: 0.95, peak: 0.05, attack: 0.6, release: 0.15 });
-      e._bubble(v, t + 0.92, 700 * p, 0.12);
-    },
-  },
-  complete: {
-    wet: 0.4,
-    fn(e, v, t, p) {
-      // Arpège de do majeur puis accord final tenu.
-      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
-        const tt = t + i * 0.13;
-        e._mallet(v, tt, f * p, 0.17, 0.4, 'marimba');
-        e._tone(v, tt, { type: 'triangle', f: f * p, dur: 0.3, peak: 0.05, lp: 3000 });
-      });
-      const tc = t + 0.6;
-      [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => {
-        e._tone(v, tc, { f: f * p, dur: 1.2, peak: 0.1 - i * 0.008, attack: 0.01 });
-        e._tone(v, tc, { type: 'triangle', f: f * p, dur: 0.9, peak: 0.03, lp: 2600, detune: 5 });
-      });
-      e._tone(v, tc, { f: 130.81 * p, dur: 0.9, peak: 0.16, attack: 0.01 });
-      for (let i = 0; i < 5; i++) {
-        e._tone(v, tc + 0.12 + i * 0.1, { f: 2093 * p * 2 ** (PENTA_MAJ[i % 5] / 12), dur: 0.2, peak: 0.022, pan: rnd(-0.6, 0.6) });
-      }
-    },
-  },
-  siphonPulse: {
-    wet: 0.3,
-    fn(e, v, t, p) {
-      e._tone(v, t, { f: 38 * p, f1: 56 * p, dur: 1.25, peak: 0.18, attack: 0.8, release: 0.4 });
-      e._tone(v, t, { f: 76 * p, f1: 112 * p, dur: 1.25, peak: 0.1, attack: 0.85, release: 0.35 });
-      e._tone(v, t, { type: 'sawtooth', f: 57 * p, f1: 84 * p, dur: 1.2, peak: 0.1, attack: 0.9, release: 0.3, lp: 240 });
-      e._noise(v, t, { f: 110 * p, f1: 300 * p, q: 1, dur: 1.25, peak: 0.2, attack: 0.85, release: 0.38 });
+      e._tone(v, t, { f: 150 * p, f1: 620 * p, glide: 0.2, dur: 0.3, peak: 0.34, attack: 0.006 });
+      e._noise(v, t, { type: 'bandpass', f: 420 * p, f1: 2800 * p, q: 1.1, dur: 0.48, peak: 0.3, attack: 0.08, release: 0.26 });
+      for (let i = 0; i < 3; i++) e._bubble(v, t + 0.08 + i * 0.07, (520 + i * 170) * p, 0.06);
     },
   },
   countdown: { // bip de compte à rebours
@@ -1373,51 +1366,14 @@ const SFX = {
     },
   },
 
-  // ── Encre / territoire (façon Splatoon) ──
-  dive: { // plongeon dans l'encre : « ploush » doux + bulles
-    wet: 0.15,
-    fn(e, v, t, p) {
-      e._noise(v, t, { f: 1300 * p, f1: 200 * p, q: 0.8, dur: 0.26, peak: 0.26, attack: 0.012 });
-      e._tone(v, t, { f: 310 * p, f1: 105 * p, dur: 0.2, peak: 0.24, attack: 0.008 });
-      for (let k = 0; k < 3; k++) e._bubble(v, t + 0.1 + k * rnd(0.05, 0.08), rnd(350, 700) * p, 0.06, rnd(-0.4, 0.4));
-    },
-  },
-  surface: { // sortie de l'encre : « splotch » qui monte
-    wet: 0.12,
-    fn(e, v, t, p) {
-      e._noise(v, t, { type: 'bandpass', f: 320 * p, f1: 1700 * p, q: 1.4, dur: 0.2, peak: 0.3, attack: 0.02 });
-      e._tone(v, t, { f: 160 * p, f1: 500 * p, dur: 0.16, peak: 0.22, attack: 0.012 });
-      e._bubble(v, t + 0.13, 800 * p, 0.07);
-    },
-  },
-  inkLaunch: { // grand bond hors de l'encre : « bloop » + souffle ascendant
+  // ── Bonds et charge ──
+  inkLaunch: { // grand bond : « bloop » et souffle ascendant
     wet: 0.18,
     fn(e, v, t, p) {
       e._tone(v, t, { f: 190 * p, f1: 720 * p, glide: 0.16, dur: 0.24, peak: 0.36, attack: 0.008 });
       e._noise(v, t, { type: 'bandpass', f: 500 * p, f1: 3200 * p, q: 1.2, dur: 0.38, peak: 0.24, attack: 0.1, release: 0.2 });
       e._bubble(v, t + 0.05, 600 * p, 0.07, -0.3);
       e._bubble(v, t + 0.11, 850 * p, 0.06, 0.3);
-    },
-  },
-  roll: { // rouleau qui écrase l'encre : granuleux, mouillé, varié (appelé toutes les ~0,12 s)
-    wet: 0.05, gap: 0.05,
-    fn(e, v, t, p) {
-      const k = p * rnd(0.8, 1.25);
-      e._noise(v, t, {
-        type: 'bandpass', f: 520 * k, f1: 1000 * k, q: 1.1, dur: 0.15, peak: 0.55,
-        attack: 0.03, release: 0.07, am: rnd(36, 64), pan: rnd(-0.2, 0.2),
-      });
-      e._noise(v, t, { f: 260 * k, dur: 0.13, peak: 0.24, attack: 0.03, release: 0.06 });
-      if (Math.random() < 0.35) e._bubble(v, t + rnd(0.02, 0.09), rnd(380, 760) * p, 0.04, rnd(-0.5, 0.5));
-    },
-  },
-  flick: { // jet du rouleau en éventail : gros « splash »
-    wet: 0.18,
-    fn(e, v, t, p) {
-      e._noise(v, t, { type: 'bandpass', f: 3200 * p, f1: 480 * p, q: 0.9, dur: 0.3, peak: 0.44, attack: 0.004, spin: 5 });
-      e._noise(v, t, { f: 600 * p, f1: 180 * p, dur: 0.26, peak: 0.24, attack: 0.006 });
-      e._tone(v, t, { f: 260 * p, f1: 85 * p, dur: 0.16, peak: 0.28, attack: 0.004 });
-      for (let k = 0; k < 4; k++) e._bubble(v, t + 0.08 + k * rnd(0.03, 0.06), rnd(500, 1200) * p, 0.06, rnd(-0.8, 0.8));
     },
   },
   chargeStart: { // début de charge : montée douce
@@ -1432,91 +1388,6 @@ const SFX = {
     fn(e, v, t, p) {
       e._bell(v, t, 2093 * p, 0.15, 0.32);
       e._tone(v, t, { f: 3136 * p, dur: 0.12, peak: 0.03 });
-    },
-  },
-  shootCharger: { // tir chargé : claquement + sifflement, plus fort et plus grave avec la charge
-    wet: 0.22,
-    fn(e, v, t, p, o) {
-      const c = clamp01(o.charge ?? 1);
-      const a = 0.4 + 0.6 * c;
-      e._noise(v, t, { type: 'bandpass', f: 2400 * p, q: 0.8, dur: 0.035, peak: 0.36 * a, attack: 0.002 });
-      e._tone(v, t, { f: (190 - 50 * c) * p, f1: 55 * p, dur: 0.12 + 0.12 * c, peak: 0.34 * a, attack: 0.003 });
-      e._tone(v, t, { type: 'triangle', f: 1300 * p, f1: 260 * p, dur: 0.1, peak: 0.18 * a, attack: 0.002 });
-      e._tone(v, t + 0.02, { f: (2300 + 900 * c) * p, f1: 1300 * p, dur: 0.2 + 0.3 * c, peak: 0.05 * a, attack: 0.02 });
-      e._noise(v, t + 0.02, { type: 'bandpass', f: 4500 * p, f1: 1700 * p, q: 5, dur: 0.18 + 0.3 * c, peak: 0.2 * a, attack: 0.02 });
-    },
-  },
-  bombThrow: { // lancer de bombe : « fwp »
-    wet: 0.08,
-    fn(e, v, t, p) {
-      e._noise(v, t, { type: 'bandpass', f: 600 * p, f1: 1800 * p, f2: 900 * p, glide: 0.09, q: 1, dur: 0.2, peak: 0.24, attack: 0.05, release: 0.1 });
-      e._tone(v, t, { f: 420 * p, f1: 230 * p, dur: 0.1, peak: 0.14, attack: 0.006 });
-    },
-  },
-  specialReady: { // jingle court et brillant : la super-attaque est prête
-    wet: 0.4,
-    fn(e, v, t, p) {
-      [1318.5, 1661.2, 1975.5, 2637].forEach((f, i) => e._bell(v, t + i * 0.07, f * p, 0.13, i === 3 ? 0.7 : 0.3));
-      e._tone(v, t, { type: 'triangle', f: 329.63 * p, dur: 0.5, peak: 0.08, attack: 0.02, lp: 1500 });
-    },
-  },
-  specialActivate: { // montée dramatique ~0,8 s puis impact
-    wet: 0.4,
-    fn(e, v, t, p) {
-      e._tone(v, t, { type: 'sawtooth', f: 110 * p, f1: 880 * p, dur: 0.78, peak: 0.13, attack: 0.6, release: 0.06, lp: 2200, vib: 8, vibRate: 12 });
-      e._tone(v, t, { type: 'sawtooth', f: 165 * p, f1: 1320 * p, dur: 0.78, peak: 0.07, attack: 0.65, release: 0.06, lp: 2600, detune: 9 });
-      e._noise(v, t, { type: 'bandpass', f: 400 * p, f1: 5000 * p, q: 2, dur: 0.78, peak: 0.22, attack: 0.68, release: 0.06, spin: 3, spin1: 16 });
-      const ti = t + 0.76;
-      e._tone(v, ti, { f: 130 * p, f1: 45 * p, dur: 0.4, peak: 0.42, attack: 0.004 });
-      e._noise(v, ti, { f: 3000 * p, f1: 300 * p, dur: 0.35, peak: 0.22, attack: 0.004 });
-      [659.25, 987.77, 1318.5].forEach((f) => e._tone(v, ti, { f: f * p, dur: 0.7, peak: 0.07, attack: 0.006 }));
-    },
-  },
-  splat: { // élimination d'un ennemi : grosse éclaboussure comique
-    wet: 0.25,
-    fn(e, v, t, p) {
-      e._noise(v, t, { f: 2400 * p, f1: 160 * p, q: 0.9, dur: 0.42, peak: 0.42, attack: 0.004 });
-      e._tone(v, t, { f: 330 * p, f1: 60 * p, dur: 0.3, peak: 0.36, attack: 0.004, vib: 25, vibRate: 22 });
-      e._noise(v, t + 0.04, { type: 'bandpass', f: 1400 * p, f1: 500 * p, q: 4, dur: 0.2, peak: 0.24, attack: 0.02 });
-      for (let k = 0; k < 6; k++) e._bubble(v, t + 0.1 + k * rnd(0.04, 0.07), rnd(400, 1300) * p, 0.07, rnd(-0.8, 0.8));
-      e._tone(v, t + 0.3, { f: 700 * p, f1: 1400 * p, dur: 0.08, peak: 0.08 }); // « pop » final
-    },
-  },
-  splatted: { // on se fait éliminer : « plop » triste
-    wet: 0.3,
-    fn(e, v, t, p) {
-      e._noise(v, t, { f: 1500 * p, f1: 200 * p, dur: 0.22, peak: 0.26, attack: 0.004 });
-      e._tone(v, t, { type: 'triangle', f: 520 * p, f1: 130 * p, dur: 0.55, peak: 0.26, attack: 0.01, vib: 14, vibRate: 7 });
-      e._tone(v, t + 0.45, { f: 260 * p, f1: 150 * p, dur: 0.12, peak: 0.14 });
-      e._tone(v, t + 0.62, { f: 200 * p, f1: 110 * p, dur: 0.16, peak: 0.12 });
-    },
-  },
-  enemyInk: { // grésillement dans l'encre ennemie (appelé toutes les ~0,4 s)
-    wet: 0.05, gap: 0.2,
-    fn(e, v, t, p) {
-      const k = p * rnd(0.85, 1.15);
-      e._noise(v, t, { type: 'bandpass', f: 4200 * k, f1: 2600 * k, q: 1.5, dur: 0.2, peak: 0.2, attack: 0.01, am: rnd(40, 58), am1: 28 });
-      e._tone(v, t, { type: 'square', f: 150 * k, f1: 110 * k, dur: 0.14, peak: 0.03, lp: 900 });
-    },
-  },
-  launchPad: { // rampe de lancement : ressort + whoosh
-    wet: 0.18,
-    fn(e, v, t, p) {
-      e._tone(v, t, { type: 'triangle', f: 180 * p, f1: 980 * p, dur: 0.3, peak: 0.26, attack: 0.004, vib: 55, vibRate: 30 });
-      e._tone(v, t, { f: 120 * p, f1: 60 * p, dur: 0.12, peak: 0.28, attack: 0.003 });
-      e._noise(v, t + 0.05, { type: 'bandpass', f: 500 * p, f1: 3400 * p, f2: 1200 * p, glide: 0.3, q: 0.9, dur: 0.6, peak: 0.28, attack: 0.2, release: 0.3 });
-    },
-  },
-  judge: { // roulement de tambour ~2,5 s pour le résultat, avec coup final
-    wet: 0.25,
-    fn(e, v, t, p) {
-      e._noise(v, t, { type: 'bandpass', f: 900 * p, f1: 1500 * p, q: 0.7, dur: 2.42, peak: 0.5, attack: 2.1, release: 0.05, am: 19, am1: 34 });
-      e._noise(v, t, { f: 240 * p, dur: 2.42, peak: 0.34, attack: 2.1, release: 0.05, am: 19, am1: 34 });
-      e._tone(v, t, { f: 170 * p, f1: 200 * p, dur: 2.42, peak: 0.12, attack: 2.0, release: 0.05, vib: 20, vibRate: 26 });
-      const th = t + 2.44;
-      e._tone(v, th, { f: 140 * p, f1: 48 * p, dur: 0.35, peak: 0.45, attack: 0.003 });
-      e._noise(v, th, { type: 'highpass', f: 4500 * p, dur: 0.5, peak: 0.12, attack: 0.003 });
-      e._noise(v, th, { type: 'bandpass', f: 1500 * p, q: 0.8, dur: 0.12, peak: 0.25, attack: 0.002 });
     },
   },
   victory: { // fanfare joyeuse ~2,5 s (do majeur)
