@@ -117,7 +117,7 @@ export class WeaponPicker {
       this.r.how.textContent = 'Pas de skin pour cette arme';
       return;
     }
-    this.r.how.textContent = (info.skins.every((s) => s.unlocked) ? '' : `Tu as ${info.points} pts. `) + SKIN_HOW;
+    this.r.how.textContent = info.skins.every((s) => s.unlocked) ? 'Les trois finitions sont libres.' : `Tu as ${info.points} pts. ${SKIN_HOW}`;
     this.skinRow.innerHTML = info.skins.map((s, i) => {
       const on = i === info.chosen;
       const state = s.unlocked ? '' : `, encore ${s.need} points`;

@@ -62,11 +62,14 @@ try{
   for(let i=0;i<12;i++){
     const st=await Promise.all(others.map(p=>p.evaluate(()=>({role:__gpP2P.role,att:__gpP2P.attempt,closed:__gpP2P.closed,conns:__gpP2P.conns.size,open:!!__gpP2P.conn?.open,players:__game.net.players.map(x=>x.name)}))));
     console.log(JSON.stringify(st));
-    if(st.every(x=>x.players.length===2))break;
+    if(st.every(x=>x.players.length===2&&x.role&&!x.players.includes('Corail'))&&st.some(x=>x.role==='host'))break;
     await new Promise(r=>setTimeout(r,5000));
   }
   for(const p of others){
-    await p.waitForFunction(()=>__game.net.players.length===2,null,{timeout:5000});
+    await p.waitForFunction(()=>__game.net.players.length===2&&!__game.net.players.some(x=>x.name==='Corail'),null,{timeout:5000});
+    console.log(await p.evaluate(()=>JSON.stringify([__game.net.isHost,__game.matchState,__game.combatants.map(c=>c.id.slice(0,6)+(c.isBot?'B':'')+(c.isNetBot?'N':'')+c.team)])));
+    // le bot qui remplace le joueur parti garde 5 contre 5
+    await p.waitForFunction(()=>[1,2].every(t=>__game.combatants.filter(c=>c.team===t).length===5),null,{timeout:15000});
   }
   console.log('reprise du relais OK : 2 joueurs se voient encore');
   // un tir de b doit arriver chez c après la reprise

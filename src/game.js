@@ -391,15 +391,40 @@ export class Game {
 
   _addBots(n, difficulty) {
     const fill = this.online ? this.net.botFill() : {1: Math.floor(n / 2), 2: Math.ceil(n / 2)};
+    this._botMix = Math.floor(Math.random() * 3); // d'un match à l'autre, les bots changent de variantes
+    for (const team of [1, 2]) for (let k = 0; k < fill[team]; k++) this._addBot(team, difficulty);
+  }
+
+  _addBot(team, difficulty) {
     let i = 0;
-    const mix = Math.floor(Math.random() * 3); // d'un match à l'autre, les bots changent de variantes
+    while (this.combatants.some((c) => c.id === 'bot-' + i)) i++;
+    const c = this._makeCombatant({ id: 'bot-' + i, name: BOT_NAMES[i % BOT_NAMES.length], team,
+      hero:i%5, variant:((this._botMix||0)+i+2*Math.floor(i/5))%3, weaponType: MAIN_WEAPONS[(i + 1) % MAIN_WEAPONS.length], kind: 'bot' });
+    c.botIndex = i;
+    c.brain = new BotBrain(c, this, difficulty);
+    this._spawn(c);
+    return c;
+  }
+
+  /** L'hôte garde 5 contre 5 quand un joueur arrive, part ou revient en cours de match. */
+  _balanceBots() {
+    if (!this.online || !this.net?.isHost || this.mode !== 'match' || (this.matchState !== 'playing' && this.matchState !== 'countdown')) return;
+    const now = performance.now();
+    if (now < (this._balanceAt || 0)) return;
+    this._balanceAt = now + 1000;
+    const want = this.net.botFill();
     for (const team of [1, 2]) {
-      for (let k = 0; k < fill[team]; k++, i++) {
-        const c = this._makeCombatant({ id: 'bot-' + i, name: BOT_NAMES[i], team,
-          hero:i%5, variant:(mix+i+2*Math.floor(i/5))%3, weaponType: MAIN_WEAPONS[(i + 1) % MAIN_WEAPONS.length], kind: 'bot' });
-        c.botIndex = i;
-        c.brain = new BotBrain(c, this, difficulty);
-        this._spawn(c);
+      const bots = this.combatants.filter((c) => c.isBot && c.team === team);
+      while (bots.length > want[team]) this._removeCombatant(bots.pop());
+      for (let k = bots.length; k < want[team]; k++) {
+        const c = this._addBot(team, this.matchOpts.difficulty);
+        // le bot reprend le score et les vies du joueur parti
+        const at = (this._left ||= []).findIndex((o) => o.team === team);
+        if (at < 0) continue;
+        const [o] = this._left.splice(at, 1);
+        c.kills = o.kills;
+        c.deaths = o.deaths;
+        if (out(c, this.pvp.rule)) { c.alive = false; c.respawnT = 1e9; c.model.root.visible = false; }
       }
     }
   }
@@ -484,6 +509,7 @@ export class Game {
     this.marker=null;
     this.lastPing=-Infinity;
     this.online = online;
+    this._left = [];
     this.paused = false;
     this._clearCombatants();
     if (opts.mapIndex !== this.mapIndex || !this.arena) this._loadArena(opts.mapIndex);
@@ -1036,7 +1062,7 @@ export class Game {
 
   _updateNet(dt) {
     if (!this.net) return;
-    try { this.net.update(dt); } catch (e) { this.errors.push('net: ' + e.message); }
+    try { this.net.update(dt); this._balanceBots(); } catch (e) { this.errors.push('net: ' + e.message); }
   }
 
   /**
@@ -1530,10 +1556,18 @@ export class Game {
   }
 
   netHostChanged(isHost) {
-    if (!isHost || this.mode !== 'match' || this.matchState === 'results') return;
+    if (this.mode !== 'match' || this.matchState === 'results') return;
+    if (!isHost) { // un autre a repris la main (coupure réseau) : ses bots remplacent les nôtres
+      for (const c of [...this.combatants]) if (c.isBot) this._removeCombatant(c);
+      return;
+    }
     // we inherit the bots: drop the proxies and spawn real ones
-    for (const c of [...this.combatants]) if (c.isNetBot) this._removeCombatant(c);
-    this._addBots(this.matchOpts.bots, this.matchOpts.difficulty);
+    for (const c of [...this.combatants]) if (c.isNetBot) {
+      this._left.push({ team: c.team, kills: c.kills, deaths: c.deaths });
+      this._removeCombatant(c);
+    }
+    this._balanceAt = 0;
+    this._balanceBots();
     this.ui.hud.toast('Tu es maintenant l’hôte');
   }
 
@@ -1579,7 +1613,10 @@ export class Game {
   netRemoveRemote(peer) {
     const c = this.combatants.find((x) => x.id === peer && x.isRemote);
     if (c) {
-      if (this.mode === 'match') this.ui.hud.toast(`${c.name} est parti`, 1500);
+      if (this.mode === 'match') {
+        this.ui.hud.toast(`${c.name} est parti`, 1500);
+        (this._left ||= []).push({ team: c.team, kills: c.kills, deaths: c.deaths });
+      }
       this._removeCombatant(c);
     }
   }

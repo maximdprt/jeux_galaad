@@ -242,7 +242,8 @@ export async function detectRoom(timeoutMs = 6000) {
 /* ================================================================== transport local (BroadcastChannel) */
 
 const LOCAL_PREFIX = 'gravipoulpe-room:';
-const LOCAL_TIMEOUT = 4000;
+const LOCAL_TIMEOUT = 9000; // un petit PC peut se figer plusieurs secondes en chargeant une carte ; un vrai départ envoie « bye »
+const FROZEN_MS = 1800; // veille en retard d'autant : c'est nous qui dormions, pas les autres
 const LOCAL_HEARTBEAT = 1000;
 const LOCAL_COALESCE = 33;
 let _tabPeer = null;
@@ -324,8 +325,11 @@ class P2PChannel {
     this.heard = 0;
     // chien de garde : un onglet fermé ne signale pas toujours la fin de la liaison WebRTC
     this.dog = every(() => {
+      const t = nowMs(), asleep = t - (this.dogAt || t) > 1000 + FROZEN_MS;
+      this.dogAt = t;
       if (this.closed || this.role !== 'client') return;
-      if (nowMs() - this.heard > 4000) this.lost();
+      if (asleep) this.heard = Math.max(this.heard, t - LOCAL_TIMEOUT + 3000); // laisse arriver les messages en file
+      if (t - this.heard > LOCAL_TIMEOUT) this.lost();
     }, 1000);
   }
 
@@ -570,6 +574,8 @@ class LocalRoom {
 
   sweep() {
     const t = nowMs();
+    if (t - (this.sweepAt || t) > 500 + FROZEN_MS) for (const o of this.others.values()) o.heard = Math.max(o.heard, t - LOCAL_TIMEOUT + 3000);
+    this.sweepAt = t;
     for (const [p, o] of this.others) {
       if (t - o.heard > LOCAL_TIMEOUT) {
         this.others.delete(p);

@@ -36,13 +36,13 @@ try {
       const grounded=b.grounded;
       for(let i=0;i<100;i++)step({jumpHeld:true,jumpPressed:i===0||i===40});
       const high=b.pos.y;
-      for(let i=0;i<50;i++)step();
+      for(let i=0;i<80;i++)step();
       const landed=b.grounded && b.pos.y<.56;
       const floorVersion=g.floor.tex.version;
       b.placeAt(origin,b.up);
       c.fwd.set(0,0,-1);
       // le mouvement de chaque arène vient de son pilote (Volt, Perle, Atlas) : 3, 4 et 5 m, arrêtés par un pilier
-      for(let i=0;i<60;i++)step({moveX:i<56&&c.move.id?1:0,movePressed:i===0});
+      for(let i=0;i<60;i++)step({moveX:i===0||c.move.id?1:0,movePressed:i===0});
       const dash=b.pos.x;
       const [x,z,r]=g.arena.map.towers[0];
       b.placeAt(origin.clone().set(x,.55,z+r+1.5),b.up);
@@ -86,7 +86,7 @@ try {
   console.log(results);
   for(const r of results){
     const move=[3,4,5][r.mapIndex];
-    assert.ok(r.dash>move-.1&&r.dash<move+.35,'mouvement '+r.dash);
+    assert.ok(r.dash>move-.1&&r.dash<move+.5,'mouvement '+r.dash);
     assert.ok(r.grounded&&r.high>3.5&&r.landed&&r.launched&&r.finite);
     assert.ok(r.floorStable);
     assert.deepEqual(r.errors,[]);

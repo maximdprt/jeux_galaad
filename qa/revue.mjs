@@ -21,6 +21,7 @@ await p.evaluate(()=>{window.__cam=(g,pos,look,fov=60)=>{const c=g.camera;const 
   c.position.set(...pos);c.up.set(0,1,0);c.lookAt(new V(...look));c.fov=fov;c.updateProjectionMatrix();c.updateMatrixWorld(true);
   const vm=g.viewmodel?.root||g.viewmodel?.group;const v=vm?.visible;if(vm)vm.visible=false;
   const lv=g.local?.model?.root?.visible;if(g.local?.model)g.local.model.root.visible=false;
+  for(const o of g.combatants)if(!o.isLocal&&(o.alive||o.model.deathT>=0)){o.model.root.visible=true;o.model.avatar?.setDistance(1);} // le jeu trie selon la caméra du joueur
   g.renderer.info.autoReset=false;g.renderer.info.reset();
   g.env?.update?.(c,c.position,'high');g.post.render(0.016);
   const inf={calls:g.renderer.info.render.calls,tris:g.renderer.info.render.triangles};g.renderer.info.autoReset=true;
@@ -45,7 +46,7 @@ if(want.includes('poulpes'))for(let h=0;h<5;h++){
   const r=await p.evaluate(h=>{const g=__game;__QA__.seed(3);__QA__.start({weapon:5,rule:1,mapIndex:0,hero:0});g.renderer.setAnimationLoop(null);g._applySettings({quality:'high'},false);g.matchState='playing';
     const c=g.combatants.find(x=>!x.isLocal);c.hero=c.body.hero=h;c.weaponType=[5,0,6,10,1][h];c.model.setHero(h);c.model.setWeaponType(c.weaponType,h%3);
     for(const o of g.combatants)if(o!==c&&!o.isLocal){o.body.pos.set(-30,.6,-40);o.brain={think:()=>({moveX:0,moveY:0,look:o.look.clone(),fwd:o.fwd.clone()}),reset(){}};}
-    const V=c.body.pos.constructor;const base=[0,.6,34];g.local.body.pos.set(0,.6,50);
+    const V=c.body.pos.constructor;const base=[-9,.6,48];g.local.body.pos.set(-9,.6,56);
     c.body.placeAt(new V(...base),new V(0,1,0));let mv=0,jump=false,fire=false;
     c.brain={think:()=>({moveX:0,moveY:mv,jumpPressed:jump,jumpHeld:jump,fireHeld:fire,firePressed:fire,look:new V(1,0,0),fwd:new V(1,0,0)}),reset(){}};
     const shots=[];const at=(n,off)=>{const q=c.renderPos;shots.push([n,__cam(g,[q.x+off[0],q.y+off[1],q.z+off[2]],[q.x,q.y+.1,q.z],38)]);};

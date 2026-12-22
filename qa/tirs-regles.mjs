@@ -9,9 +9,10 @@ try{
     const g=__game,W=g.projectiles,V=g.camera.position.constructor,out={};
     __QA__.seed(4);__QA__.start({weapon:0,rule:1,mapIndex:0});g.renderer.setAnimationLoop(null);g.matchState='playing';
     const c=g.local,foes=g.combatants.filter(a=>a.team!==c.team);for(const o of g.combatants)if(o!==c)o.alive=false;
-    const eye=new V(-13,.97,43),x=v=>new V(v,0,0),real=g.arena.raycast.bind(g.arena);
+    const eye=new V(-13,.97,43),sight=g.arena.lineOfSight.bind(g.arena),x=v=>new V(v,0,0),real=g.arena.raycast.bind(g.arena);
     const wall=(min,max)=>{ // mur virtuel d'essai, indépendant du décor
       const box={min,max};
+      g.arena.lineOfSight=(a,b)=>{const d=b.clone().sub(a),far=d.length(),h=g.arena.raycast(a,d.normalize(),far);return sight(a,b)&&!(h&&h.t<far);};
       g.arena.raycast=(o,d,far=200,anchors)=>{const a=real(o,d,far,anchors);let t0=0,t1=Infinity,ax='x',ok=true;
         for(const k of ['x','y','z']){if(Math.abs(d[k])<1e-9){if(o[k]<box.min[k]||o[k]>box.max[k])ok=false;continue;}
           let u=(box.min[k]-o[k])/d[k],v=(box.max[k]-o[k])/d[k];if(u>v)[u,v]=[v,u];if(u>t0){t0=u;ax=k;}t1=Math.min(t1,v);}
@@ -31,7 +32,7 @@ try{
     // Anguille : second poulpe derrière un mur, puis visible
     const [a,z]=foes,put=(o,px,pz)=>{o.alive=true;o.health=100;o.protectT=0;o.body.pos.set(px,.97,pz);o.renderPos.copy(o.body.pos);};
     const eel=()=>{put(a,-10,43);put(z,-10,46.5);shoot(8,x(50));for(let i=0;i<20;i++)W.update(1/120);return [a.health<100,z.health<100];};
-    wall(new V(-14,0,44.6),new V(-6,3,44.8));out.murFilament=eel();g.arena.raycast=real;out.filament=eel();
+    wall(new V(-14,0,44.6),new V(-6,3,44.8));out.murFilament=eel();g.arena.raycast=real;g.arena.lineOfSight=sight;out.filament=eel();
     // Homard : une seule blessure par cible et par impact
     put(a,-10,43);z.alive=false;let hits=0;const apply=g._applyDamage.bind(g);g._applyDamage=(...k)=>{hits++;apply(...k);};shoot(6,x(34));for(let i=0;i<40;i++)W.update(1/120);out.homard=hits;g._applyDamage=apply;
     // Éclipse : courbure bornée
