@@ -4,9 +4,11 @@ import * as T from 'three';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {loadFleet} from '../src/game/fleet.js';
 import {OctopusModel} from '../src/game/octopusModel.js';
+import {relativeMatrix} from '../src/game/poulpe.js';
 import {CREW} from '../src/game/crew.js';
 
 await loadFleet();
+const TAU = Math.PI * 2;
 const W = 300, H = 270, DT = 1 / 60;
 const renderer = new T.WebGLRenderer({antialias: true, preserveDrawingBuffer: true});
 renderer.setSize(W, H);
@@ -59,13 +61,12 @@ const ACTIONS = {
   'atlas-b': move('atlas-b', .5, t => V(0, 2 * (1 - E(t, .08, .33)), -2.2 * E(t, .08, .33) - 1 * E(t, .33, .5)), {s: (t, d) => ({grounded: t >= .33})}),
   'atlas-c': move('atlas-c', .5, t => V(0, 3 * E(t, .06, .4), -.9 * E(t, .36, .5)), {s: t => ({grounded: t < .05 || t >= .5})}),
   'nimbus-a': move('nimbus-a', .4, t => V(4 * E(t, 0, .4), 2, 0), {dir: V(1, 0, 0), s: () => ({grounded: false}), o: {cam: 'avant'}}),
-  'nimbus-b': move('nimbus-b', .6, t => V(0, 4.6 * Math.sin(E(t, .05, .6) * Math.PI / 2), 0), {s: air}),
+  'nimbus-b': move('nimbus-b', .6, t => V(0, 4.6 * Math.sin(E(t, .05, .6) * Math.PI / 2), 0), {s: () => ({grounded: false})}),
   'nimbus-c': move('nimbus-c', 1.1, t => V(0, 2.2 - 1 * E(t, 0, 1.1), -6 * E(t, 0, 1.1)), {s: () => ({grounded: false})}),
   'raja-a': move('raja-a', .4, t => { const a = E(t, 0, .4) * 1.92; return V(2.5 * Math.sin(a), 0, -2.5 + 2.5 * Math.cos(a)); }, {dir: V(1, 0, 0), o: {cam: 'avant', look: t => flat(-E(t, 0, .4) * 1.92)}}),
   'raja-b': move('raja-b', .45, t => V(-1 * E(t, 0, .13) + 2.5 * E(t, .16, .4), 0, -2.5 * E(t, .16, .4)), {dir: V(.7, 0, -.7), o: {cam: 'avant'}}),
   'raja-c': move('raja-c', .85, t => V(.1, 1.3 * Math.sin(Math.PI * E(t, 0, .8)), -6 * E(t)), {side: 1, s: t => ({grounded: t < .05}), o: {cam: 'dos'}}),
 };
-const TAU = Math.PI * 2;
 
 const models = new Map();
 function actor(hero, weapon, skin = 0) {
@@ -132,18 +133,24 @@ function strips(hero, weapon, names, view, zoom) {
 
 /* ------------------------------------------------------------ mesures */
 
-const GRIP = V(0, -.125, .03), R_GRIP = .036, R_ARM = .04;
-const FRONT_AT = {1: [V(0, -.02, -.27), .075], 2: [V(0, -.055, -.19), .05], 5: [V(0, -.125, -.25), .045], 6: [V(0, .02, -.24), .08], 8: [V(0, .02, -.27), .08], 10: [V(0, -.01, -.24), .07]};
-const seg = new T.Line3(), near = V();
-/** Écart entre la surface du bras (deux derniers os) et celle de la poignée, en mètres : jour ou pénétration. */
-function gap(m, chain, at, r) {
-  const w = m.weaponByType[m.weaponIndex];
-  const c = V().copy(at).applyMatrix4(w.matrixWorld);
+const UPRIGHT = V(0, 1, -.28).normalize(), ALONG = V(0, 0, 1);
+const GRIP = [V(0, -.125, .03), .036, UPRIGHT], GRIP_LEFT = [V(-.86, -.125, .03), .036, UPRIGHT];
+const FRONT_AT = {1: [V(0, -.02, -.27), .075, ALONG], 2: [V(0, -.055, -.19), .05, ALONG], 5: [V(0, -.125, -.25), .045, V(0, 1, -.1).normalize()],
+  6: [V(0, .02, -.24), .08, ALONG], 8: [V(0, .02, -.27), .08, ALONG], 10: [V(0, -.01, -.24), .07, ALONG]};
+const ARM_R = f => .41 * (.314 * (1 - f) ** .84 + .014); // rayon sculpté du bras à la fraction f
+/** Pire écart, sur les deux derniers os, entre la surface du bras et celle de la poignée (jour ou pénétration), en mètres. */
+function gap(m, chain, [at, r, dir]) {
+  const w = m.weaponByType[m.weaponIndex], node = chain === m.avatar.rear ? w.userData.gripRear : w.userData.gripFront;
+  if (node) { const k = relativeMatrix(node, w, new T.Matrix4()); at = V().setFromMatrixPosition(k); dir = V(0, 1, 0).transformDirection(k); r = node.userData.rayon ?? r; }
+  const c = V().copy(at).applyMatrix4(w.matrixWorld), axis = V().copy(dir).transformDirection(w.matrixWorld);
   const j3 = chain.bones[3].getWorldPosition(V()), j4 = chain.bones[4].getWorldPosition(V());
   const tip = chain.bones[4].localToWorld(V(0, chain.tip, 0));
-  let d = 9;
-  for (const [a, b] of [[j3, j4], [j4, tip]]) { seg.set(a, b); d = Math.min(d, seg.closestPointToPoint(c, true, near).distanceTo(c)); }
-  return Math.abs(d - r * 1.1 - R_ARM);
+  let worst = 0;
+  for (const [p, f] of [[j3, .6], [j3.clone().lerp(j4, .5), .7], [j4, .8], [j4.clone().lerp(tip, .5), .9], [tip, 1]]) {
+    p.sub(c); p.addScaledVector(axis, -p.dot(axis));
+    worst = Math.max(worst, Math.abs(p.length() - r * 1.1 - ARM_R(f)));
+  }
+  return worst;
 }
 function measure(hero, weapon, names) {
   const res = {};
@@ -152,8 +159,8 @@ function measure(hero, weapon, names) {
     const at = new Map(), last = new Map();
     play(hero, weapon, name, (t, m, state) => {
       const av = m.avatar;
-      rear = Math.max(rear, gap(m, av.rear, GRIP, R_GRIP));
-      front = Math.max(front, weapon === 0 ? gap(m, av.front, V(GRIP.x - .86, GRIP.y, GRIP.z), R_GRIP) : gap(m, av.front, ...FRONT_AT[weapon]));
+      rear = Math.max(rear, gap(m, av.rear, GRIP));
+      front = Math.max(front, gap(m, av.front, weapon === 0 ? GRIP_LEFT : FRONT_AT[weapon]));
       for (const c of av.legs) {
         const p = c.bones[3].getWorldPosition(V());
         nan ||= !Number.isFinite(p.x + p.y + p.z);

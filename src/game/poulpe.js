@@ -14,7 +14,7 @@ const PIVOT = 1.15; // hauteur du centre du manteau dans le rig
 const PIVOT_Y = -.55 + PIVOT * RIG;
 const FOOT_H = .062; // rayon du bras au point d'appui
 const TIP = [.24, .26, .28, .24]; // longueur du dernier os, absente du fichier
-const TIP_WRAP = 1.6; // la pointe s'allonge pour faire le tour de la poignée
+const TIP_WRAP = 1.25; // la pointe s'allonge pour faire le tour de la poignée
 const TAU = Math.PI * 2;
 export const HOLD_SCALE = 1.1;
 
@@ -116,7 +116,7 @@ const SPAWN_TIME = .34;
 /* ------------------------------------------------------------ outils sans allocation */
 
 const V = () => new T.Vector3();
-const _p1 = V(), _p2 = V(), _t = V(), _u = V(), _h = V(), _s = V(), _c1 = V(), _c2 = V(), _foot = V(), _ov = V(), _x = V(), _y = V(), _z = V();
+const _p1 = V(), _p2 = V(), _t = V(), _u = V(), _h = V(), _s = V(), _c1 = V(), _c2 = V(), _foot = V(), _foot2 = V(), _ov = V(), _x = V(), _y = V(), _z = V();
 const _far = V(), _flank = V(), _axis = V(), _c = V(), _root = V(), _tan = V();
 const P = [V(), V(), V(), V()], D = [V(), V(), V(), V(), V()], N = [V(), V(), V(), V(), V()];
 const _m = new T.Matrix4(), _m2 = new T.Matrix4();
@@ -183,6 +183,8 @@ class Poulpe {
     this.drop = {pos: V(), vel: V(), spin: 0};
     this.bodyPos = V();
     this.rootInv = new T.Quaternion();
+    this.lastFloor = V();
+    this.floor = -9;
     this.seed = id * 1.7;
     this.reset();
   }
@@ -466,7 +468,7 @@ class Poulpe {
     pos.applyQuaternion(_q.copy(IDENTITY).slerp(_tilt, .55));
     this.weaponQuat.setFromAxisAngle(X_AXIS, e.pitch + this.kick * 1.7);
     _t.set(0, 0, 1).applyQuaternion(this.weaponQuat);
-    pos.addScaledVector(_t, this.kick);
+    pos.addScaledVector(_t, w.userData.marine ? this.kick * .4 : this.kick); // les armes Blender reculent déjà un peu seules
     pos.applyQuaternion(_spin);
     this.weaponQuat.premultiply(_spin);
     pos.multiplyScalar(this.size).add(bp);
@@ -514,6 +516,10 @@ class Poulpe {
     for (const c of this.legs) if (!c.planted) lifted |= 1 << c.group;
 
     _inv.copy(e.quat).invert();
+    // En l'air, le dernier sol connu empêche les bras tendus de traverser la dalle au départ et à l'arrivée.
+    if (e.grounded) this.lastFloor.set(0, e.groundY, 0).applyQuaternion(e.quat).add(e.pos);
+    this.floor = _t.copy(this.lastFloor).sub(e.pos).applyQuaternion(_inv).y;
+    if (this.floor > e.groundY + .05) this.floor = -9;
     for (const c of this.legs) {
       const hx = c.ax * c.home, hz = c.az * c.home;
       if (this.fresh) { c.planted = false; c.s = 1; c.prev.set(hx, e.groundY, hz); c.from.copy(c.prev); c.lag.set(0, 0, 0); }
@@ -545,31 +551,32 @@ class Poulpe {
     if (c.planted) {
       _foot.copy(c.foot).sub(e.pos).applyQuaternion(_inv);
       const ex = _foot.x - hx, ez = _foot.z - hz, err = Math.hypot(ex, ez);
-      const lift = active ? ph >= duty || err > stride * .5 + .3 : err > .2 && !(lifted & (1 << (1 - c.group)));
+      this._rootInBody(c, _root);
+      const lift = active ? ph >= duty || err > stride * .5 + .2 || _foot.distanceTo(_root) > c.total * RIG * 1.5 : err > .2 && !(lifted & (1 << (1 - c.group)));
       if (!lift || anchored) return;
       c.planted = false;
       c.s = 0;
       c.from.copy(_foot);
     }
-    const reach = active ? stride * .5 : 0;
+    // Décalage de l'appui : devant à la pose, puis il recule sous le corps au fil du cycle.
+    const reach = active ? stride * (.5 - (ph < duty ? ph / duty : 0)) : 0;
     if (active) {
       // Un pied levé pendant la phase d'appui (démarrage, demi-tour) rejoint directement le cycle.
       c.s = ph >= duty ? Math.max(c.s, (ph - duty) / (1 - duty)) : c.s + dt * 12;
       if (ph < duty && c.s >= 1) c.s = 1; else if (ph >= duty) c.s = Math.min(c.s, .999);
     } else c.s += dt / .17;
     if (c.s >= 1) {
-      const along = active ? stride * (.5 - Math.min(ph, duty) / duty) : 0;
-      _foot.x = hx + dx * along; _foot.z = hz + dz * along;
+      _foot.x = hx + dx * reach; _foot.z = hz + dz * reach;
       _foot.y = floorAt(e, _foot.x, _foot.z);
       c.planted = true;
       c.foot.copy(_foot).applyQuaternion(e.quat).add(e.pos);
       return;
     }
     const k = smoothstep(0, 1, c.s), arc = Math.sin(Math.PI * c.s);
-    const tuck = 1 - .22 * arc * clamp(reach * 2, 0, 1);
+    const tuck = 1 - .22 * arc * (active ? 1 : 0);
     _foot.x = lerp(c.from.x, hx + dx * reach, k) * tuck;
     _foot.z = lerp(c.from.z, hz + dz * reach, k) * tuck;
-    _foot.y = lerp(c.from.y, floorAt(e, _foot.x, _foot.z), k) + arc * (.09 + reach * .3);
+    _foot.y = lerp(c.from.y, floorAt(e, _foot.x, _foot.z), k) + arc * (active ? .09 + stride * .15 : .09);
   }
 
   /** Cible des poses aériennes et des mouvements, écrit _ov (repère corps). */
@@ -595,7 +602,7 @@ class Poulpe {
       add(cur[MUR], c.ax * .55 + dir.x * s * .8, -.46 + (on ? 0 : .16 * Math.sin((ph - .5) * TAU)), c.az * .55 + dir.z * s * .8, true);
     }
     _ov.multiplyScalar(1 / (ovSum || 1)).multiplyScalar(this.size).add(bp);
-    if (e.grounded) _ov.y = Math.max(_ov.y, e.groundY + FOOT_H);
+    _ov.y = Math.max(_ov.y, this.floor + FOOT_H);
   }
 
   _solveLeg(c, override) {
@@ -652,7 +659,8 @@ class Poulpe {
       _c2.copy(_foot).addScaledVector(_far, -.16).addScaledVector(UP, -.05);
       N[0].set(0, -1, -.35); N[1].set(-c.side * .5, -.8, -.2);
       this.curl = 0;
-      this._solve(c, _foot, 1.15, TIP_WRAP, this.koT < 0 && c.wrapStretch || 1);
+      const held = this.koT < 0 && w;
+      this._solve(c, _foot, 1.15, held ? c.tipStretch : TIP_WRAP, held ? c.wrapStretch : 1);
     }
   }
 
@@ -667,27 +675,26 @@ class Poulpe {
     if (node) {
       relativeMatrix(node, w, _m2);
       _c.setFromMatrixPosition(_m2);
-      _axis.transformDirection(_m2);
+      _axis.set(0, 1, 0).transformDirection(_m2); // +Y du repère : le long de la poignée
     } else {
       _c.fromArray(spec.p);
       if (dual && !main) _c.x += (ud.second ||= w.children.find(o => o.position.x < -.3) || w).position.x;
     }
-    const r = (node?.userData.radius ?? spec.r) * w.scale.x;
+    const r = (node?.userData.rayon ?? spec.r) * w.scale.x;
+    const level = Math.abs(_axis.z) > .7;
     _c.applyMatrix4(w.matrix);
     _axis.applyQuaternion(w.quaternion);
 
     // Le bras aborde la poignée par l'extérieur (ou par-dessous pour un garde-main couché) puis passe derrière elle.
-    const level = Math.abs(_axis.z) > .7 && spec !== REAR;
     _t.set(level ? c.side * .35 : c.side, level ? -1 : 0, 0).applyQuaternion(_spin);
     _flank.copy(_t).addScaledVector(_axis, -_t.dot(_axis)).normalize();
     _far.crossVectors(_axis, _flank);
     if (_t.subVectors(_c, _root).dot(_far) < 0) _far.negate();
 
-    const thick = .04 * this.size, rho = r + thick;
-    const l3 = c.len[3] * RIG, l4 = c.tip * RIG * TIP_WRAP;
-    const a3 = 2 * Math.asin(Math.min(.96, l3 / (2 * rho))), a4 = 2 * Math.asin(Math.min(.96, l4 / (2 * rho)));
-    const start = -.12, mid = start + a3, end = mid + a4;
-    around(_foot, start, rho, -.012); around(_p1, mid, rho, .012); around(_p2, end, rho, .04);
+    // Spirale resserrée : le bras s'amincit vers la pointe, son axe se rapproche d'autant de la poignée.
+    const k = this.size, r3 = r + .066 * k, r4 = r + .052 * k, r5 = r + .026 * k;
+    const start = -.12, mid = start + turn(c.len[3] * RIG * k, r3 + r4), end = mid + turn(c.tip * RIG * TIP_WRAP * k, r4 + r5);
+    around(_foot, start, r3, -.012); around(_p1, mid, r4, .012); around(_p2, end, r5, .04);
     D[3].subVectors(_p1, _foot); D[4].subVectors(_p2, _p1);
     // Ventouses vers l'axe de la poignée.
     N[3].addVectors(_foot, _p1).multiplyScalar(-.5).add(_c);
@@ -696,7 +703,10 @@ class Poulpe {
     // Mi-ventouses vers la poignée, mi-sens d'enroulement sculpté : la pointe épouse la poignée sans se froisser.
     _t.crossVectors(D[3], D[4]).normalize().multiplyScalar(c.side);
     N[3].normalize().multiplyScalar(.75).add(_t); N[4].normalize().multiplyScalar(.75).add(_t);
-    c.wrapStretch = D[3].length() / RIG / c.len[3];
+    // Longueurs exactes dans le rig : l'écrasement du corps ne décolle pas la main.
+    this._toRig(_foot2.copy(_foot)); this._toRig(_p1); this._toRig(_p2);
+    c.wrapStretch = _p1.distanceTo(_foot2) / c.len[3];
+    c.tipStretch = _p2.distanceTo(_p1) / c.tip;
     D[3].normalize(); D[4].normalize();
   }
 
@@ -770,6 +780,9 @@ function add(w, x, y, z, turned) {
   _ov.addScaledVector(_t, w);
   ovSum += w;
 }
+
+/** Angle parcouru autour de la poignée par un os de longueur l, rayons de départ et d'arrivée sommés. */
+const turn = (l, r) => 2 * Math.asin(Math.min(.92, l / r));
 
 /** Point à l'angle a autour de la poignée courante. */
 function around(out, a, rho, h) {

@@ -31,7 +31,7 @@ try {
  label('ÉQUIPAGE   /   ARSENAL     +     3D',1940,96,32,'#60fff1','right');
  r.setSize(1104,920);
  for(const [i,name] of ['Volt','Perle','Atlas','Nimbus','Raja'].entries()){
-   const a=swimmer(i);a.root.rotation.y=0;a.root.position.y=0;a.setDistance(1);a.animate(.016,0,0,0,0,0,0);
+   const a=swimmer(i);a.setDistance(1);a.animate(.016);a.root.quaternion.identity();a.root.position.set(0,0,0);a.root.scale.setScalar(1);
    scene.add(a.root);
    const cam=new T.OrthographicCamera(-2.66,2.66,2.217,-2.217,.01,30);
    cam.position.set(i-2,2.65,10);cam.lookAt(0,1.43,0);
