@@ -857,6 +857,8 @@ export class Game {
     const w = WEAPONS[c.weaponType];
     c.fireCd -= h;
     const held = input.fireHeld || (edge && input.firePressed);
+    // détente tenue = on tire encore : sinon les armes lentes se rechargeraient entre deux coups
+    if (held && c.pressure >= pressureCost(w)) c.pressureT = Math.max(c.pressureT, TUNE.pressureDelay);
     if (c.fireCd <= 0) {
       if (w.kind === 'charger') {
         if (held) c.charge = clamp(c.charge + h / w.chargeTime, 0, clamp((c.pressure - pressureCost(w)) / w.chargeCost, 0, 1));

@@ -24,11 +24,11 @@ Ne signale pas « performance : FPS médian » ni les saccades. Pour la performa
 
 ## Touches
 ZQSD/WASD courir, souris viser (verrouillage pointeur, absent en headless), clic gauche tirer, Espace sauter (double saut),
-Maj nager dans son encre (recharge), E dash, clic droit grappin, Tab scores, Échap pause.
+Maj mouvement du pilote (3 variantes, `settings.moves`), E ou clic droit grappin, Tab scores, Échap pause.
 En headless on peut tirer via `window.__game.qaInput = { fireHeld: true }` dans un `eval` de scénario.
 
 ## Hook `window.__QA__`
-- `state()` → `{ mode, match, screen, map, player:{x,y,h,hp,ink,weapon,skin,kills,deaths,swim}, alive, over, score, rule, enemies, bots, nan, fps, errors }`
+- `state()` → `{ mode, match, screen, map, player:{x,y,h,hp,pressure,weapon,skin,kills,deaths,streak,move,charges,moveCd}, alive, over, score, rule, enemies, bots, nan, fps, errors }`
   `match` vaut `countdown|playing|results`. `nan: true` = position ou vie non finie (CRITIQUE). `errors` = erreurs internes du jeu.
 - `seed(n)` remplace Math.random par un générateur à graine (appeler avant `start`).
 - `set({ clé: valeur })` règle une constante de `TUNE` (src/config.js) en direct.
@@ -37,13 +37,13 @@ En headless on peut tirer via `window.__game.qaInput = { fireHeld: true }` dans 
 
 ## Fonctions principales et preuve qu'elles marchent
 1. Match 5v5 contre bots : `state().bots === 10`, `match` passe à `playing`, `enemies` diminue au fil des éliminations.
-2. Déplacement, saut, dash, nage : `player.x/y/h` changent ; `player.swim` vrai en Maj sur son encre.
-3. Tir et encre : `player.ink` baisse en tirant, le sol se peint (`__game.paint.coverage()`).
+2. Déplacement, saut, mouvement Shift : `player.x/y/h` changent ; `player.move` porte l'identifiant (`volt-a`…) pendant le mouvement.
+3. Tir et pression : `player.pressure` baisse en tirant et remonte après 0,65 s de pause.
 4. Trois modes et victoire : `over` devient vrai, écran `results`.
 5. Skins d'armes : menu « Jouer contre des bots », rangée de skins sous les cartes ; `player.skin`.
 
 ## Tests existants (doivent rester verts)
-`node --test qa/regles.test.mjs`, `node qa/courts.mjs`, `node qa/crew.mjs`, `node qa/pvp.mjs`, `node qa/skins.mjs`, `node qa/lan.mjs`.
+`node --test qa/regles.test.mjs qa/arenes.test.mjs qa/mouvements-terrain.test.mjs` (sans navigateur), `node qa/moves.mjs` (15 mouvements), `node qa/parties.mjs` (un match complet par mode), `node qa/arriere-plan.mjs` (P2P, onglet caché), `node qa/courts.mjs`, `node qa/crew.mjs`, `node qa/pvp.mjs`, `node qa/skins.mjs`, `node qa/lan.mjs`.
 
 ## Ne jamais toucher
 - `dist/` à la main (toujours `npm run build`), `atelier/`, `docs/brief/`, `node_modules/`.
