@@ -14,13 +14,15 @@ const web=http.createServer((q,r)=>{r.writeHead(200,{'Content-Type':'text/html'}
 await new Promise(r=>web.once('listening',r));
 const url=`http://127.0.0.1:${web.address().port}/?qa&quality=low&net=p2p&peerhost=127.0.0.1:${peerSrv.address().port}`;
 const errors=[];
+// sonder par minuteur : une page cachée n'a plus d'images pour vérifier la condition
+const wait=(p,f,arg)=>p.waitForFunction(f,arg,{polling:250,timeout:45000});
 const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader'],
   ignoreDefaultArgs:['--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']});
 try{
   const open=async()=>{
     const p=await(await browser.newContext({viewport:{width:480,height:270}})).newPage();p.setDefaultTimeout(60000);
     p.on('pageerror',e=>errors.push(e.message));
-    await p.goto(url);await p.waitForFunction(()=>window.__game?.ui?.currentScreen==='title');
+    await p.goto(url);await wait(p,()=>window.__game?.ui?.currentScreen==='title');
     return p;
   };
   const a=await open(),b=await open();
@@ -33,9 +35,10 @@ try{
 
   const code=await a.evaluate(async()=>{__game.settings.moves=[2,0,0,0,0];await __game._createRoom({name:'Hote',rule:1,mapIndex:1,weapon:5,hero:0});return __game.net.code});
   await b.evaluate(code=>__game._joinRoom({name:'Invite',code,weapon:8,hero:4}),code);
-  await a.waitForFunction(()=>__game.net.players.length===2);
+  await wait(a,()=>__game.net.players.length===2);
+  console.log('visibilité',await a.evaluate(()=>document.visibilityState),await b.evaluate(()=>document.visibilityState));
   await a.evaluate(()=>__game.net.startMatch());
-  for(const p of [a,b])await p.waitForFunction(()=>__game.matchState==='playing'&&__game.combatants.length===10);
+  for(const p of [a,b])await wait(p,()=>__game.matchState==='playing'&&__game.combatants.length===10);
   assert.equal(await a.evaluate(()=>__game.net.isHost),true);
   await a.evaluate(()=>{const g=__game;g.frames=0;const f=g.post.render;g.post.render=function(...x){g.frames++;return f.apply(this,x)}});
   await b.evaluate(()=>{const g=__game;g.frames=0;const f=g.post.render;g.post.render=function(...x){g.frames++;return f.apply(this,x)}});
@@ -71,18 +74,20 @@ try{
     await p.evaluate(()=>window.__show?.());
     const cdp=await p.context().newCDPSession(p);
     try{const {windowId}=await cdp.send('Browser.getWindowForTarget');await cdp.send('Browser.setWindowBounds',{windowId,bounds:{windowState:'normal'}})}catch{/* rien */}
-    await p.waitForFunction(n=>__game.frames>n+2,p1.frames);
+    await p.bringToFront();
+    await wait(p,n=>__game.frames>n+2,p1.frames);
   }
   // le mouvement de l'hôte arrive chez l'invité avec sa phase et sa direction
   await b.evaluate(()=>{window.__seen=new Set();const f=__game.netMove;__game.netMove=function(c,m){if(m.id)__seen.add(c.name+' '+m.id+' '+m.phase);return f.call(this,c,m)}});
   await a.evaluate(()=>{const c=__game.local;c.protectT=9;setInterval(()=>{if(c.alive)c.body.mover.buffer=.09},200)});
-  await b.waitForFunction(()=>[...__seen].some(x=>x==='Hote volt-c 0')&&[...__seen].some(x=>x==='Hote volt-c 1'));
+  await wait(b,()=>[...__seen].some(x=>x==='Hote volt-c 0')&&[...__seen].some(x=>x==='Hote volt-c 1'));
   const net=await a.evaluate(()=>({...__game.net.stats,variant:__game.local.variant}));
   console.log('présence max',net.maxBytes,'octets, rejets',net.rejects,', coupes',net.trims);
   assert.ok(net.maxBytes<=3968&&net.rejects===0);
   for(const p of [a,b])errors.push(...await p.evaluate(()=>__game.errors));
   assert.deepEqual(errors,[]);
   console.log('ARRIÈRE-PLAN OK');
-}catch(e){console.error('ECHEC',String(e.stack).slice(0,900));errors.push('echec')}finally{
+}catch(e){for(const c of browser.contexts())for(const p of c.pages())console.log(await p.evaluate(()=>[document.visibilityState,__game.mode,__game.matchState,__game.net?.isHost,__game.net?.players.length,__game.combatants.length,__game.frames,__gpP2P?.role,...__game.errors]).catch(String));
+  console.error('ECHEC',String(e.stack).slice(0,900));errors.push('echec')}finally{
   await browser.close();web.close();peerSrv.close();process.exit(errors.length?1:0);
 }

@@ -45,7 +45,7 @@ const ROOM_TIMEOUT_MESSAGE =
   'Le service de salons ne répond pas pour l’instant. Réessaie dans un moment, ou joue contre des bots.';
 
 const PROTO = 2;
-const VERSION_MESSAGE = 'Ce salon utilise une autre version du jeu. Rechargez la page des deux côtés, puis réessayez.';
+const VERSION_MESSAGE = 'Ce salon utilise une autre version du jeu. Recharge la page, et demande à l’hôte de faire pareil.';
 const ROOM_RE = /^[a-z0-9][a-z0-9_.-]{0,47}$/;
 const PRESENCE_LIMIT = 4096; // limite de la plateforme (JSON UTF-8 de l'objet fusionné)
 const PRESENCE_BUDGET = 3968; // ce qu'on s'autorise (marge)
