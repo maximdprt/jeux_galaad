@@ -37,7 +37,7 @@
 @keyframes gp-low { to { opacity: .35; } }
 
 /* score */
-.gp-top { left: 0; right: 0; top: 1.125rem; display: flex; justify-content: center; }
+.gp-top { left: 50%; top: 1.125rem; display: flex; transform: translateX(-50%); }
 .gp-teams { display: flex; align-items: center; gap: .375rem; padding: .375rem; border-radius: 1.375rem; background: var(--cream); }
 .gp-side { display: flex; align-items: center; gap: .625rem; height: var(--side); border-radius: 1rem; }
 .gp-side--my { padding: 0 .5rem 0 .75rem; background: var(--my); color: var(--my-ink); }
@@ -125,7 +125,7 @@
 .gp-hp__bar { position: relative; height: .875rem; margin-top: .375rem; border-radius: .4375rem; background: var(--sand-deep); overflow: hidden; }
 .gp-hp__bar i { position: absolute; inset: 0; border-radius: .4375rem; }
 .gp-hp__fill { background: var(--my); }
-.gp-hp__ghost { background: var(--navy); transition: transform .5s .25s; }
+.gp-hp__ghost { background: var(--navy); opacity: .35; transition: transform .5s .25s; }
 .is-low .gp-hp__fill { background: var(--alert); }
 .is-low .gp-hp__num { color: #B81F3D; }
 .gp-protect { position: absolute; left: 0; bottom: calc(100% + .5rem); display: none; background: var(--water); color: var(--ink); }
@@ -280,7 +280,7 @@
   .is-touch .gp-kf__row:nth-child(n + 3) { display: none; }
 }
 @media (max-width: 599px) {
-  .is-touch .gp-top { left: .625rem; right: 4.125rem; }
+  .is-touch .gp-top { left: .625rem; right: 4.125rem; transform: none; }
   .is-touch .gp-teams { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: .25rem .375rem; }
   .is-touch .gp-side { justify-content: center; }
   .is-touch .gp-side--en { grid-area: 1 / 2; }

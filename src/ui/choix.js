@@ -9,14 +9,7 @@ import { MOVES, moveAt, traceSVG } from './mouvements.js';
 export const DIFF_LABELS = ['Facile', 'Normal', 'Difficile'];
 /** Rappel très court de la condition de victoire, à droite de chaque mode. */
 export const RULE_HINTS = ['3 vies chacun', 'premier à 100', '100 s au centre'];
-/** Passifs tels que validés sur la planche, et fond de la carte du poulpe. */
-export const PASSIVES = [
-  'Recharge ses mouvements plus vite.',
-  'Se soigne plus vite hors combat.',
-  'Encaisse 18 % de dégâts en moins.',
-  'Dispose d’un troisième saut.',
-  'Regagne 35 % de pression par élimination.',
-];
+/** Fond de la carte de chaque poulpe, d'après la planche. */
 const TINTS = ['#FFD9BC', '#CFF3E2', '#CBDCFF', '#E6D8FF', '#FFD3DF'];
 const SKIN_HOW = `+${POINTS.match} par match, +${POINTS.kill} par élimination, +${POINTS.win} si victoire. B à ${UNLOCK_AT[1]} pts, C à ${UNLOCK_AT[2]} pts`;
 
@@ -60,7 +53,7 @@ export class MovePicker {
       this.root.style.setProperty('--tint', TINTS[hero]);
       this.r.img.src = heroArt(hero);
       this.r.name.textContent = CREW[hero][0];
-      this.r.passive.textContent = unbreak(PASSIVES[hero]);
+      this.r.passive.textContent = unbreak(CREW[hero][3]);
       this.cards.forEach((b, i) => {
         const m = moveAt(hero, i);
         b.hidden = !MOVES[hero]?.[i];

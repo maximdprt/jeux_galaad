@@ -30,7 +30,7 @@ const KF_ROW = [{ opacity: 0, transform: 'translateX(24px)' }, { opacity: 1, tra
 const KF_NUM = [{ opacity: 1, transform: 'translateY(0) scale(1.15)' }, { opacity: 1, transform: 'translateY(-14px)', offset: 0.55 }, { opacity: 0, transform: 'translateY(-26px)' }];
 
 const TOUCH_BTNS = [['fire', 'Tir'], ['jump', 'Saut'], ['move', 'Mouvement'], ['grapple', 'Grappin']];
-const TABLE = `<table class="gp-table"><thead><tr><th scope="col" class="gp-c-name"></th><th scope="col" class="gp-c-num">Éliminations</th><th scope="col" class="gp-c-num">Morts</th><th scope="col" class="gp-c-num">Meilleure série</th><th scope="col" class="gp-c-num gp-c-ping">Ping</th></tr></thead><tbody></tbody></table>`;
+const TABLE = `<table class="gp-table"><thead><tr><th scope="col" class="gp-c-name"></th><th scope="col" class="gp-c-num">Élim<span class="gp-long">inations</span><span class="gp-short">.</span></th><th scope="col" class="gp-c-num">Morts</th><th scope="col" class="gp-c-num">Meilleure série</th><th scope="col" class="gp-c-num gp-c-ping">Ping</th></tr></thead><tbody></tbody></table>`;
 
 const HTML = `<div class="gp-hud">
   <div class="gp-frame gp-frame--dmg" data-ref="frameDmg"></div>

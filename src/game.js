@@ -518,7 +518,9 @@ export class Game {
   }
 
   _scoreRows() {
+    for (const c of this.combatants) c.bestStreak = Math.max(c.bestStreak || 0, c.streak || 0); // meilleure série, pour l'interface
     return this.combatants.map(c => ({
+      hero:c.hero, bestStreak:c.bestStreak,
       name:c.name, team:c.team, color:c.color, paint:Math.max(0,c.kills-c.deaths), kills:c.kills, deaths:c.deaths,
       weapon:c.weaponType, alive:c.alive, isMe:c.isLocal
     }));

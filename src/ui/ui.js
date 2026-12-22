@@ -482,7 +482,7 @@ export class UI {
     <div class="gp-loadout" data-ref="loadout"></div>
     <div class="gp-party" data-ref="party"><dl class="gp-ro" data-ref="read"></dl></div>
   </div>
-  <footer class="gp-foot"><p class="gp-foot__status" data-ref="status" role="status"></p><button type="button" class="gp-btn gp-btn--go gp-btn--lg" data-ref="start" data-autofocus>Lancer la partie</button><p class="gp-wait" data-ref="wait"><i class="gp-spin"></i>L’hôte va lancer la partie</p></footer>
+  <footer class="gp-foot"><p class="gp-foot__status" data-ref="status" role="status"></p><button type="button" class="gp-btn gp-btn--go gp-btn--lg" data-ref="start" data-autofocus>Lancer la partie</button><p class="gp-wait" data-ref="wait"><i class="gp-spin"></i><span data-ref="waitTxt"></span></p></footer>
 </div>`));
     const r = this.lobbyR = refs(s);
     this.lobbyWeapon = this._weaponPicker((w) => this._emit('onSelectWeapon', w));
@@ -535,7 +535,8 @@ export class UI {
     r.start.hidden = !host;
     r.wait.hidden = host;
     if (host && !wasHost && this.screen === 'lobby') requestAnimationFrame(() => r.start.focus({ preventScroll: true }));
-    r.status.textContent = l.status ? String(l.status) : '';
+    r.status.textContent = host && l.status ? String(l.status) : '';
+    r.waitTxt.textContent = l.status ? String(l.status) : 'En attente de l’hôte…';
   }
 
   _teamCard(team, players, colors, mine) {
@@ -657,7 +658,7 @@ export class UI {
     });
     this._renderKeyboardRows();
     r.panel1.append(this._keyList([
-      ['Se déplacer', ['Stick gauche']], ['Regarder', ['Stick droit']], ['Tirer', ['RT', 'R2']], ['Mouvement du poulpe', ['LT', 'L2']],
+      ['Se déplacer', ['Stick gauche']], ['Regarder', ['Stick droit']], ['Tirer', ['RT', 'R2']], ['Mouvement du poulpe', ['LT', 'L2', null, 'B', 'rond']],
       ['Sauter, puis sauter en l’air', ['A', 'croix']], ['Grappin, maintenu', ['LB', 'L1', null, 'X', 'carré']], ['Scores', ['Affichage', 'Share']], ['Pause', ['Menu', 'Options']],
     ], true));
     r.panel2.append(this._keyList([
@@ -725,13 +726,13 @@ export class UI {
 
   _buildResults() {
     const s = this._screenEl('results', 'Résultats');
-    const table = '<table class="gp-table"><thead><tr><th scope="col" class="gp-c-name"></th><th scope="col" class="gp-c-num">Éliminations</th><th scope="col" class="gp-c-num">Morts</th><th scope="col" class="gp-c-num">Meilleure série</th></tr></thead><tbody></tbody></table>';
+    const table = '<table class="gp-table"><thead><tr><th scope="col" class="gp-c-name"></th><th scope="col" class="gp-c-num">Élim<span class="gp-long">inations</span><span class="gp-short">.</span></th><th scope="col" class="gp-c-num">Morts</th><th scope="col" class="gp-c-num">Meilleure série</th></tr></thead><tbody></tbody></table>';
     s.append(tpl(`<div class="gp-results" data-ref="panel">
   <svg class="gp-results__wave" viewBox="0 0 1280 720" preserveAspectRatio="none" aria-hidden="true"><path d="M0 470c70-34 130 26 210 0s120-40 210 0 120 34 200 4 130-30 220 0 130 30 220-4 120-30 220 0V720H0z"/></svg>
   <div class="gp-results__sum"><h2 data-ref="verdict"></h2><p class="gp-results__score"><b data-ref="ptsMy"></b><span>à</span><b data-ref="ptsEn"></b></p><p class="gp-results__map" data-ref="map"></p></div>
   <section class="gp-reward" data-ref="reward" aria-label="Progression de l’arme"><img data-ref="rwImg" alt=""><div><p class="gp-reward__name" data-ref="rwName"></p><p data-ref="rwTxt"></p></div><div class="gp-reward__bar" data-ref="rwBar"><i data-ref="rwFill"></i></div></section>
   <div class="gp-results__tables"><div class="gp-rteam gp-rteam--my" data-ref="tMy">${table}</div><div class="gp-rteam gp-rteam--en" data-ref="tEn">${table}</div></div>
-  <footer class="gp-results__foot"><p data-ref="note">Seul l’hôte peut relancer une partie.</p><button type="button" class="gp-btn gp-btn--navy gp-btn--xl" data-ref="rematch">Rejouer</button><button type="button" class="gp-btn gp-btn--xl" data-ref="change">Changer d’arme</button><button type="button" class="gp-btn gp-btn--xl gp-btn--icon" data-ref="menu" data-sound="back" aria-label="Retour au menu" title="Retour au menu">${icon('home')}</button></footer>
+  <footer class="gp-results__foot"><p data-ref="note">Seul l’hôte peut relancer une partie.</p><button type="button" class="gp-btn gp-btn--navy gp-btn--xl" data-ref="rematch">Rejouer</button><button type="button" class="gp-btn gp-btn--xl" data-ref="change">Changer d’arme</button><button type="button" class="gp-btn gp-btn--xl gp-btn--icon" data-ref="menu" data-sound="back" aria-label="Retour au menu" title="Retour au menu">${icon('home')}<span>Retour au menu</span></button></footer>
 </div>`));
     const r = this.resR = refs(s);
     const menu = () => { if (!this._emit('onBackToMenu')) this.showScreen('title'); };
