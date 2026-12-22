@@ -525,13 +525,12 @@ class Poulpe {
       if (this.fresh) { c.planted = false; c.s = 1; c.prev.set(hx, e.groundY, hz); c.from.copy(c.prev); c.lag.set(0, 0, 0); }
       const anchored = c.planted && e.grounded === false && this.airT < .07 && cur[BALL] < .3;
       if ((e.grounded || anchored) && override < .6) this._step(c, dt, e, hx, hz, dx, dz, active, stride, duty, lifted, anchored);
-      else { c.planted = false; c.s = .55; _foot.set(hx * .85, e.groundY + .1, hz * .85); c.from.copy(c.prev); }
+      else { c.planted = false; c.late = true; c.s = 0; _foot.set(hx * .85, e.groundY + .1, hz * .85); c.from.copy(c.prev); }
 
       if (override > 0) {
         this._overrideFoot(c, e, override);
-        if (override > .03) { c.planted = false; c.s = .55; }
+        if (override > .03) { c.planted = false; c.late = true; c.s = 0; }
         _foot.lerp(_ov, override);
-        c.from.copy(_foot);
       }
       if (!c.planted && !this.fresh) { // rattrapage doux dès que le pied n'est plus un appui
         const k = e.grounded && override < .05 ? 1 : damp(this.moving || this.koT >= 0 ? 34 : 22, dt);
@@ -541,6 +540,7 @@ class Poulpe {
       if (c.planted) _t.set(0, 0, 0);
       c.lag.lerp(_t.clampLength(0, 9), damp(16, dt)); // pointes en retard de 60 ms
       c.prev.copy(_foot);
+      if (c.s === 0) c.from.copy(_foot);
       this._solveLeg(c, override);
     }
   }
@@ -562,13 +562,15 @@ class Poulpe {
     const reach = active ? stride * (.5 - (ph < duty ? ph / duty : 0)) : 0;
     if (active) {
       // Un pied levé pendant la phase d'appui (démarrage, demi-tour) rejoint directement le cycle.
-      c.s = ph >= duty ? Math.max(c.s, (ph - duty) / (1 - duty)) : c.s + dt * 12;
-      if (ph < duty && c.s >= 1) c.s = 1; else if (ph >= duty) c.s = Math.min(c.s, .999);
-    } else c.s += dt / .17;
+      // Le vol se répartit sur ce qu'il reste du cycle : aucun saut, même levé en cours de route.
+      const step = Math.hypot(this.velS.x, this.velS.z) * dt * duty / stride;
+      c.s = ph >= duty ? Math.min(.999, 1 - (1 - c.s) * (1 - ph) / (1 - ph + step)) : c.s + dt * 12;
+    } else c.s += dt / (c.late ? .1 : .17);
     if (c.s >= 1) {
       _foot.x = hx + dx * reach; _foot.z = hz + dz * reach;
       _foot.y = floorAt(e, _foot.x, _foot.z);
       c.planted = true;
+      c.late = false;
       c.foot.copy(_foot).applyQuaternion(e.quat).add(e.pos);
       return;
     }
@@ -723,7 +725,7 @@ class Poulpe {
     bez(P[1], .42); bez(P[2], .74);
     // Un tentacule s'étire et se contracte : la chaîne garde une courbe au lieu de se plier.
     const arc = P[0].distanceTo(P[1]) + P[1].distanceTo(P[2]) + P[2].distanceTo(P[3]);
-    const s = clamp(Math.max(arc, P[0].distanceTo(P[3]) * 1.03) / c.total, .72, 1.6);
+    const s = clamp(Math.max(arc, P[0].distanceTo(P[3]) * 1.03) / c.total, .72, 1.75);
     const l0 = c.len[0] * s, l1 = c.len[1] * s, l2 = c.len[2] * s;
     _t.copy(P[3]);
     for (let k = 0; k < 7; k++) {
