@@ -7,7 +7,8 @@ import { RULES } from '../game/pvp.js';
 import { CREW } from '../game/crew.js';
 import { NAVY, safeColor, teamPalette } from './couleurs.js';
 import { clamp01, cleanName, el, findWeapon, heroArt, icon, refs, ringHTML, ringParts, setRing, tpl, weaponArt, weaponIndex, weaponInfo } from './dom.js';
-import { moveAt, traceSVG } from './mouvements.js';
+import { moveOf } from '../game/moves.js';
+import { traceSVG } from './mouvements.js';
 
 const TEAM_SIZE = 5;
 export const DEFAULT_TEAM_COLORS = ['#ff6a1f', '#3a6bff'];
@@ -245,9 +246,9 @@ export class Hud {
       r.wpnName.textContent = weaponInfo(wi).name;
       r.wpnImg.src = weaponArt(wi, this.ui.skinOf(wi));
     }
-    const water = Math.round(clamp01(s.pressure ?? s.ink ?? 1) * 200);
+    const water = Math.round(clamp01(s.pressure ?? 1) * 200);
     if (water !== c.water) { c.water = water; r.level.style.transform = 'translateX(' + (water / 2 - 100) + '%)'; }
-    const dry = !!(s.pressureLow ?? s.inkLow);
+    const dry = !!(s.pressureLow);
     if (dry !== c.dry) { c.dry = dry; r.tank.classList.toggle('is-dry', dry); r.tankLab.textContent = dry ? 'Pression basse' : 'Pression d’eau'; }
 
     this._move(s, hero);
@@ -304,29 +305,25 @@ export class Hud {
     r.sub.dataset.zone = zone;
   }
 
-  /** Disque de mouvement. Sans `move`, l'ancienne recharge du dash sert de repli. */
+  /** Disque de mouvement : tracé, charges, recharge de la prochaine charge. */
   _move(s, hero) {
     const c = this.c, r = this.r, m = s.move || NO_MOVE;
     const variant = this.ui.moveOf(hero);
-    const id = m.id || null;
-    if (hero !== c.mHero || variant !== c.mVar || id !== c.mId) {
-      c.mHero = hero; c.mVar = variant; c.mId = id;
-      const known = moveAt(hero, variant);
-      r.moveIc.innerHTML = traceSVG(hero, variant, id || known.id);
-      r.move.title = m.name || known.name;
+    const id = m.id || moveOf(hero, variant).id;
+    if (id !== c.mId) {
+      c.mId = id;
+      r.moveIc.innerHTML = traceSVG(id);
+      r.move.title = m.name || moveOf(hero, variant).name;
     }
-    const legacy = !s.move;
-    const cd = legacy ? s.dashCd || 0 : m.cd || 0;
-    const cdMax = (legacy ? s.dashMax : m.cdMax) || 1;
-    const max = legacy ? 1 : Math.min(3, m.max || 1);
-    const n = legacy ? (cd > 0 ? 0 : 1) : Math.min(max, m.charges | 0);
+    const max = Math.min(3, m.max || 1);
+    const n = Math.min(max, m.charges | 0);
     if (max !== c.mMax || n !== c.mN) {
       if (n > c.mN && !this.reduced) this._play('ready', r.moveIc, KF_POP, 260);
       c.mMax = max; c.mN = n;
       for (let i = 0; i < 3; i++) { const cl = this.pips[i].classList; cl.toggle('is-on', i < n); cl.toggle('is-off', i >= max); }
       r.move.classList.toggle('is-empty', n === 0);
     }
-    setRing(this.moveRing, n >= max ? 1 : 1 - cd / cdMax);
+    setRing(this.moveRing, n >= max ? 1 : 1 - m.cd / (m.cdMax || 1));
   }
 
   _flag(key, v, cls) {

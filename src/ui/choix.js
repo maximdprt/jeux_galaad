@@ -4,7 +4,8 @@ import { CREW } from '../game/crew.js';
 import { FAMILY_BY_TYPE } from '../game/arsenal.js';
 import { POINTS, UNLOCK_AT } from '../game/skins.js';
 import { WEAPONS, cleanName, el, heroArt, icon, refs, tpl, uid, weaponArt, weaponIndex, weaponInfo } from './dom.js';
-import { MOVES, moveAt, traceSVG } from './mouvements.js';
+import { moveOf } from '../game/moves.js';
+import { traceSVG } from './mouvements.js';
 
 export const DIFF_LABELS = ['Facile', 'Normal', 'Difficile'];
 /** Rappel très court de la condition de victoire, à droite de chaque mode. */
@@ -55,9 +56,8 @@ export class MovePicker {
       this.r.name.textContent = CREW[hero][0];
       this.r.passive.textContent = unbreak(CREW[hero][3]);
       this.cards.forEach((b, i) => {
-        const m = moveAt(hero, i);
-        b.hidden = !MOVES[hero]?.[i];
-        b.children[0].innerHTML = traceSVG(hero, i, m.id);
+        const m = moveOf(hero, i);
+        b.children[0].innerHTML = traceSVG(m.id);
         b.children[1].children[0].textContent = m.name;
         b.children[1].children[1].textContent = unbreak(m.desc);
         b.title = m.desc;
