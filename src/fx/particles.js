@@ -14,8 +14,8 @@ const IMPACT = {
   5: [.30, 4, 3.4, 1, .75],   // Requin
   0: [.40, 5, 3.8, 1, .85],   // Dauphins
   1: [.36, 3, 3.2, 1, .6],    // Manta
-  2: [.62, 10, 6.5, 2, 1.5],  // Espadon
-  6: [1.5, 22, 8.5, 3, .7],   // Homard
+  2: [.62, 10, 6.5, 2, 1],  // Espadon
+  6: [1, 22, 8.5, 3, .55],   // Homard
   8: [.44, 7, 5, 1, .8],      // Anguille
   10: [.40, 5, 3.8, 2, .7],   // Hippocampe
   7: [.52, 6, 4.4, 3, .45],   // Résonance
@@ -127,7 +127,7 @@ export class FX {
 
   impact(pos, normal, color, type) {
     const [r, n, speed, rings, high] = IMPACT[type] || IMPACT[5];
-    this._burst(CROWN, pos, normal, .24 + r * .12, r * .45, r * 1.15, r * high * 1.7, WATER, 0);
+    this._burst(CROWN, pos, normal, .24 + r * .12, r * .45, r * 1.15, r * high * 1.35, WATER, 0);
     for (let i = 0; i < rings; i++)
       this._burst(RING, pos, normal, .26 + r * .12, r * .3, r * (1.5 + i * .55), 0, i % 2 ? this._rgb(color) : WATER, i % 2 ? .85 : 0, .25, i * .05);
     this._spray(pos, normal, n, speed, 1.1, .035 + r * .055, .34, 15, WATER, 0);
@@ -274,7 +274,7 @@ export class FX {
       const dx = b[o + 4], dy = b[o + 5], dz = b[o + 6], go = b[o + 16] * b[o + 7];
       const x = b[o + 1] + dx * go, y = b[o + 2] + dy * go, z = b[o + 3] + dz * go;
       const r = b[o + 9] + (b[o + 10] - b[o + 9]) * out, cr = b[o + 12], cg = b[o + 13], cb = b[o + 14], body = b[o + 15];
-      if (kind === RING) w.ring.put(x + dx * .02, y + dy * .02, z + dz * .02, dx, dy, dz, r, r, r, cr, cg, cb, body, 0, 1.15 * (1 - k) + .02, b[o + 18]);
+      if (kind === RING) w.ring.put(x + dx * .02, y + dy * .02, z + dz * .02, dx, dy, dz, r, r, r, cr, cg, cb, body, 0, 1.15 * (1 - k) * Math.min(1, .5 / r) + .02, b[o + 18]);
       else if (kind === CROWN) w.crown.put(x, y, z, dx, dy, dz, r, r, b[o + 11] * Math.sin(Math.PI * Math.pow(Math.min(1, k * .92 + .08), .62)) + .001, cr, cg, cb, body, 0, 1 - k * k, b[o + 18]);
       else { // langue : la goutte s'allonge puis s'amincit, base au point d'origine
         const len = b[o + 11] * out, thin = r * (1 - k * k);

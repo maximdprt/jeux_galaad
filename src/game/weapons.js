@@ -66,14 +66,14 @@ const DAUPHINS = 0, ESPADON = 2, HOMARD = 6, RESONANCE = 7, ANGUILLE = 8, ECLIPS
 
 /** Apparence : r rayon du ventre, l longueur, streak filet de queue, shed mètres entre deux gouttes perdues. */
 const LOOK = {
-  5: { r: .085, l: 1.15, streak: 1.1, shed: 5 },
-  0: { r: .125, l: 1.15, streak: .9, shed: 4.5 },
+  5: { r: .085, l: 1.15, streak: 2.6, shed: 5 },
+  0: { r: .125, l: 1.15, streak: 2.1, shed: 4.5 },
   1: { r: .15, l: .75, streak: .5, shed: 3 },
   2: { r: .085, l: 1.6, streak: 0, shed: 3.5 },
   6: { r: .29, l: 1.4, streak: .5, shed: 1 },
   8: { r: .13, l: 1, streak: 0, shed: 3 },
-  10: { r: .135, l: .7, streak: .7, shed: 4 },
-  7: { r: .135, l: 1.05, streak: .6, shed: 4 },
+  10: { r: .135, l: .7, streak: 1.3, shed: 4 },
+  7: { r: .135, l: 1.05, streak: 1, shed: 4 },
   9: { r: .34, l: .8, streak: 0, shed: 2 },
 };
 
@@ -157,10 +157,11 @@ export class Projectiles {
     p.bounced = false;
     p.travelled = 0;
     p.converge = CONVERGE_MAX;
+    p.ahead = 0; // distance œil → canon : la traîne ne remonte jamais derrière la buse
     p.wallAt = Infinity;
     p.shooter = null; p.main = 0; p.lead = false;
     p.target = null; p.nextSeek = 0;
-    p.shedAt = 1.5;
+    p.shedAt = 3;
     p.seed = Math.random() * 6.28;
     _color.set(o.color);
     p.tint[0] = _color.r; p.tint[1] = _color.g; p.tint[2] = _color.b;
@@ -179,7 +180,10 @@ export class Projectiles {
         const muzzle = vm?.weapons?.[vm.shown]?.muzzle;
         if (muzzle) {
           // La vue FPS a sa propre caméra : on ramène le point dans la perspective du monde.
-          muzzle.getWorldPosition(out);
+          // Certains modèles ne rattachent pas leur repère au groupe : on passe par le maillage.
+          const mesh = vm.weapons[vm.shown].mesh;
+          if (muzzle.parent) muzzle.getWorldPosition(out);
+          else mesh.localToWorld(out.copy(muzzle.position));
           if (main) out.x = -Math.abs(out.x);
           const ratio = Math.tan(g.camera.fov * Math.PI / 360) / Math.tan(vm.camera.fov * Math.PI / 360);
           out.x *= ratio; out.y *= ratio;
@@ -209,6 +213,7 @@ export class Projectiles {
     p.converge = Math.max(1.2, far);
     p.offset.subVectors(_muzzle, p.pos);
     // L'avance du canon est absorbée par la vitesse ; seul l'écart latéral est à rattraper.
+    p.ahead = Math.max(0, p.offset.dot(_look));
     p.offset.addScaledVector(_look, -p.offset.dot(_look));
 
     // Contrôle d'obstacle depuis un canon canonique : même verdict chez tous les joueurs.
@@ -387,14 +392,17 @@ export class Projectiles {
       if (p.delay > 0) continue;
       const look = LOOK[p.weapon], [r, g, b] = p.tint;
       // Accent discret pour les alliés, liseré coloré franc pour les adversaires.
-      const foe = p.team !== myTeam, accent = foe ? 1 : .55, body = foe ? .18 : 0;
+      const foe = p.team !== myTeam, accent = foe ? 1 : .55;
+      const out = Math.max(0, p.travelled - p.ahead); // trajet depuis la buse
       const left = Math.max(0, 1 - p.travelled / p.converge);
       _pos.copy(p.pos).addScaledVector(p.offset, left);
       _d.copy(p.vel).normalize();
       if (left > 0) _d.addScaledVector(p.offset, -1 / p.converge).normalize();
       const fade = p.w.kind === 'blaster' ? 1 : Math.min(1, (p.maxLife - p.life) / (p.maxLife * .12) + .15);
       const wob = time * 34 + p.seed;
-      let rad = look.r * fade, len = look.l;
+      // L'eau gonfle en sortant sous pression : l'écran n'est jamais masqué par son propre tir.
+      const swell = Math.min(1, .4 + p.travelled * .17) * fade;
+      let rad = look.r * swell, len = look.l;
       const x = _pos.x, y = _pos.y, z = _pos.z, dx = _d.x, dy = _d.y, dz = _d.z;
 
       if (p.travelled > p.shedAt) {
@@ -404,8 +412,8 @@ export class Projectiles {
 
       if (p.weapon === ESPADON) {
         rad *= 1 + p.charge * .6;
-        len = Math.min(len + 3.4 * p.charge, .4 + p.travelled);
-        water.lance.put(x, y, z, dx, dy, dz, rad, rad, len, r, g, b, body, accent);
+        len = Math.min(len + 3.4 * p.charge, .25 + out);
+        water.lance.put(x, y, z, dx, dy, dz, rad, rad, len, r, g, b, 0, accent);
         const back = len * .62;
         water.ring.put(x - dx * back, y - dy * back, z - dz * back, dx, dy, dz, rad * 2.1, rad * 2.1, rad * 2.1, r, g, b, .15, 0, 1.2, wob);
         continue;
@@ -414,23 +422,23 @@ export class Projectiles {
         // Disque à plat, légèrement cabré : l'anneau reste lisible de dos comme de profil.
         const tilt = .55 + .12 * Math.sin(wob * .4);
         _v.set(UP.x - dx * tilt, UP.y - dy * tilt, UP.z - dz * tilt).normalize();
-        const R = (.36 + .16 * p.charge) * fade;
-        water.ring.put(x, y, z, _v.x, _v.y, _v.z, R, R, R, r, g, b, 0, 0, 1.25, wob);
+        const R = (.36 + .16 * p.charge) * swell;
+        water.ring.put(x, y, z, _v.x, _v.y, _v.z, R, R, R, r, g, b, 0, foe ? 1 : 0, 1.25, wob);
         water.ring.put(x, y, z, _v.x, _v.y, _v.z, R * .68, R * .68, R * .68, r, g, b, accent, 0, .9, -wob);
-        water.drop.put(x + dx * R * .3, y + dy * R * .3, z + dz * R * .3, dx, dy, dz, R * .22, R * .22, Math.min(R * 2.6, .3 + p.travelled), r, g, b, 0, accent);
+        water.drop.put(x + dx * R * .3, y + dy * R * .3, z + dz * R * .3, dx, dy, dz, R * .22, R * .22, Math.min(R * 2.6, .2 + out), r, g, b, 0, accent);
         for (let i = 0; i < 3; i++) this._orbit(water, i * 2.094 + wob * .5, R * 1.02, _v, x, y, z, .035);
         continue;
       }
 
-      len = Math.min(len, .3 + p.travelled * .8);
+      len = Math.min(len, .2 + out * .8);
       const squash = p.weapon === HOMARD ? .1 * Math.sin(wob) : .05 * Math.sin(wob);
-      water.drop.put(x, y, z, dx, dy, dz, rad * (1 + squash), rad * (1 - squash), len * (1 - squash * .6), r, g, b, body, accent);
+      water.drop.put(x, y, z, dx, dy, dz, rad * (1 + squash), rad * (1 - squash), len * (1 - squash * .6), r, g, b, 0, accent);
 
       const back = len * .8;
       if (look.streak) { // filet d'eau étiré derrière la queue
-        const s = Math.min(look.streak, p.travelled * .3);
-        const q = back + s * .75;
-        water.bead.put(x - dx * q, y - dy * q, z - dz * q, dx, dy, dz, rad * .16, rad * .16, s * .5, r, g, b, accent * .7);
+        const s = Math.min(look.streak, Math.max(0, out - back) * .8);
+        const q = back + s * .45;
+        water.bead.put(x - dx * q, y - dy * q, z - dz * q, dx, dy, dz, rad * .3, rad * .3, s * .5, r, g, b, accent * .7);
       }
       if (p.weapon === HOMARD) {
         for (let i = 0; i < 2; i++) {
@@ -440,9 +448,10 @@ export class Projectiles {
       } else if (p.weapon === RESONANCE) {
         for (let i = 0; i < 2; i++) { // ondes concentriques qui s'ouvrent vers l'arrière
           const k = (time * 5 + p.seed + i * .5) % 1, R = rad * (1.4 + k * 2), q = .05 + k * .75;
+          if (q > out) continue;
           water.ring.put(x - dx * q, y - dy * q, z - dz * q, dx, dy, dz, R, R, R, r, g, b, p.bounced ? accent : 0, 0, 1.1 * (1 - k) + .05, wob * .1);
         }
-      } else if (p.weapon === ANGUILLE) this._zigzag(water, p, back, rad, accent, wob);
+      } else if (p.weapon === ANGUILLE) this._zigzag(water, p, back, out, rad, accent, wob);
     }
   }
 
@@ -456,9 +465,9 @@ export class Projectiles {
   }
 
   /** Traîne électrique de l'Anguille : quatre brins d'eau en ligne brisée. */
-  _zigzag(water, p, back, rad, accent, wob) {
+  _zigzag(water, p, back, out, rad, accent, wob) {
     _right.crossVectors(_d, UP).normalize();
-    const reach = Math.min(1.5, p.travelled * .5) / 4;
+    const reach = Math.min(1.7, Math.max(0, out - back * .6) * .8) / 4;
     let px = _pos.x - _d.x * back * .6, py = _pos.y - _d.y * back * .6, pz = _pos.z - _d.z * back * .6;
     for (let i = 1; i <= 4; i++) {
       const q = back * .6 + reach * i, j = (i % 2 ? 1 : -1) * .13 * (.7 + .3 * Math.sin(wob + i * 2));

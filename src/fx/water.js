@@ -49,13 +49,15 @@ void main() {
   float edge = 1.0 - facing;
   float up = gl_FrontFacing ? vUp : -vUp;
 
-  vec3 core = mix(vec3(0.00, 0.62, 1.05), vTint * 0.95 + 0.02, vFx.x);
+  float foe = smoothstep(0.7, 0.95, vFx.y); // accent plein = tir adverse
+  vec3 core = mix(vec3(0.00, 0.62, 1.05), vTint * 0.95 + 0.02, max(vFx.x, foe * 0.78));
   vec3 deep = mix(vec3(0.00, 0.045, 0.36), vTint * 0.2, vFx.x);
-  vec3 foam = vec3(1.5, 1.8, 1.95);
+  deep = mix(deep, vTint * 0.3, foe);
+  vec3 foam = vec3(1.05, 1.28, 1.4);
 
   // Reflets peints : cœur clair, flancs profonds, rebond cyan dessous, éclat blanc dessus.
-  vec3 col = mix(core, deep, smoothstep(0.10, 0.52, edge));
-  col = mix(col, core * 1.15, smoothstep(0.35, 0.8, -up));
+  vec3 col = mix(core, deep, smoothstep(0.05, 0.42, edge));
+  col = mix(col, mix(core * 1.15, vec3(0.05, 0.75, 1.1), foe * 0.7), smoothstep(0.35, 0.8, -up));
   col = mix(col, foam, smoothstep(0.70, 0.78, up) * smoothstep(0.05, 0.3, edge));
 
   #ifdef TAIL
@@ -64,7 +66,6 @@ void main() {
   #endif
 
   // Liseré blanc ; un tir adverse (accent plein) porte en plus un large bord à sa couleur.
-  float foe = smoothstep(0.7, 0.95, vFx.y);
   col = mix(col, foam, smoothstep(0.74, 0.82, edge));
   col = mix(col, vTint * 1.25 + 0.02, smoothstep(0.62, 0.68, edge) * foe);
   gl_FragColor = vec4(col, 1.0);
@@ -84,7 +85,7 @@ function crownGeometry() {
   const around = 63, rows = 4, pos = [], index = [];
   for (let j = 0; j <= rows; j++) for (let i = 0; i <= around; i++) {
     const a = i / around * Math.PI * 2, u = j / rows;
-    const tongue = Math.pow(.5 + .5 * Math.cos(a * 7), 1.2) * (.72 + .28 * Math.sin(a * 4 + 1));
+    const tongue = Math.pow(.5 + .5 * Math.cos(a * 7), .8) * (.72 + .28 * Math.sin(a * 4 + 1));
     const r = .5 + .5 * Math.pow(u, 1.5);
     pos.push(Math.cos(a) * r, Math.sin(a) * r, u * (.3 + .7 * tongue));
     if (j < rows && i < around) {
@@ -159,7 +160,7 @@ class Batch {
 
 export class Water {
   constructor(scene) {
-    this.drop = new Batch(scene, dropGeometry(), 220, { TAIL: 1 }, .0085);
+    this.drop = new Batch(scene, dropGeometry(), 220, { TAIL: 1 }, .011);
     this.lance = new Batch(scene, lanceGeometry(), 24, { TAIL: 1 }, .007);
     this.ring = new Batch(scene, new THREE.TorusGeometry(1, .13, 6, 28), 140, { RING: 1 }, 0);
     this.crown = new Batch(scene, crownGeometry(), 56, { CROWN: 1 }, 0);

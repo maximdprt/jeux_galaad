@@ -37,29 +37,34 @@ const run=async(section,fn)=>{if(!want.includes(section))return;for(const w of a
   const r=await p.evaluate(fn,w);for(const [n,d] of r.shots)save(`${section}-${NOMS[w]}-${n}`,d);if(r.info)console.log(section,NOMS[w],JSON.stringify(r.info));}};
 
 await run('cote',w=>{ // un pas = 1,5 m de trajet
-  const g=__game,c=T.go(w),W=g.projectiles,s=[82,,,][0];
-  const speed={5:82,0:75,1:38,2:170,6:34,8:50,10:72,7:56,9:39}[w];void s;
+  const g=__game,c=T.go(w),shots=[];
+  const speed={5:82,0:75,1:38,2:170,6:34,8:50,10:72,7:56,9:39}[w];
   if(w===8)T.foe(-7,.55,43),T.foe(-3.5,1.4,41.6);
   g._launch(c,w,c.eye,new V(speed,0,0),1);if(w===0){T.tick(1.6/speed);g._launch(c,w,c.eye,new V(speed,0,0),1);}
-  const shots=[];for(let i=1;i<=6;i++){for(let k=0;k<3;k++)T.tick(1.5/speed/3);shots.push([i,T.cam([-10.4,1.7,48.6],[-10.4,.95,43],55)]);}
+  for(let i=1;i<=6;i++){for(let k=0;k<3;k++)T.tick(1.5/speed/3);shots.push([i,T.cam([-10.4,1.7,48.6],[-10.4,.95,43],55)]);}
   return {shots,info:T.inf};
+});
+await run('plan',w=>{ // gros plan qui suit la goutte de tête, alliée puis adverse
+  const g=__game,c=T.go(w),W=g.projectiles,speed={5:82,0:75,1:38,2:170,6:34,8:50,10:72,7:56,9:39}[w],shots=[];
+  for(const team of [1,2]){W.clear();g.fx.clear();W.launch(c,w,c.eye,new V(speed,0,0),1);
+    for(let k=0;k<6;k++)T.tick(1/speed);c.team=team;g.fx.update(0);c.team=1;const q=W.list[W.list.length>>1].pos;shots.push([team===1?'a-allie':'b-adverse',T.cam([q.x+1.5,q.y+.5,q.z+2.2],[q.x-.5,q.y,q.z],45)]);}
+  return {shots};
 });
 await run('fps',w=>{
   const g=__game;T.go(w);const shots=[],charger=w===2||w===9;let n=0;
   if(charger){g.qaInput={fireHeld:true};T.step(1,60);g.qaInput={};}else g.qaInput={fireHeld:true};
-  for(let i=1;n<6&&i<60;i++){T.step(1/60);if([1,2,3,5,9,15].includes(i))shots.push([++n,T.fps()]);}
+  for(let i=1;n<6&&i<60;i++){T.step(1/60);if([1,2,3,4,6,9].includes(i))shots.push([++n,T.fps()]);}
   g.qaInput={};return {shots,info:T.inf};
 });
 await run('impacts',w=>{
   const g=__game,c=T.go(w),shots=[],speed={5:82,0:75,1:38,2:170,6:34,8:50,10:72,7:56,9:39}[w];
-  // mur le plus proche devant, tireur à 5 m ; puis un poulpe adverse
-  const dir=new V(1,0,0),h=g.arena.raycast(c.eye,dir,80);
-  const eye=h.point.clone().addScaledVector(dir,-5);
+  // sol à 45°, puis un poulpe adverse
+  const dir=new V(1,0,0),sol=new V(1,-.9,0).normalize(),eye=new V(-13,3,43),h=g.arena.raycast(eye,sol,80);
   const go=(n,look,at)=>{for(let i=0;i<60&&g.projectiles.list.length&&!g.fx.nBursts;i++)T.tick(1/240);
     for(const [k,t] of [[1,.03],[2,.06],[3,.09],[4,.12]]){T.tick(t/2);T.tick(t/2);shots.push([n+k,T.cam(at,look,42)]);}};
   g.projectiles.clear();g.fx.clear();
-  const q=h.point;g._launch(c,w,eye,dir.clone().multiplyScalar(speed),1);g.fx.clear();
-  go('mur',[q.x-.4,q.y,q.z],[q.x-3,q.y+1,q.z+3.4]);
+  const q=h.point;g._launch(c,w,eye,sol.clone().multiplyScalar(speed),1);g.fx.clear();
+  go('sol',[q.x,q.y+.3,q.z],[q.x-.6,q.y+1.5,q.z+3.6]);
   g.projectiles.clear();g.fx.clear();
   const o=T.foe(-8,.55,43);T.step(.1,6);g.fx.clear();g._launch(c,w,c.eye,dir.clone().multiplyScalar(speed),1);g.fx.clear();
   go('poulpe',[-8.4,.9,43],[-11,1.9,46.4]);
