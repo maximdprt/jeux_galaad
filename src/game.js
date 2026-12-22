@@ -243,16 +243,16 @@ export class Game {
     try{
       for(const {model} of actors){
         show(model.root,true);
-        if(model.bubble){show(model.bubble,true);show(model.drops,true);}
-        else{show(model.tentMesh,false);show(model.head,false);show(model.wake[0].mesh,true);}
+        show(model.tentMesh,false);
+        show(model.head,false);
+        show(model.wake[0].mesh,true);
       }
       for(const shot of this.projectiles.group.children)show(shot,true);
       // Exercise draw paths that otherwise first appear on a hook, hit or KO.
       // Empty effect pools have a zero draw range, so compileAsync alone misses
       // the driver work triggered by the first real draw.
       for(const c of this.combatants)if(c.rope)show(c.rope.mesh,true);
-      if(this.fx.prime)this.fx.prime(true);
-      else for(const pool of this.fx.pools)pool.geo.setDrawRange(0,1);
+      for(const pool of this.fx.pools)pool.geo.setDrawRange(0,1);
       this.scene.traverseVisible(o=>{
         if(o.frustumCulled && (o.isMesh||o.isSprite)){
           culled.push(o);
@@ -268,8 +268,7 @@ export class Game {
       r.getContext().flush();
       this.actorsPrimed=true;
     }finally{
-      if(this.fx.prime)this.fx.prime(false);
-      else for(const pool of this.fx.pools)pool.geo.setDrawRange(0,pool.count);
+      for(const pool of this.fx.pools)pool.geo.setDrawRange(0,pool.count);
       for(const o of culled)o.frustumCulled=true;
       for(const [node,visible] of nodes)node.visible=visible;
       r.setRenderTarget(previous);
@@ -506,7 +505,7 @@ export class Game {
     if (spawnBots) this._addBots(opts.bots, opts.difficulty);
     this._spawn(this.local);
     if(this.range)this._setupRange();
-    this.projectiles.prepare?.(this.teamColors);
+    this.projectiles.prepare(this.teamColors);
     this._warmShaders();
     this._primeActors();
     this.timeLeft = TUNE.matchTime;
@@ -840,11 +839,6 @@ export class Game {
 
   _launch(c, weapon, pos, vel, charge) {
     if (!MAIN_WEAPONS.includes(weapon)) return;
-    if (this.projectiles.launch) { // le module des tirs gère buse, son et éclair
-      this.projectiles.launch(c, weapon, pos, vel, charge);
-      c.model?.fire(weapon);
-      return;
-    }
     const w = WEAPONS[weapon];
     const barrel = this._barrelOffset(c, weapon, pos);
     if (weapon === 0) c.barrel ^= 1;
@@ -863,6 +857,8 @@ export class Game {
     const w = WEAPONS[c.weaponType];
     c.fireCd -= h;
     const held = input.fireHeld || (edge && input.firePressed);
+    // détente tenue = on tire encore : sinon les armes lentes se rechargeraient entre deux coups
+    if (held && c.pressure >= pressureCost(w)) c.pressureT = Math.max(c.pressureT, TUNE.pressureDelay);
     if (c.fireCd <= 0) {
       if (w.kind === 'charger') {
         if (held) c.charge = clamp(c.charge + h / w.chargeTime, 0, clamp((c.pressure - pressureCost(w)) / w.chargeCost, 0, 1));

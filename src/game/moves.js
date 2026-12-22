@@ -516,12 +516,18 @@ export class Mover {
     // descendre depuis le plus haut point atteignable, juste derrière l'arête
     _a.copy(pos).addScaledVector(dir, wall.t + radius * .8);
     _a.y = pos.y - radius + def.maxHeight + radius + .3;
-    const top = arena.raycast(_a, _b.set(0, -1, 0), def.maxHeight + radius);
-    if (!top || top.normal.y < .5) return false;
-    const rise = top.point.y + radius - pos.y;
+    // la corniche peut être irrégulière : le corps repose sur son point le plus haut
+    let top = -1;
+    for (let k = -1; k <= 1; k++) {
+      _n.copy(_a).addScaledVector(_best.crossVectors(dir, UP), k * radius * .85);
+      const hit = arena.raycast(_n, _b.set(0, -1, 0), def.maxHeight + radius);
+      if (hit && hit.normal.y >= .5) top = Math.max(top, hit.point.y);
+      else if (!k) return false;
+    }
+    const rise = top + radius - pos.y;
     if (rise < .4 || rise > def.maxHeight + .02) return false;
     if (arena.raycast(pos, UP, rise + radius + .05)) return false; // plafond au-dessus de soi
-    this.target.set(_a.x, top.point.y + radius + .04, _a.z);
+    this.target.set(_a.x, top + radius + .04, _a.z);
     if (arena.raycast(this.target, UP, radius + .1)) return false; // pas la place de se tenir debout
     return true;
   }

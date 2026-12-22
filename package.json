@@ -10,7 +10,7 @@
     "bench:matches": "npm run build && node qa/matches.mjs",
     "bench:rtx": "node qa/fullscreen.mjs rtx-local",
     "preview": "vite preview",
-    "qa": "npm run build && node qa/courts.mjs && node qa/crew.mjs && node qa/pvp.mjs && node qa/fleet.mjs && node qa/dynamics.mjs && node qa/skins.mjs && node qa/lan.mjs && node qa/p2p.mjs",
+    "qa": "npm run build && node qa/courts.mjs && node qa/crew.mjs && node qa/pvp.mjs && node qa/fleet.mjs && node qa/dynamics.mjs && node --test qa/mouvements-terrain.test.mjs && node qa/moves.mjs && node qa/parties.mjs && node qa/skins.mjs && node qa/lan.mjs && node qa/p2p.mjs && node qa/arriere-plan.mjs",
     "lan": "npm run build && node server.mjs",
     "build:web": "vite build --config vite.web.config.js",
     "models": "node scripts/compress-models.mjs"
