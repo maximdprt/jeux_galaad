@@ -735,7 +735,12 @@ class Poulpe {
     }
     for (let i = 0; i < 3; i++) D[i].subVectors(P[i + 1], P[i]);
     for (let i = 0; i < 5; i++) frame(Q[i], D[i], N[i]).multiply(c.offset[i]);
-    if (this.curl > .001) Q[4].slerp(_q2.copy(Q[3]).multiply(c.restCurl), this.curl);
+    if (this.curl > .001) {
+      Q[4].slerp(_q2.copy(Q[3]).multiply(c.restCurl), this.curl);
+      // La pointe s'ouvre et se referme doucement, chaque bras à son rythme.
+      _q2.setFromAxisAngle(X_AXIS, .2 * this.curl * Math.sin(this.time * 2.3 + c.arm * 1.9 + c.side));
+      Q[4].multiply(_q2);
+    }
     const b = c.bones;
     b[0].quaternion.copy(this.corpsInv).multiply(Q[0]);
     for (let i = 1; i < 5; i++) b[i].quaternion.copy(_q2.copy(Q[i - 1]).invert()).multiply(Q[i]);
