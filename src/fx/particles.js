@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { Water } from './water.js';
+import { Sprites } from './sprites.js';
+import { SHOT_TINT } from './palette.js';
 
 const MAX_BEADS = 620;
 const MAX_BURSTS = 170;
@@ -36,6 +38,7 @@ const MOVE = {
   'raja-a': [2, .6, 0, 12, -3, 1.6, .6], 'raja-b': [2, .5, .5, 9, -4, 1.4, .8], 'raja-c': [1, .5, .6, 11, -4, 1.6, 1.2],
 };
 
+const SHOT = Object.fromEntries(Object.entries(SHOT_TINT).map(([k, h]) => { const c = new THREE.Color(h), m = Math.max(c.r, c.g, c.b); return [k, [c.r, c.g, c.b].map((v) => Math.pow(v / m, 1.7))]; }));
 const rnd = Math.random;
 const _c = new THREE.Color();
 
@@ -43,6 +46,8 @@ const _c = new THREE.Color();
 export class FX {
   constructor(scene) {
     this.water = new Water(scene);
+    this.sprites = new Sprites(scene);
+    this.eye = new THREE.Vector3();
     this.beads = new Float32Array(MAX_BEADS * BEAD);
     this.nBeads = 0;
     this.bursts = new Float32Array(MAX_BURSTS * BURST);
@@ -69,6 +74,7 @@ export class FX {
   clear() {
     this.nBeads = 0;
     this.nBursts = 0;
+    this.sprites.clear();
     for (const a of this.arcs) a.t = 1e9;
     this.water.begin();
     this.water.end();
@@ -119,24 +125,18 @@ export class FX {
   /* ----------------------------------------------------- interface du jeu */
 
   muzzle(pos, dir, color, type) {
-    const [r, n, rings] = MUZZLE[type] || MUZZLE[5];
-    for (let i = 0; i < rings; i++) this._burst(RING, pos, dir, .1 + i * .05, r * .35, r * (1 - i * .25), 0, i ? this._rgb(color) : WATER, i ? .8 : 0, 3 + i * 3);
-    this._burst(SPIKE, pos, dir, .07, r * .32, r * .2, r * 3, FOAM, 1, 2);
-    this._spray(pos, dir, n, 5, .9, r * .16, .16, 6, WATER, 0);
+    const [r, n] = MUZZLE[type] || MUZZLE[5];
+    this.sprites.muzzle(pos, dir, type, .34 + r * 3.1);
+    this._burst(RING, pos, dir, .1, r * .35, r, 0, this._rgb(color), .8, 3); // l'équipe se lit sur l'anneau
+    this._spray(pos, dir, n, 5, .9, r * .16, .16, 6, SHOT[type] || WATER, .85);
   }
 
   impact(pos, normal, color, type) {
     const [r, n, speed, rings, high] = IMPACT[type] || IMPACT[5];
-    this._burst(CROWN, pos, normal, .24 + r * .12, r * .45, r * 1.15, r * high * 1.35, WATER, 0);
-    for (let i = 0; i < rings; i++)
-      this._burst(RING, pos, normal, .26 + r * .12, r * .3, r * (1.5 + i * .55), 0, i % 2 ? this._rgb(color) : WATER, i % 2 ? .85 : 0, .25, i * .05);
-    this._spray(pos, normal, n, speed, 1.1, .035 + r * .055, .34, 15, WATER, 0);
+    this.sprites.impact(pos, normal, type, .3 + r * 2.1);
+    for (let i = 0; i < Math.min(2, rings); i++) this._burst(RING, pos, normal, .26 + r * .12, r * .3, r * (1.3 + i * .5), 0, this._rgb(color), .9, .25, i * .05);
+    this._spray(pos, normal, n, speed, 1.1, .03 + r * .045, .34, 15, SHOT[type] || WATER, .85);
     this._spray(pos, normal, 1 + (n >> 2), speed * 1.1, 1.2, .03 + r * .04, .3, 15, FOAM, 1);
-    if (type === 6) for (let i = 0; i < 10; i++) {
-      // Éclatement radial du Homard : langues d'eau dans toutes les directions libres.
-      const a = i * .6283 + rnd() * .3, up = .25 + rnd() * .7;
-      this._radial(pos, normal, a, up, .3, .17, .95, WATER, 0, 6);
-    }
   }
 
   /** Touche sur un poulpe : étoile blanche nette et gouttes à la couleur touchée, jamais de couronne. */
@@ -174,8 +174,8 @@ export class FX {
   move(id, phase, pos, dir, color) {
     const m = MOVE[id];
     if (!m) return;
-    const [rings, r, crown, n, speed, spread, lift] = m, k = phase ? .7 : 1, c = this._rgb(color);
-    for (let i = 0; i < rings; i++) this._burst(RING, pos, dir, .24 + i * .06, r * .4, r * k * (1.25 - i * .18), 0, i ? c : WATER, i ? .8 : 0, speed * (.4 + i * .5), i * .05);
+    const [, r, crown, n, speed, spread, lift] = m, k = phase ? .7 : 1, c = this._rgb(color);
+    for (let i = 0; i < 1; i++) this._burst(RING, pos, dir, .24 + i * .06, r * .4, r * k * (1.25 - i * .18), 0, i ? c : WATER, i ? .8 : 0, speed * (.4 + i * .5), i * .05);
     if (crown) this._burst(CROWN, _t1.copy(pos).addScaledVector(UP, -.45), UP, .32, r * .5, r * 1.3 * k, crown * .7, WATER, 0);
     for (let i = 0; i < n * k; i++) {
       const s = speed * (.4 + rnd() * .8);
@@ -183,6 +183,11 @@ export class FX {
         .25 + rnd() * .25, .05 + rnd() * .06, 11, i % 3 ? WATER : c, i % 3 ? 0 : 1);
     }
   }
+
+  /** Sillage continu d'un pilote pendant son mouvement Maj. */
+  wake(owner, id, hero, pos) { this.sprites.ribbons.follow(owner, id, hero, pos); }
+  /** Signature visuelle du passif d'un pilote. */
+  passive(hero, pos, dir) { this.sprites.passive(hero, pos, dir); }
 
   spawn(pos, up, color) {
     const c = this._rgb(color);
@@ -237,6 +242,7 @@ export class FX {
     this._drawArcs(dt, w.bead);
     for (const s of this.sources) s.draw(w, this, dt);
     w.end();
+    this.sprites.update(dt, this.eye);
   }
 
   _drawBeads(dt, batch) {

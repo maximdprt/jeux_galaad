@@ -4,11 +4,13 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import {reef} from './reef.js';
 import {MAPS,HALF_X,HALF_Z,LANES,launchVelocity} from './plans.js';
 import {MAT} from './kit.js';
-import {buildArchitecture} from './architecture.js';
+import {GLOBAL_UNIFORMS} from '../render/shaderMods.js';
+import {buildArchitecture,TRIM} from './architecture.js';
 import {paintMaterial,glassMaterial,aquariumMaterial} from './materials.js';
 export {MAPS,HALF_X,HALF_Z};
 
 const V = T.Vector3, up = new V(0,1,0), tmp = new V();
+const drift={m:new T.Matrix4(),q:new T.Quaternion(),p:new V(),s:new V()};
 
 export class Arena {
   constructor(scene,map) {
@@ -31,7 +33,7 @@ export class Arena {
     backdrop.onUpdate=()=>{skyline.visible=true};
     this.backdrop=skyline;
     skyline.position.y=12;skyline.scale.x=-1;this.root.add(skyline);
-    this.drift=reef(this.root,map);
+    reef(this.root,map);
     this.boundsRadius=78;
     this.floor={center:new V(),vel:new V()};
     this.planets=[];this.wells=[];
@@ -50,7 +52,7 @@ export class Arena {
     });
     this._signals(kit,palette);
     for(const [key,batch] of kit.batches){
-      const material=key.startsWith('peint')?(this.paint??=paintMaterial()):key==='verre'?glassMaterial():aquariumMaterial();
+      const material=key.startsWith('peint')?(this.paint??=paintMaterial(TRIM[map.style])):key==='verre'?glassMaterial():aquariumMaterial();
       const mesh=new T.Mesh(batch.geometry(),material);
       mesh.name='arene-'+key;
       mesh.castShadow=mesh.receiveShadow=key!=='verre';
@@ -80,41 +82,84 @@ export class Arena {
       kit.put(g,kit.matrix(x,y,z,0,flat?Math.PI/2:0),tint,kind);g.dispose();
     };
     const disc=(x,z,r,h,tint,kind)=>{const g=new T.CylinderGeometry(r,r+.12,h,28);kit.put(g,kit.matrix(x,h/2,z),tint,kind);g.dispose();};
+    const style=this.map.style;
     for(const p of this.pads){
-      const {x,z}=p.pos,tint=p.high?c.yellow:c.accent,yaw=Math.atan2(p.target.x-x,p.target.z-z);
-      disc(x,z,1.6,.07,c.navy,MAT.UNI);ring(x,.08,z,1.5,.06,tint);ring(x,.08,z,1.05,.04,tint);
+      const {x,z}=p.pos,tint=p.high?c.warm:c.accent,yaw=Math.atan2(p.target.x-x,p.target.z-z);
+      disc(x,z,1.72,.07,c.cream,MAT.BETON);disc(x,z,1.5,.1,c.navyDark,MAT.UNI);ring(x,.1,z,1.5,.07,c.navy,true,MAT.LISERE);ring(x,.115,z,1.26,.05,tint);
+      // Griffes et témoins lumineux autour du plateau.
+      for(let i=0;i<6;i++){
+        const a=yaw+i*Math.PI/3+.52,q=i%2;
+        kit.box(x+Math.sin(a)*1.72,.1,z+Math.cos(a)*1.72,q?.5:.62,q?.12:.2,q?.14:.42,q?tint:c.navy,q?MAT.LUEUR:MAT.LISERE,{yaw:a,c:.04});
+      }
       // Chevrons orientés vers le point de chute.
-      for(let i=0;i<3;i++)for(const s of [-1,1]){
-        const u=s*.3,v=(i-1)*.5;
-        kit.plate(x+u*Math.cos(yaw)+v*Math.sin(yaw),.1,z-u*Math.sin(yaw)+v*Math.cos(yaw),.72,.05,.16,tint,MAT.LUEUR,yaw+s*.6);
+      for(let i=0;i<2;i++)for(const s of [-1,1]){
+        const u=s*.3,v=(i-.5)*.62;
+        kit.plate(x+u*Math.cos(yaw)+v*Math.sin(yaw),.125,z-u*Math.sin(yaw)+v*Math.cos(yaw),.78,.04,.2,0xffffff,MAT.LUEUR,yaw+s*.6);
       }
     }
     for(const {pos} of this.anchors){
-      ring(pos.x,pos.y,pos.z,.78,.12,c.yellow,false);
-      kit.box(pos.x,pos.y+1.05,pos.z,.34,.5,.34,c.cream,MAT.UNI,{c:.08});
-      kit.box(pos.x,pos.y,pos.z,.34,.34,.34,c.accent,MAT.LUEUR,{yaw:.785,roll:.785,c:.04});
+      // Poulie d'ancrage du grappin : bague dorée, croissants et losange lumineux.
+      ring(pos.x,pos.y,pos.z,.78,.12,c.rail,false,MAT.LISERE);ring(pos.x,pos.y,pos.z,.6,.035,c.accent,false);
+      kit.box(pos.x,pos.y+1.05,pos.z,.34,.5,.34,c.cream,MAT.BETON,{c:.08});kit.box(pos.x,pos.y+1.34,pos.z,.46,.12,.46,c.navy,MAT.LISERE,{c:.04});
+      kit.gem(pos.x,pos.y,pos.z,.26,c.accent,1.4);
+      for(const s of [-1,1])kit.box(pos.x+s*.86,pos.y,pos.z,.2,.5,.16,c.navy,MAT.LISERE,{c:.05});
     }
+    this.floaters=[];
     for(const {x,z} of this.springs){
-      disc(x,z,1.95,.08,c.cream,MAT.UNI);disc(x,z,1.66,.1,c.water,MAT.LUEUR);ring(x,.1,z,1.75,.07,c.navy,true,MAT.UNI);ring(x,.12,z,.9,.03,0xffffff);
+      disc(x,z,1.98,.07,c.cream,MAT.BETON);disc(x,z,1.62,.1,c.water,MAT.LUEUR);ring(x,.09,z,1.72,.1,c.navy,true,MAT.LISERE);ring(x,.12,z,.9,.03,0xffffff);ring(x,.12,z,.5,.03,0xffffff);
+      for(let i=0;i<4;i++){const a=i*Math.PI/2+.785;kit.gem(x+Math.sin(a)*1.98,.12,z+Math.cos(a)*1.98,.13,c.accent,1);}
+      this.floaters.push({x,y:2.15,z,s:.42,spin:.9,bob:.12});
     }
     const y=17,round=new T.Euler();
     const part=(g,tint,kind,x=0,dy=0,z=0,rot=round)=>{kit.put(g,new T.Matrix4().makeRotationFromEuler(rot).setPosition(x,y+dy,z),tint,kind);g.dispose();};
-    if(this.map.style==='quai'){
-      part(new T.TorusGeometry(2.5,.16,8,40),c.yellow,MAT.METAL);part(new T.TorusGeometry(2.05,.07,6,40),c.accent,MAT.LUEUR);
-      part(new T.CylinderGeometry(.6,.6,.8,16),c.cream,MAT.UNI,0,0,0,new T.Euler(Math.PI/2,0,0));
-      for(let i=0;i<8;i++){const a=i*Math.PI/4;part(new T.CylinderGeometry(.08,.13,3.2,8),c.yellow,MAT.METAL,1.7*Math.sin(a),1.7*Math.cos(a),0,new T.Euler(0,0,-a));}
-    }else if(this.map.style==='docks'){
-      kit.box(0,y,0,.55,4.6,.55,c.cream,MAT.UNI,{c:.12});kit.box(0,y+1.6,0,3.4,.38,.5,c.coral[0],MAT.UNI,{c:.1});
-      part(new T.TorusGeometry(.75,.18,8,28),c.coral[0],MAT.UNI,0,2.8);
-      const curve=new T.CatmullRomCurve3([-3,-2,-1,0,1,2,3].map(x=>new V(x,-2.3+.23*x*x,0)));
-      part(new T.TubeGeometry(curve,24,.26,8),c.cream,MAT.UNI);
-      for(const s of [-1,1])part(new T.ConeGeometry(.6,1.4,5),c.coral[0],MAT.UNI,3*s,0,0,new T.Euler(0,0,-s*.55));
+    const crownRing=(r,t,dy,tint,kind)=>part(new T.TorusGeometry(r,t,8,48),tint,kind,0,dy,0,new T.Euler(Math.PI/2,0,0));
+    for(const s of [-1,1])for(const q of [-1,1])kit.box(s*2.6,y+6.8,q*2.6,.12,7.4,.12,c.steel??c.navy,MAT.METAL,{c:.03});
+    crownRing(3.9,.42,3,c.cream,MAT.BETON);crownRing(4.02,.16,3.25,c.navy,MAT.LISERE);crownRing(3.6,.12,2.62,c.warm,MAT.LUEUR);
+    if(style==='quai'){
+      // Lustre-aquarium suspendu.
+      const tube=new T.CylinderGeometry(2.3,2.3,5,28,1,true),uv=tube.attributes.uv;for(let i=0;i<uv.count;i++)uv.setX(i,uv.getX(i)*14.4);
+      kit.put(tube,kit.matrix(0,y+.4,0),c.water,MAT.UNI,'aquarium');tube.dispose();
+      crownRing(2.4,.24,-2.1,c.navy,MAT.LISERE);part(new T.SphereGeometry(2.35,24,8,0,6.2832,Math.PI/2,Math.PI/2).scale(1,.5,1),c.panel,MAT.ECAILLE,0,-2.1);
+      for(let i=0;i<4;i++){const a=i*Math.PI/2;kit.gem(Math.sin(a)*2.55,y-2.1,Math.cos(a)*2.55,.34,c.accent);}
+      kit.gem(0,y-3.9,0,.5,c.accent);
+    }else if(style==='docks'){
+      // Réacteur thermique suspendu dans sa cage d'acier.
+      for(const [r,dy] of [[2.7,.8],[2.7,-1.4]]){crownRing(r,.2,dy,c.navy,MAT.LISERE);crownRing(r-.22,.07,dy-.1,c.warm,MAT.LUEUR);}
+      for(let i=0;i<6;i++){const a=i*Math.PI/3;kit.box(Math.sin(a)*2.7,y+.6,Math.cos(a)*2.7,.34,5,.34,c.navy,MAT.LISERE,{yaw:a,c:.08});}
+      part(new T.CylinderGeometry(.75,.75,4.4,20),0xff6a48,MAT.LUEUR,0,0);for(const dy of [-1.2,0,1.2])crownRing(1.05,.12,dy,0xffb088,MAT.LUEUR);
+      part(new T.ConeGeometry(1.5,1.3,20),c.navy,MAT.LISERE,0,-2.9,0,new T.Euler(Math.PI,0,0));
     }else{
-      const gem=new T.OctahedronGeometry(1.8);gem.scale(1,1.6,1);part(gem,c.accent,MAT.LUEUR);
-      for(const s of [-1,1])part(new T.TorusGeometry(3.1,.13,8,44),c.yellow,MAT.METAL,0,0,0,new T.Euler(s*.84,0,0));
-      // Limite du puits de faible gravité : pointillé distinct du cercle de capture.
-      for(let i=0;i<32;i++){const a=(i+.5)*Math.PI/16;kit.plate(10.9*Math.sin(a),.03,10.9*Math.cos(a),1.3,.05,.2,c.accent,MAT.LUEUR,a);}
+      // Grand cristal et ses éclats, qui flottent sous la couronne.
+      this.floaters.push({x:0,y:y-1.2,z:0,s:1.5,spin:.16,bob:.3,tall:2.1});
+      for(let i=0;i<9;i++){const a=i*.698,r=2.7+(i%3)*.9;this.floaters.push({x:Math.sin(a)*r,y:y-2.4+(i%4)*1.1,z:Math.cos(a)*r,s:.32+.14*(i%3),spin:.5+.1*i,bob:.3,tall:1.7});}
+      // Limite du puits de faible gravité : anneau segmenté distinct du cercle de capture.
+      for(let i=0;i<12;i++){const a=(i+.5)*Math.PI/6;for(const k of [-.13,0,.13])kit.plate(10.9*Math.sin(a+k),.03,10.9*Math.cos(a+k),1.5,.05,.34,c.accent,MAT.LUEUR,a+k);}
     }
+    this._floaters(c);
+  }
+  /** Cristaux animés (sources, grand cristal) : un seul lot instancié. */
+  _floaters(c){
+    const cut=new T.CylinderGeometry(.62,.62,.8,6,1,true),top=new T.ConeGeometry(.62,.8,6,1,true).translate(0,.8,0),low=new T.ConeGeometry(.62,.8,6,1,true).rotateX(Math.PI).translate(0,-.8,0);
+    const flat=mergeGeometries([cut,top,low].map(g=>{const f=g.toNonIndexed();f.computeVertexNormals();return f;}));
+    const m=new T.MeshStandardMaterial({color:c.accent,roughness:.08,metalness:0,emissive:c.accent,emissiveIntensity:.75,transparent:true,opacity:.86});
+    m.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\nfloat edge=pow(1.-abs(dot(normal,normalize(vViewPosition))),1.6);totalEmissiveRadiance+=vec3(1.)*edge*.75;');};
+    this.gems=new T.InstancedMesh(flat,m,this.floaters.length);this.gems.frustumCulled=false;this.gems.name='cristaux';
+    this.root.add(this.gems);
+    // Colonne d'eau lumineuse au-dessus des sources.
+    const beams=this.springs.map(({x,z})=>new T.CylinderGeometry(.42,1.05,1.9,18,1,true).translate(x,1.05,z)),bg=mergeGeometries(beams);
+    this.beam=new T.Mesh(bg,new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,uniforms:{uTime:GLOBAL_UNIFORMS.uTime,uTint:{value:new T.Color(c.accent)}},
+      vertexShader:'varying vec2 vU;void main(){vU=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader:'uniform float uTime;uniform vec3 uTint;varying vec2 vU;void main(){float s=.5+.5*sin(vU.x*50.+sin(vU.y*6.-uTime*2.));gl_FragColor=vec4(uTint*(.12+.3*s)*pow(1.-vU.y,1.3),1.);}'}));
+    this.beam.name='colonnes';this.root.add(this.beam);
+    this._drift(0);
+  }
+  _drift(t){
+    const m=drift.m;
+    this.floaters.forEach((f,i)=>{
+      drift.q.setFromAxisAngle(up,t*f.spin+i);drift.p.set(f.x,f.y+Math.sin(t*1.1+i*1.7)*f.bob,f.z);drift.s.set(f.s,f.s*(f.tall??1.25),f.s);
+      this.gems.setMatrixAt(i,m.compose(drift.p,drift.q,drift.s));
+    });
+    this.gems.instanceMatrix.needsUpdate=true;
   }
   _teamMarks(){
     for(const s of [1,-1]){
@@ -148,7 +193,7 @@ export class Arena {
     return this.volumes.solids.filter(o=>Math.abs(o.c*o.s)<1e-6)
       .map(o=>({min:{x:o.minX,y:o.minY,z:o.minZ},max:{x:o.maxX,y:o.maxY,z:o.maxZ}}));
   }
-  update(time){if(this.backdrop.material.map.image)this.backdrop.visible=true;this.drift(time);this.school?.(time);if(this.wells.some(w=>w.dead))this.wells=this.wells.filter(w=>!w.dead);}
+  update(time){if(this.backdrop.material.map.image)this.backdrop.visible=true;this._drift(time);this.school?.(time);if(this.wells.some(w=>w.dead))this.wells=this.wells.filter(w=>!w.dead);}
   inSpring(p){return this.springs.some(s=>s.distanceToSquared(p)<4);}
   pickSpawn(team,rng=Math.random){
     const lane=LANES[Math.floor(rng()*LANES.length)];

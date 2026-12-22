@@ -2,13 +2,15 @@ import * as T from 'three';
 import { HALF_X as X, HALF_Z as Z } from './courts.js';
 import { aquarium, glassDistance } from './aquarium.js';
 import { WATER, waterTexture } from '../render/water.js';
+import { DOME, DOME_CAUSTICS } from './materials.js';
 import { onShaderFailure } from '../render/shaderGuard.js';
+import { GLOBAL_UNIFORMS } from '../render/shaderMods.js';
 
 const TEXELS = 4, REACH = 2, EDGE = 3; // texels par mètre ; portées en mètres des deux distances
 const LOOKS = {
-  lagon: { stone: 0xe9e2d3, joint: 0xd9f6f6, band: 0x1d2c5e, tint: 0x2cc7cf },
-  recif: { stone: 0xefd2b0, joint: 0xffeede, band: 0x5a2744, tint: 0x35b7ab },
-  siphon: { stone: 0x9d98cc, joint: 0xdcd2ff, band: 0x231a58, tint: 0x6a5cf0 },
+  lagon: { stone: 0x9fa0a6, joint: 0xdffcff, band: 0xf2a62e, tint: 0x2cc7cf },
+  recif: { stone: 0xb59a90, joint: 0xffeede, band: 0x2f7263, tint: 0x35b7ab },
+  siphon: { stone: 0x7a6ca6, joint: 0xdcc2ff, band: 0xd06cf5, tint: 0x5a5cf0 },
 };
 
 /** Rouge : distance à l'obstacle posé au sol le plus proche. Vert : distance signée au bord du vitrage. */
@@ -43,7 +45,9 @@ const FLOOR_PARS = /* glsl */ `//@vitrage
 varying vec3 vFloor;
 uniform sampler2D uMask, uWaterTex;
 uniform vec2 uHalf;
-uniform vec3 uStone, uJoint, uBand, uTint;
+uniform vec3 uStone, uJoint, uBand, uTint, uDomeTint;
+uniform float uTime, uDomeGain;
+${DOME_CAUSTICS}
 const vec2 HEX = vec2(1.0, 1.7320508);
 const float CELL = 6.4;
 // Distance (m) au joint le plus proche d'un pavage hexagonal.
@@ -83,7 +87,11 @@ vec3 stone = uStone * (.88 + .16 * grain.g + .06 * grain.b) * (1.0 - .38 * seam)
 float gx = texture2D(uMask, (w + vec2(.5, 0.0)) / uHalf * .5 + .5).g - mask.g;
 float rib = smoothstep(.25, .75, abs(fract((abs(gx) > .03 ? w.y : w.x) * 3.2) - .5) * 2.0);
 float strip = smoothstep(-1.32 - px, -1.27, pane) * (1.0 - smoothstep(-.5, -.45 + px, pane));
-stone = mix(stone, uBand * (.55 + mix(rib, .5, clamp(px * 4.0, 0.0, 1.0)) * .9), strip);
+stone = mix(stone, uBand * (.86 + mix(rib, .5, clamp(px * 4.0, 0.0, 1.0)) * .16), strip * .92);
+// Grandes lignes de guidage, des bases vers le centre.
+float lane = min(abs(abs(w.x) - 6.2 - max(0.0, abs(w.y) - 12.0) * .32), 9.0);
+float guide = (1.0 - smoothstep(.1 - px * .5, .13 + px * .5, lane)) * step(7.5, length(w)) * step(abs(w.y), 34.0);
+stone = mix(stone, uBand, guide * .85 * min(1.0, .24 / px));
 
 // Margelle claire autour du vitrage et au pied des couvertures.
 float inside = smoothstep(-px, px, pane) * smoothstep(.3 - px, .3 + px, wall);
@@ -143,16 +151,17 @@ export class CourtFloor {
       uBand: { value: new T.Color(look.band) }, uTint: { value: new T.Color(look.tint) },
     };
     material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, uniforms);
+      Object.assign(shader.uniforms, uniforms, { uDomeTint: DOME.uDomeTint, uDomeGain: DOME.uDomeGain, uTime: GLOBAL_UNIFORMS.uTime });
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vFloor;')
         .replace('#include <project_vertex>', '#include <project_vertex>\nvFloor = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', FLOOR_PARS)
         .replace('#include <color_fragment>', FLOOR_COLOR)
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .1, glossy);');
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness - .1, .1, glossy);')
+        .replace('#include <opaque_fragment>', 'outgoingLight += (reflectedLight.directDiffuse * 1.5 + reflectedLight.indirectDiffuse * .55) * uDomeTint * domeWeb(vFloor.xz, uTime) * uDomeGain * mix(1.0, .5, inside);\n#include <opaque_fragment>');
     };
-    material.customProgramCacheKey = () => 'vitrage';
+    material.customProgramCacheKey = () => 'vitrage-dome';
     material.addEventListener('dispose', () => this.tex.dispose());
     this.mesh = new T.Mesh(new T.PlaneGeometry(2 * X, 2 * Z).rotateX(-Math.PI / 2), material);
     this.mesh.receiveShadow = true;

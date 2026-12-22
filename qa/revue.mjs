@@ -21,7 +21,7 @@ await p.evaluate(()=>{window.__cam=(g,pos,look,fov=60)=>{const c=g.camera;const 
   c.position.set(...pos);c.up.set(0,1,0);c.lookAt(new V(...look));c.fov=fov;c.updateProjectionMatrix();c.updateMatrixWorld(true);
   const vm=g.viewmodel?.root||g.viewmodel?.group;const v=vm?.visible;if(vm)vm.visible=false;
   const lv=g.local?.model?.root?.visible;if(g.local?.model)g.local.model.root.visible=false;
-  for(const o of g.combatants)if(!o.isLocal&&(o.alive||o.model.deathT>=0)){o.model.root.visible=true;o.model.avatar?.setDistance(1);} // le jeu trie selon la caméra du joueur
+  if(window.__gros)for(const o of g.combatants)if(!o.isLocal&&(o.alive||o.model.deathT>=0)){o.model.root.visible=true;o.model.avatar?.setDistance(1);} // le jeu trie selon la caméra du joueur
   g.renderer.info.autoReset=false;g.renderer.info.reset();
   g.env?.update?.(c,c.position,'high');g.post.render(0.016);
   const inf={calls:g.renderer.info.render.calls,tris:g.renderer.info.render.triangles};g.renderer.info.autoReset=true;

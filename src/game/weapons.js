@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SHOT_TINT } from '../fx/palette.js';
 
 /**
  * Armes. L'index dans ce tableau est l'identifiant réseau : 3 et 4 (bombe, super-attaque)
@@ -83,6 +84,9 @@ const CONVERGE_MAX = 20;
 const BARREL = [.55, .2, .14];
 const TURN_MIN = .7, TURN_MAX = 2.1; // courbure de l'Éclipse, rad/s, selon la charge
 
+/** Traînées de la planche 04-Tirs/B : [longueur, largeur, ondulation, halo]. */
+const STREAK = { 5: [2.4, .05, 0, .5], 0: [2.6, .055, .05, .55], 1: [1.5, .05, 0, .5], 2: [6, .09, 0, .75], 6: [2.6, .16, 0, 1.5], 8: [2.2, .06, .13, .65], 10: [2, .055, .03, .55], 7: [2.4, .07, .04, .7], 9: [2.8, .08, 0, 1.2] };
+const SHOT = Object.fromEntries(Object.entries(SHOT_TINT).map(([k, h]) => { const c = new THREE.Color(h), m = Math.max(c.r, c.g, c.b); return [k, [c.r, c.g, c.b].map((v) => Math.pow(v / m, 1.7))]; }));
 const V = () => new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 const _v = V(), _d = V(), _n = V(), _aim = V(), _right = V(), _barrel = V(), _muzzle = V(), _look = V(), _pos = V(), _vel = V();
@@ -342,6 +346,7 @@ export class Projectiles {
     p.alive = false;
     const game = this.game, dir = _look.copy(p.vel).normalize();
     this.fx.hitBody(p.pos, dir, c.color);
+    if (c.hero === 2) this.fx.passive(2, c.renderPos, dir);
     game.onProjectileHit(p, c, p.damage, dir);
     if (p.weapon !== ANGUILLE) return;
 
@@ -390,9 +395,8 @@ export class Projectiles {
     const time = this.game.time;
     for (const p of this.list) {
       if (p.delay > 0) continue;
-      const look = LOOK[p.weapon], [r, g, b] = p.tint;
-      // Accent discret pour les alliés, liseré coloré franc pour les adversaires.
-      const foe = p.team !== myTeam, accent = foe ? 1 : .55;
+      // Alliés : couleur de l'arme (planche 04-Tirs). Adversaires : couleur d'équipe et liseré franc.
+      const foe = p.team !== myTeam, accent = foe ? 1 : .55, look = LOOK[p.weapon], [r, g, b] = foe ? p.tint : SHOT[p.weapon], hue = foe ? 0 : .82;
       const out = Math.max(0, p.travelled - p.ahead); // trajet depuis la buse
       const left = Math.max(0, 1 - p.travelled / p.converge);
       _pos.copy(p.pos).addScaledVector(p.offset, left);
@@ -410,10 +414,15 @@ export class Projectiles {
         fx.shed(_pos, p.vel, Math.min(.06, look.r * .35));
       }
 
+      // Halo et traînée à la couleur de l'arme ; le corps de la goutte garde l'accent d'équipe.
+      const [sl, sw, wave, halo] = STREAK[p.weapon], long = Math.min(sl, out);
+      if (long > .1) fx.sprites.ribbons.streak(x, y, z, dx, dy, dz, long, sw * swell * (foe ? 1.25 : 1), foe ? p.tint : SHOT[p.weapon], wave, wob);
+      fx.sprites.head(x, y, z, p.weapon, halo * swell);
+
       if (p.weapon === ESPADON) {
         rad *= 1 + p.charge * .6;
         len = Math.min(len + 3.4 * p.charge, .25 + out);
-        water.lance.put(x, y, z, dx, dy, dz, rad, rad, len, r, g, b, 0, accent);
+        water.lance.put(x, y, z, dx, dy, dz, rad, rad, len, r, g, b, hue, accent);
         const back = len * .62;
         water.ring.put(x - dx * back, y - dy * back, z - dz * back, dx, dy, dz, rad * 2.1, rad * 2.1, rad * 2.1, r, g, b, .15, 0, 1.2, wob);
         continue;
@@ -423,16 +432,16 @@ export class Projectiles {
         const tilt = .55 + .12 * Math.sin(wob * .4);
         _v.set(UP.x - dx * tilt, UP.y - dy * tilt, UP.z - dz * tilt).normalize();
         const R = (.36 + .16 * p.charge) * swell;
-        water.ring.put(x, y, z, _v.x, _v.y, _v.z, R, R, R, r, g, b, 0, foe ? 1 : 0, 1.25, wob);
+        water.ring.put(x, y, z, _v.x, _v.y, _v.z, R, R, R, r, g, b, hue, foe ? 1 : 0, 1.25, wob);
         water.ring.put(x, y, z, _v.x, _v.y, _v.z, R * .68, R * .68, R * .68, r, g, b, accent, 0, .9, -wob);
-        water.drop.put(x + dx * R * .3, y + dy * R * .3, z + dz * R * .3, dx, dy, dz, R * .22, R * .22, Math.min(R * 2.6, .2 + out), r, g, b, 0, accent);
+        water.drop.put(x + dx * R * .3, y + dy * R * .3, z + dz * R * .3, dx, dy, dz, R * .22, R * .22, Math.min(R * 2.6, .2 + out), r, g, b, hue, accent);
         for (let i = 0; i < 3; i++) this._orbit(water, i * 2.094 + wob * .5, R * 1.02, _v, x, y, z, .035);
         continue;
       }
 
       len = Math.min(len, .2 + out * .8);
       const squash = p.weapon === HOMARD ? .1 * Math.sin(wob) : .05 * Math.sin(wob);
-      water.drop.put(x, y, z, dx, dy, dz, rad * (1 + squash), rad * (1 - squash), len * (1 - squash * .6), r, g, b, 0, accent);
+      water.drop.put(x, y, z, dx, dy, dz, rad * (1 + squash), rad * (1 - squash), len * (1 - squash * .6), r, g, b, hue, accent);
 
       const back = len * .8;
       if (look.streak) { // filet d'eau étiré derrière la queue

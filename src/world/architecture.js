@@ -5,19 +5,24 @@ import {Kit,MAT,SLAB} from './kit.js';
 import {Volumes} from './volumes.js';
 import {HALF_X,HALF_Z,LANES} from './plans.js';
 
+// `navy` est le liseré du style (or, acier vert, violet), `panel` ses panneaux, `rail` ses mains courantes.
 const PALETTES={
-  quai:{cream:0xf6e3d2,deck:0xe8d5c0,under:0xf0d8c2,navy:0x24398a,navyDark:0x18265e,wood:0x9c6238,steel:0xc3ccd6,warm:0xffd79a,accent:0x35e6da,
-    coral:[0xff6a24,0x16b6ae],cargo:[0xff7a3a,0x18b2b0,0xf6c343,0xf2e8d5]},
-  docks:{cream:0xf5d9b4,deck:0xe6c9a2,under:0xf0cfa6,navy:0x2b3f86,navyDark:0x1b2857,wood:0x9a5a34,steel:0xcfc6c0,warm:0xffc27a,accent:0xff9a62,
-    coral:[0xff5b4a,0x18b0ad],cargo:[0xff6b45,0x1aaeb0,0xf5bb3f,0xf0e4d2]},
-  prisme:{cream:0xf4e6e4,deck:0xe0d2dc,under:0xead2d4,navy:0x5a3fc0,navyDark:0x33237e,wood:0xb06a4a,steel:0xc9c6ee,warm:0xffd2a0,accent:0xc79bff,
-    coral:[0xe0479c,0x22b8c9],cargo:[0xe0479c,0x22b8c9,0xf3b84a,0xe6def5]}
+  quai:{cream:0xddc5a6,deck:0xa9a5a4,under:0xd2bda0,navy:0xf0a22e,navyDark:0x1f7f90,wood:0xd9c3a0,woodKind:MAT.UNI,steel:0xf0a22e,warm:0xffdf9e,accent:0x3ff0f4,
+    panel:0x1c8f9d,panelKind:MAT.ECAILLE,rail:0xffb524,railKind:MAT.LISERE,railBars:true,gem:true,tread:0x3a94a4,treadKind:MAT.UNI,treadLine:0x2c7c8d,treadStep:3,
+    coral:[0xff7350,0x1cb3b4],cargo:[0xe6d0b4,0x1c8f9d,0xf0a22e,0xe6d0b4],reef:[0xff6a4d,0xa45af0,0x7cc63a,0xff8fb0],rock:0x6f7a88,rockDark:0x4d5868},
+  docks:{cream:0xd4b29c,deck:0xb89d92,under:0xc9a894,navy:0x2f7263,navyDark:0x24463f,wood:0x9c7b70,woodKind:MAT.TOLE,steel:0xf2ab25,warm:0xffb870,accent:0xff9d5c,
+    panel:0x35796a,panelKind:MAT.UNI,rail:0xf2a71e,railKind:MAT.UNI,railBars:true,gem:false,tread:0x9a807b,treadKind:MAT.TOLE,treadLine:0x7e6662,treadStep:3,
+    coral:[0xff6a35,0xff8f4a],cargo:[0x2f7263,0x3c8573,0x2b6659,0xd98a3a],net:0x3c8573,reef:[0xff6a2a,0xff8a4a,0x9b58d8,0xff6f8f],rock:0x7d6b70,rockDark:0x574a55},
+  prisme:{cream:0xa796c0,deck:0x8272b0,under:0x8d74b4,navy:0x8a3fc4,navyDark:0x33237e,wood:0x6a4aa0,woodKind:MAT.UNI,steel:0xc98f66,warm:0xffd2a0,accent:0xd977ff,
+    panel:0x44308c,panelKind:MAT.UNI,rail:0xd09a74,railKind:MAT.LISERE,railBars:false,gem:false,tread:0x8a7cc0,treadKind:MAT.UNI,treadLine:0x7567ad,treadStep:4,
+    coral:[0xd05cff,0x38d8ee],cargo:[0x5a3fae,0x3f7fc8,0x8a5ce0,0xbdb2d6],reef:[0xe05cd8,0x38c8ee,0x9a5cff,0xff7ac8],rock:0x5a4f8a,rockDark:0x3d3468}
 };
-const COMMON={glass:0xa9ecf2,water:0x24c4d8,soil:0x6d543c,coralNiche:0x8a7a86,pink:0xff6f91,violet:0xa566f0,yellow:0xffc93a,leaf:0x2f9a45,leafLight:0x7ccf4a,bark:0xa97b4e};
+export const TRIM={quai:{metal:.22,rough:.3},docks:{metal:.1,rough:.52},prisme:{metal:.12,rough:.36}};
+const COMMON={glass:0xa9ecf2,water:0x24c4d8,soil:0x4d4a52,coralNiche:0x8a7a86,pink:0xff6f91,violet:0xa566f0,yellow:0xffc93a,leaf:0x2f9a55,leafLight:0x7ccf4a,bark:0xa97b4e};
 
 export function buildArchitecture(map){
   const volumes=new Volumes(HALF_X,HALF_Z),palette={...COMMON,...PALETTES[map.style]};
-  const kit=new Kit(volumes,palette,map.music*17);
+  const kit=new Kit(volumes,palette,map.music*17,map.style);
   const near=y=>(x,z)=>map.decks.filter(([a,b,w,d,h,yaw=0])=>{
     const dx=x-a,dz=z-b,c=Math.cos(yaw),s=Math.sin(yaw);
     return h===y&&Math.abs(dx*c-dz*s)<w/2&&Math.abs(dx*s+dz*c)<d/2;
@@ -27,14 +32,14 @@ export function buildArchitecture(map){
   for(const t of map.towers)kit.tower(...t);
   let variant=0;
   for(const [x,z,w,d,h,type,tone,y=0] of [...map.blocks,...map.upper]){
-    if(type==='corail')kit.coral(x,z,w,d,h,palette.coral[tone],variant++,y);
+    if(type==='corail')kit.coral(x,z,w,d,h,tone,variant++,y);
     else if(type==='conteneur')kit.container(x,z,w,d,h,palette.cargo[tone],y);
     else if(type==='bac')kit.planter(x,z,w,d,h,y);
     else if(type==='aile')kit.wing(x,z,w,d,h);
     else kit.tank(x,z,w,d,h);
   }
   for(const [x,z,w,d] of map.planters)kit.planter(x,z,w,d,.8);
-  for(const [x,z,h] of map.palms){kit.palm(x,z,h,.7);volumes.addRound(x,z,.22,h);}
+  for(const [x,z,h] of map.palms){kit.lamp(x,z,h-.7,.7);volumes.addRound(x,z,.22,h);}
   for(const [x,z] of map.cranes)crane(kit,x,z,Math.sign(x));
   kit.rails();
   pillars(kit,map);
@@ -124,11 +129,11 @@ function floorTrim(kit,map){
 }
 
 function crane(kit,x,z,s){
-  const c=kit.c,o=c.cargo[0],top=16.5;
+  const c=kit.c,o=c.rail,top=16.5;
   for(const a of [-1,1])for(const b of [-1,1]){
     const lx=x+a*4.5,lz=z+b*11.5;
     kit.box(lx,(8+top)/2,lz,.8,top-8,.8,o,MAT.UNI,{c:.12});
-    kit.box(lx,9.2,lz,.88,.5,.88,c.navy,MAT.UNI,{c:.1});
+    kit.box(lx,9.2,lz,.88,.5,.88,c.navy,MAT.LISERE,{c:.1});
     kit.volumes.add({x:lx,z:lz,w:.8,d:.8,top:top,bottom:7.9,role:'grue'});
   }
   for(const b of [-1,1])kit.box(x,top,z+b*11.5,10.4,.9,1,o,MAT.UNI,{c:.14});
@@ -136,13 +141,15 @@ function crane(kit,x,z,s){
   // Flèche vers le centre, contrepoids et cabine vitrée.
   kit.box(x-s*13,top+1.7,z,46,1.1,1.5,o,MAT.UNI,{c:.18});
   kit.box(x-s*13,top+1.1,z,44,.14,.5,c.warm,MAT.LUEUR,{c:.02});
-  for(let i=0;i<11;i++)kit.box(x+s*8-s*i*4.2,top+1.7,z,.24,1.2,1.6,c.navy,MAT.UNI,{c:.05});
-  kit.box(x+s*8.4,top+1.2,z,3.4,2.4,2.6,c.navy,MAT.UNI,{c:.3});
+  for(let i=0;i<11;i++)kit.box(x+s*8-s*i*4.2,top+1.7,z,.24,1.2,1.6,c.navy,MAT.LISERE,{c:.05});
+  kit.box(x+s*8.4,top+1.2,z,3.4,2.4,2.6,c.navy,MAT.LISERE,{c:.3});
   kit.box(x-s*2,top+3.6,z,2.6,2.8,2.6,c.cream,MAT.UNI,{c:.4});
   kit.box(x-s*3.35,top+3.8,z,.12,1.5,2,c.accent,MAT.LUEUR);
   const hook=x-s*26;
   for(const k of [-.6,.6])kit.box(hook+k,top-1.2,z,.07,5,.07,c.navyDark);
   kit.box(hook,top-3.9,z,2.4,.4,.7,c.yellow,MAT.UNI,{c:.1});
+  kit.box(hook,top-5.4,z,2.6,1.7,1.8,c.navy,MAT.LISERE,{c:.12});
+  for(let i=0;i<5;i++)kit.box(hook+(i-2)*.52,top-5.4,z,.08,1.76,1.88,c.rail,MAT.UNI,{c:.02});
 }
 
 // Enceinte : parapet, baies vitrées, montants, puis façades d'hôtel hors d'atteinte.
@@ -152,7 +159,7 @@ function enclosure(kit,map){
     const x=side?s*(HALF_X+.5):0,z=side?0:s*(HALF_Z+.5),L=side?2*HALF_Z:2*HALF_X+2;
     kit.volumes.add({x,z,w:side?1:L,d:side?L:1,top:24,role:'enceinte'});
     const lay=(y,h,t,tint,kind)=>kit.box(x,y,z,side?t:L,h,side?L:t,tint,kind,{c:.08});
-    lay(.55,1.1,1,c.cream,MAT.BETON);lay(1.16,.16,1.08,c.navy,MAT.UNI);lay(H,.42,1,c.cream,MAT.BETON);lay(H-.26,.1,.5,c.warm,MAT.LUEUR);
+    lay(.55,1.1,1,c.cream,MAT.BETON);lay(1.16,.16,1.08,c.navy,MAT.LISERE);lay(H,.42,1,c.cream,MAT.BETON);lay(H-.26,.1,.5,c.warm,MAT.LUEUR);
     const n=Math.round(L/9.7);
     for(let i=0;i<=n;i++){
       const t=-L/2+.5+i*(L-1)/n,a=side?x:t,b=side?t:z;
@@ -162,46 +169,65 @@ function enclosure(kit,map){
     const p=side?[new T.Vector3(x-s*.5,1.2,-L/2),new T.Vector3(x-s*.5,1.2,L/2)]:[new T.Vector3(-L/2,1.2,z-s*.5),new T.Vector3(L/2,1.2,z-s*.5)];
     kit.glassPane(p[0],p[1],H-1.4);
   }
+  dome(kit,map);
+  for(const s of [-1,1]){gate(kit,s);centrepieceMarks(kit,s);}
+}
+// Verrière : arceaux transversaux, pannes longitudinales et pignons rayonnants. Hors d'atteinte.
+const CROWN=27,SHOULDER=9.7;
+const domeY=u=>SHOULDER+(CROWN-SHOULDER)*Math.pow(Math.max(0,1-Math.pow(Math.abs(u),2.5)),.62);
+function dome(kit,map){
+  const c=kit.c,X=HALF_X+2.2,Z=HALF_Z+2.2,end=Z-17,tone=map.style==='docks'?c.navy:c.cream,kind=map.style==='docks'?MAT.LISERE:MAT.BETON;
+  const beam=(pts,side,w,h)=>{
+    kit.sweep(pts,side,w,h,tone,kind);
+    kit.sweep(pts.map(p=>p.clone().setY(p.y-h*.52)),side,w*.3,.1,map.style==='quai'?c.navy:c.warm,map.style==='quai'?MAT.LISERE:MAT.LUEUR);
+  };
+  const ribs=6;
+  for(let i=0;i<=ribs;i++){
+    const z=-end+2*end*i/ribs,pts=[];
+    for(let k=0;k<=22;k++){const u=-1+2*k/22;pts.push(new T.Vector3(u*X,domeY(u),z));}
+    beam(pts,new T.Vector3(0,0,1),i%3?1:1.7,i%3?.9:1.4);
+  }
+  for(const u of [-.86,-.5,0,.5,.86])beam([-1,-.5,0,.5,1].map(k=>new T.Vector3(u*X,domeY(u)+.1,k*end)),new T.Vector3(1,0,0),.7,.6);
   for(const s of [-1,1]){
-    hotel(kit,0,s*71,s>0?Math.PI:0,46,4);
-    hotel(kit,s*66,s*46,s>0?-Math.PI/2:Math.PI/2,26,3);
-    hotel(kit,-s*66,s*40,s>0?Math.PI/2:-Math.PI/2,20,2);
-    if(map.style==='quai'){
-      kit.arch(-51,s*13,51,s*13,0,21,2.6,1.5);
-      kit.arch(-51,s*34,51,s*34,0,17,1.8,1.1);
-    }else if(map.style==='prisme'){
-      kit.arch(-51,s*8,51,s*30,0,20,2.2,1.4);
-      kit.arch(-51,s*30,51,s*8,0,20,2.2,1.4);
-    }else kit.arch(-51,s*50,51,s*50,0,16,2.4,1.4);
+    const fan=[-.86,-.5,0,.5,.86].map(u=>{
+      const pts=[];
+      for(let k=0;k<=9;k++){const t=k/9,q=Math.sin(t*Math.PI/2);pts.push(new T.Vector3(u*X*(1+.16*q*(Math.abs(u)<.9?1:0)),SHOULDER+(domeY(u)-SHOULDER)*Math.sqrt(Math.max(0,1-q*q)),s*(end+(Z-end)*q)));}
+      beam(pts,new T.Vector3(1,0,0),.8,.7);return pts;
+    });
+    // Anneau intermédiaire des pignons.
+    const ring=fan.map(p=>p[5].clone());ring.unshift(new T.Vector3(-X,SHOULDER,s*(end+(Z-end)*.4)));ring.push(new T.Vector3(X,SHOULDER,s*(end+(Z-end)*.4)));
+    kit.sweep(new T.CatmullRomCurve3(ring).getPoints(18),new T.Vector3(0,0,1),.5,.5,tone,kind);
   }
 }
-function hotel(kit,x,z,yaw,w,floors){
-  const c=kit.c,cos=Math.cos(yaw),sin=Math.sin(yaw),at=(u,v)=>[x+u*cos+v*sin,z-u*sin+v*cos];
-  for(let f=0;f<floors;f++){
-    const y=f*4.6-1,shrink=w-f*5.5,depth=10-f*1.4;
-    const contour=roundTerrace(shrink,depth);
-    kit.loft(contour,[{y:0,out:-.3,tint:c.cream,kind:MAT.BETON},{y:.2,out:0,tint:c.navy},{y:.62,out:0,tint:c.cream},{y:.95,out:0,tint:c.cream}],
-      kit.matrix(x,y+3.7,z,yaw),{top:c.deck,bottom:c.under});
-    const [bx,bz]=at(0,-1.4);
-    kit.box(bx,y+1.85,bz,shrink-5,3.7,depth-3,c.cream,MAT.BETON,{yaw,c:.5});
-    const n=Math.max(2,Math.round((shrink-7)/5.5));
-    for(let i=0;i<n;i++){
-      const u=((i+.5)/n-.5)*(shrink-7),[px,pz]=at(u,depth/2-2.86);
-      if((i+f)%3===1)kit.aquariumPane(px,y+1.9,pz,(shrink-7)/n-1.1,2.6,yaw);
-      else kit.plate(px,y+1.9,pz,(shrink-7)/n-1.1,2.5,.1,f%2?c.navy:c.warm,f%2?MAT.METAL:MAT.LUEUR,yaw);
-    }
-    for(const u of [-1,1]){
-      const [gx,gz]=at(u*shrink*.33,depth/2-1);
-      kit.bush(gx,y+4.6,gz,1.6);kit.bush(gx+1,y+4.6,gz,1.3);
-    }
+// Portique monumental de chaque base, contre la baie du fond.
+function gate(kit,s){
+  const c=kit.c,z=s*(HALF_Z-1.1),yaw=s>0?Math.PI:0,W=8.6,H=8.4;
+  for(const a of [-1,1]){
+    const x=a*W;
+    kit.box(x,1.1,z,2.6,2.2,1.9,c.cream,MAT.BETON,{c:.2});kit.box(x,2.3,z,2.8,.3,2.1,c.navy,MAT.LISERE,{c:.08});
+    if(kit.style==='quai'){
+      const tube=new T.CylinderGeometry(.85,.85,3.6,18,1,true),uv=tube.attributes.uv;for(let i=0;i<uv.count;i++)uv.setX(i,uv.getX(i)*5.3);
+      kit.put(tube,kit.matrix(x,4.25,z),c.water,MAT.UNI,'aquarium');tube.dispose();
+      const cap=new T.SphereGeometry(1,16,6,0,6.2832,0,Math.PI/2);kit.put(cap,kit.matrix(x,6.5,z),c.panel,MAT.ECAILLE);cap.dispose();
+      kit.gem(x,7.9,z,.2,c.accent);
+    }else if(kit.style==='docks'){
+      kit.box(x,4.3,z,1.8,3.8,1.4,c.navy,MAT.LISERE,{c:.18});kit.box(x,4.4,z-s*.72,.5,2,.1,c.warm,MAT.LUEUR,{c:.04});
+    }else for(let i=0;i<5;i++)kit.crystal(x+(i-2)*.42,2.3,z+(i%2)*.3,[3,4.6,6.4,4.2,2.6][i],i%2?c.coral[1]:c.accent,.16);
+    kit.box(x,6.3,z,2.2,.42,1.7,c.navy,MAT.LISERE,{c:.1});
   }
-  for(const u of [-1,1]){const [px,pz]=at(u*w*.4,4);kit.palm(px,pz,9+2*kit.rng(),-1);}
+  const pts=[];for(let k=0;k<=20;k++){const a=Math.PI*k/20;pts.push(new T.Vector3(-Math.cos(a)*W,6.4+Math.sin(a)*(H-5.4),z));}
+  kit.sweep(pts,new T.Vector3(0,0,1),1.5,1.1,c.cream,MAT.BETON);
+  kit.sweep(pts,new T.Vector3(0,0,1),1.62,.4,c.navy,MAT.LISERE);
+  kit.sweep(pts.map(p=>p.clone().setY(p.y-.62)),new T.Vector3(0,0,1),.5,.1,c.warm,MAT.LUEUR);
+  kit.gem(0,H+1.7,z-s*.5,.75,c.accent,1.4);
+  void yaw;
 }
-function roundTerrace(w,d){
-  const r=Math.min(d*.48,4.5),out=[];
-  [[1,1],[-1,1],[-1,-1],[1,-1]].forEach(([a,b],i)=>{
-    for(let k=0;k<=6;k++){const t=(i+k/6)*Math.PI/2,nx=Math.cos(t),nz=Math.sin(t);out.push({x:a*(w/2-r)+nx*r,z:b*(d/2-r)+nz*r,nx,nz});}
-  });
-  return out.reverse();
+// Bornes lumineuses le long du parapet, entre les montants.
+function centrepieceMarks(kit,s){
+  const c=kit.c;
+  for(let i=0;i<5;i++){
+    const z=(i-2)*23+4*s,x=s*(HALF_X-.35);
+    kit.box(x,2.1,z,.3,1.5,.7,c.cream,MAT.BETON,{c:.08});kit.box(x-s*.14,2.15,z,.1,.95,.3,c.warm,MAT.LUEUR,{c:.04});
+  }
 }
 export {LANES};

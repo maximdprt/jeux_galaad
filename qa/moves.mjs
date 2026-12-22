@@ -175,7 +175,7 @@ try{
         // départ hors des volumes : la collision ne doit pas avoir à le repousser
         const old=b.pos.clone(),dir=new V();
         g.arena.resolveSphere(b.pos,b.vel,b.radius,b.up,b.contact);
-        if(b.pos.distanceTo(old)>.6)continue;
+        if(b.pos.distanceTo(old)>.6||g.arena.volumes.blocked(b.pos.x,b.pos.y+.05,b.pos.z,b.radius*.8))continue; // jamais à l'intérieur d'un volume
         for(let i=0;i<70;i++){
           old.copy(b.pos);
           g._simStep(DT,{...inp,movePressed:i===0||i===26,jumpPressed:i===40},true);g.time+=DT;

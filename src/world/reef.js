@@ -133,7 +133,7 @@ export const FAR_CORALS = Object.fromEntries(Object.keys(CORALS).map((kind) => [
 }]));
 
 /**
- * Appelé par Arena : le décor hors des murs vit maintenant dans horizon.js (Environment),
+ * Appelé par Arena : le décor hors des murs vit maintenant dans ocean.js (Environment),
  * qui survit au changement de partie sur la même carte.
  */
 export function reef() {

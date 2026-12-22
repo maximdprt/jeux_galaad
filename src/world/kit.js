@@ -5,7 +5,7 @@ import {toCreasedNormals} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {mulberry32} from '../util/math.js';
 
 // Nature de la surface, lue par le matériau unique « peinture » (voir materials.js).
-export const MAT={UNI:0,BETON:1,CORAIL:2,DALLE:3,METAL:4,LUEUR:5,LAMES:6};
+export const MAT={UNI:0,BETON:1,CORAIL:2,DALLE:3,METAL:4,LUEUR:5,LAMES:6,LISERE:7,ECAILLE:8,TOLE:9,CRISTAL:10};
 export const SLAB=.55, RAIL=.62;
 const SECTOR_X=48,SECTOR_Z=39;
 const color=new T.Color(),point=new T.Vector3(),normal=new T.Vector3(),turn=new T.Matrix3();
@@ -30,8 +30,8 @@ class Batch {
 }
 
 export class Kit {
-  constructor(volumes,palette,seed=1){
-    this.volumes=volumes;this.c=palette;this.rng=mulberry32(seed);
+  constructor(volumes,palette,seed=1,style='quai'){
+    this.volumes=volumes;this.c=palette;this.style=style;this.rng=mulberry32(seed);
     this.batches=new Map();this.cache=new Map();this.walkways=[];
   }
   batch(material,x,z){
@@ -163,9 +163,9 @@ export class Kit {
       return near?.06:.7;
     });
     this.loft(roundRect(w,d,radii),[
-      {y:-SLAB,out:-.24,tint:c.cream,kind:MAT.BETON},{y:-SLAB+.12,out:-.07,tint:c.navy},
+      {y:-SLAB,out:-.24,tint:c.cream,kind:MAT.BETON},{y:-SLAB+.12,out:-.07,tint:c.navy,kind:MAT.LISERE},
       {y:-.17,out:-.07,tint:c.cream},{y:-.15,out:0,tint:c.cream},{y:-.04,out:0,tint:c.cream},{y:0,out:-.05,tint:c.cream}
-    ],this.matrix(x,y-.004*(this.walkways.length%4),z,yaw),{top:c.deck,topKind:MAT.DALLE,bottom:c.under,bottomKind:MAT.UNI,topBorder:[{width:.4,tint:c.cream},{width:.13,tint:c.navy}]});
+    ],this.matrix(x,y-.004*(this.walkways.length%4),z,yaw),{top:c.deck,topKind:MAT.DALLE,bottom:c.under,bottomKind:MAT.UNI,topBorder:[{width:.4,tint:c.cream},{width:.16,tint:c.navy,kind:MAT.LISERE}]});
     // Sous-face habitée : caisson bois et réglettes chaudes, comme sous les balcons d'un hôtel.
     const long=d>=w,L=Math.max(w,d)-1.6,S=Math.min(w,d)-1.4,cells=Math.max(1,Math.round(L/4.6));
     const cos=Math.cos(yaw),sin=Math.sin(yaw);
@@ -173,7 +173,7 @@ export class Kit {
     for(let i=0;i<cells;i++){
       const v=(i+.5)*L/cells-L/2,len=L/cells-.75;
       const [px,py,pz]=at(0,v,-SLAB-.02);
-      this.plate(px,py,pz,long?S*.52:len,.06,long?len:S*.52,c.wood,MAT.LAMES,yaw);
+      this.plate(px,py,pz,long?S*.52:len,.06,long?len:S*.52,c.wood,c.woodKind??MAT.LAMES,yaw);
       for(const s of [-1,1]){
         const [qx,qy,qz]=at(s*S*.37,v,-SLAB-.015);
         this.plate(qx,qy,qz,long?.16:len,.05,long?len:.16,c.warm,MAT.LUEUR,yaw);
@@ -199,10 +199,11 @@ export class Kit {
       this.plate(x+lx*cos+lz*sin,h,z-lx*sin+lz*cos,W,H,D,tint,kind,yaw,pitch);
     };
     const tread=w-.7,n=Math.round(run/.42);
-    lay(0,0,0,tread,.03,run-.1,c.navyDark,MAT.UNI);
-    for(let i=0;i<n;i++)lay(0,-L/2+(i+.5)*L/n,.02,tread-.06,.05,.2,c.navy,MAT.UNI);
+    lay(0,0,0,tread,.03,run-.1,c.tread,c.treadKind);
+    for(let i=0;i<n;i+=c.treadStep)lay(0,-L/2+(i+.5)*L/n,.02,tread-.3,.045,.09,c.treadLine,MAT.UNI);
+    for(const s of [-1,1])lay(s*(tread/2+.02),0,.035,.24,.09,run-.06,c.navy,MAT.LISERE);
     // Bandeau marine en retrait sur les flancs de la volée.
-    for(const s of [-1,1])lay(s*(w/2+.005),ground?cut*.35:0,-SLAB*.5,.03,.22,(ground?L-cut*.7:L)*run/L*.92,c.navy,MAT.UNI);
+    for(const s of [-1,1])lay(s*(w/2+.005),ground?cut*.35:0,-SLAB*.5,.03,.2,(ground?L-cut*.7:L)*run/L*.92,c.navy,MAT.LISERE);
     if(!ground)lay(0,0,-SLAB-.01,w*.3,.05,run*.8,c.warm,MAT.LUEUR);
     if(ground){
       const mid=(-L/2+cut)/2,half=(L/2-cut)/2+cut/2;
@@ -261,11 +262,13 @@ export class Kit {
   rail(a,b){
     const c=this.c,flat=Math.hypot(b.x-a.x,b.z-a.z),yaw=Math.atan2(b.x-a.x,b.z-a.z),pitch=-Math.atan2(b.y-a.y,flat),run=a.distanceTo(b);
     const mx=(a.x+b.x)/2,my=(a.y+b.y)/2,mz=(a.z+b.z)/2;
-    this.box(mx,my+RAIL-.035,mz,.1,.07,run,c.steel,MAT.METAL,{yaw,pitch,c:.025});
+    this.box(mx,my+RAIL-.035,mz,.11,.09,run,c.rail,c.railKind,{yaw,pitch,c:.035});
+    if(c.railBars)this.plate(mx,my+RAIL*.5,mz,.055,.055,run,c.rail,c.railKind,yaw,pitch);
     const n=Math.max(1,Math.round(flat/2.1));
     for(let i=0;i<=n;i++){
-      const k=n?i/n:0,p=point.clone().lerpVectors(a,b,k===0?.06/flat:k===1?1-.06/flat:k);
-      this.plate(p.x,p.y+RAIL/2-.02,p.z,.07,RAIL,.09,c.steel,MAT.METAL,yaw);
+      const k=n?i/n:0,end=i===0||i===n,p=point.clone().lerpVectors(a,b,k===0?.06/flat:k===1?1-.06/flat:k);
+      this.plate(p.x,p.y+RAIL/2-.02,p.z,end?.12:.07,RAIL,end?.12:.08,end&&c.gem?c.cream:c.rail,end&&c.gem?MAT.BETON:c.railKind,yaw);
+      if(end&&c.gem&&flat>3)this.gem(p.x,p.y+RAIL+.17,p.z,.13,c.accent);
     }
     this.glassPane(a.clone().setY(a.y+.06),b.clone().setY(b.y+.06),RAIL-.14);
     this.volumes.add({x:mx,z:mz,w:.1,d:flat,yaw,top:[a.y+RAIL,b.y+RAIL],bottom:[a.y,b.y],role:'garde-corps'});
@@ -273,34 +276,77 @@ export class Kit {
   pillar(x,z,h,r=.55){
     const c=this.c,m=this.matrix(x,0,z),k=Math.min(1.5,h*.36);
     this.loft(circle(r,14),[
-      {y:0,out:.2,tint:c.navy},{y:.26,out:.2,tint:c.navy},{y:.34,out:.06,tint:c.cream,kind:MAT.BETON},{y:h*.34,out:0,tint:c.navy},
+      {y:0,out:.2,tint:c.navy,kind:MAT.LISERE},{y:.26,out:.2,tint:c.navy,kind:MAT.LISERE},{y:.34,out:.06,tint:c.cream,kind:MAT.BETON},{y:h*.34,out:0,tint:c.panel,kind:c.panelKind},
       {y:h*.34+.42,out:0,tint:c.cream,kind:MAT.BETON},{y:h-k,out:0,tint:c.cream},{y:h-k*.55,out:.09,tint:c.cream},{y:h-k*.22,out:.32,tint:c.cream},{y:h,out:.78,tint:c.cream}
     ],m,{});
     this.loft(circle(r+.02,14),[{y:h*.34+.5,out:0,tint:c.warm,kind:MAT.LUEUR},{y:h*.34+.56,out:0,tint:c.warm,kind:MAT.LUEUR}],m);
+    for(let i=0;i<3;i++){const a=i*2.094+x;this.box(x+Math.sin(a)*(r+.03),h*.62,z+Math.cos(a)*(r+.03),.2,.62,.1,c.warm,MAT.LUEUR,{yaw:a,c:.05});}
     this.volumes.addRound(x,z,r+.05,h);
   }
-  // Bloc de corail sculpté dans son bac. La crête ondule par tiers, chaque tiers a son volume.
-  coral(x,z,w,d,h,tint,variant,y=0){
-    const c=this.c,long=d>w,L=(long?d:w)-.3,D=(long?w:d)-.35,yaw=long?Math.PI/2:0,foot=.32;
-    const heights=[[1,.62,.86],[.7,1,.6],[.86,.6,1]][variant%3].map(k=>k*(h-foot));
-    this.trough(x,z,w,d,foot,yaw,y);
-    const key=`c${L.toFixed(2)}|${D.toFixed(2)}|${h}|${variant%3}|${tint}`;
-    const geo=this.cached(key,()=>coralGeometry(L,D,heights,tint,c.coralNiche));
-    this.put(geo,this.matrix(x,y+foot-.04,z,yaw),tint,MAT.CORAIL);
+  gem(x,y,z,r,tint,stretch=1.5){
+    const geo=this.cached('losange',()=>new T.OctahedronGeometry(1));
+    this.put(geo,this.matrix(x,y,z,.4).scale(new T.Vector3(r,r*stretch,r)),tint,MAT.CRISTAL);
+  }
+  crystal(x,y,z,h,tint,lean=.3){
+    const geo=this.cached('cristal',()=>{
+      const g=mergePlain([new T.CylinderGeometry(.16,.12,.7,6).translate(0,.35,0),new T.ConeGeometry(.16,.3,6).translate(0,.85,0)]);g.computeVertexNormals();return g;});
+    this.put(geo,this.matrix(x,y,z,this.rng()*6,(this.rng()-.5)*lean*2,(this.rng()-.5)*lean*2).scale(new T.Vector3(h,h,h)),tint,MAT.CRISTAL);
+  }
+  // Couvert sculpté : muret à crête en vague (quai), bloc à redan (docks), bloc biseauté (prisme).
+  // Trois tiers, trois hauteurs, mêmes volumes que la collision.
+  coral(x,z,w,d,h,tone,variant,y=0){
+    const c=this.c,long=d>w,L=(long?d:w)-.3,D=(long?w:d)-.35,yaw=long?Math.PI/2:0,cos=Math.cos(yaw),sin=Math.sin(yaw),foot=.32;
+    // Mêmes cotes que la collision d'origine : socle plein de 32 cm, puis trois tiers.
+    const heights=[[1,.62,.86],[.7,1,.6],[.86,.6,1]][variant%3].map(k=>foot+k*(h-foot));
+    const at=(u,v)=>[x+u*cos+v*sin,z-u*sin+v*cos];
+    const key=`mur${L.toFixed(2)}|${D.toFixed(2)}|${h}|${variant%3}|${this.style}`;
+    const body=this.cached(key,()=>coverGeometry(L-.08,D-.1,heights,this.style)),cap=this.cached(key+'c',()=>coverGeometry(L,D,heights,this.style,true));
+    const m=this.matrix(x,y,z,yaw);
+    this.put(body,m,c.cream,MAT.BETON);this.put(cap,m,this.style==='quai'?c.navy:c.cream,this.style==='quai'?MAT.LISERE:MAT.BETON);
+    this.box(x,y+foot/2,z,L+.3,foot,D+.35,c.cream,MAT.BETON,{yaw,c:.07});this.box(x,y+foot-.05,z,L+.32,.09,D+.37,c.navy,MAT.LISERE,{yaw,c:.03});
+    this.volumes.add({x,z,w,d,top:y+foot,bottom:y||-1,role:'bac'});
     for(let i=0;i<3;i++){
-      const u=(i-1)*L/3;
-      this.volumes.add({x:x+u*Math.cos(yaw),z:z-u*Math.sin(yaw),w:L/3,d:D,yaw,top:y+foot+heights[i],bottom:y||-1,role:'corail'});
+      const u=(i-1)*L/3,[px,pz]=at(u,0);
+      this.volumes.add({x:px,z:pz,w:L/3,d:D,yaw,top:y+heights[i],bottom:y||-1,role:'corail'});
     }
-    // Petits coraux vivants au pied, dans le bac, sans collision (moins de 40 cm).
+    const low=Math.min(...heights);
     for(const s of [-1,1]){
-      const u=(this.rng()>.5?1:-1)*L*(.2+.2*this.rng()),v=s*(D/2+.02);
-      this.sprig(x+u*Math.cos(yaw)+v*Math.sin(yaw),y+foot-.02,z-u*Math.sin(yaw)+v*Math.cos(yaw),.3+.12*this.rng(),[c.pink,c.violet,c.yellow][Math.floor(this.rng()*3)]);
+      const face=s*(D/2-.035),turnY=yaw+(s<0?Math.PI:0);
+      if(this.style==='quai'){
+        // Niche en éventail et coquille en relief.
+        const [px,pz]=at(0,face),r=Math.min(L*.3,(low-foot)*.82);
+        this.put(this.cached('niche'+r.toFixed(2),()=>new T.CircleGeometry(r,18,0,Math.PI)),this.matrix(px,y+foot,pz,turnY),c.panel,MAT.ECAILLE);
+        this.put(this.cached('arc'+r.toFixed(2),()=>new T.TorusGeometry(r,.045,5,18,Math.PI)),this.matrix(px,y+foot,pz,turnY),c.navy,MAT.LISERE);
+        this.put(this.cached('coquille',()=>shellGeometry()),this.matrix(px,y+foot+.01,pz,turnY).scale(new T.Vector3(r*.62,r*.72,r*.4)),c.cream,MAT.BETON);
+      }else{
+        const [px,pz]=at(-L*.08,face);
+        this.box(px,y+foot+(low-foot)*.42,pz,L*.62,(low-foot)*.55,.07,c.panel,c.panelKind,{yaw,c:.03});
+        const [qx,qz]=at(L*.2,face+s*.02);
+        this.box(qx,y+foot+(low-foot)*(this.style==='prisme'?.8:.16),qz,L*.24,.1,.07,this.style==='prisme'?c.accent:c.warm,MAT.LUEUR,{yaw,c:.02});
+      }
+      // Vie marine au pied, sans collision (moins de 45 cm).
+      const u=(tone?1:-1)*s*L*.36;
+      for(let i=0;i<3;i++){
+        const [px,pz]=at(u+(i-1)*.32,s*(D/2+.28+.08*(i%2)));
+        if(i%2===0)this.pebble(px,y,pz,.2+.08*this.rng());
+        else this.reefling(px,y+.1,pz,.42);
+      }
     }
+  }
+  // Petit bouquet vivant, propre au style de l'arène.
+  reefling(x,y,z,s){
+    const c=this.c;
+    if(this.style==='prisme'&&this.rng()>.45)for(let i=0;i<3;i++)this.crystal(x+(i-1)*s*.22,y-.05,z+(i%2)*s*.15,s*(.8+.5*this.rng()),i%2?c.accent:c.coral[0]);
+    else this.sprig(x,y-.04,z,s,c.reef[Math.floor(this.rng()*c.reef.length)]);
+  }
+  pebble(x,y,z,s){
+    const geo=this.cached('galet',()=>{const g=new T.IcosahedronGeometry(1,1),p=g.attributes.position;for(let i=0;i<p.count;i++){const k=1+.12*Math.sin(p.getX(i)*4+p.getY(i)*3);p.setXYZ(i,p.getX(i)*k,p.getY(i)*.66*k,p.getZ(i)*k);}g.computeVertexNormals();return g;});
+    this.put(geo,this.matrix(x,y+s*.25,z,this.rng()*6).scale(new T.Vector3(s,s,s)),c_rock(this.c,this.rng()));
   }
   trough(x,z,w,d,h,yaw=0,y=0){
     const c=this.c,long=yaw!==0;
     this.loft(roundRect(long?d:w,long?w:d,[.45,.45,.45,.45]),[
-      {y:0,out:-.05,tint:c.navy},{y:.09,out:-.05,tint:c.cream},{y:.1,out:0,tint:c.cream,kind:MAT.BETON},{y:h-.05,out:0,tint:c.cream},{y:h,out:-.05,tint:c.cream}
+      {y:0,out:-.05,tint:c.navy,kind:MAT.LISERE},{y:.09,out:-.05,tint:c.cream},{y:.1,out:0,tint:c.cream,kind:MAT.BETON},{y:h-.05,out:0,tint:c.cream},{y:h,out:-.05,tint:c.cream}
     ],this.matrix(x,y,z,yaw),{top:c.soil,topBorder:{width:.13,tint:c.cream}});
     this.volumes.add({x,z,w,d,top:y+h,bottom:y||-1,role:'bac'});
   }
@@ -308,15 +354,16 @@ export class Kit {
   planter(x,z,w,d,h,y=0){
     const c=this.c;
     this.loft(roundRect(w,d,[.5,.5,.5,.5]),[
-      {y:0,out:-.1,tint:c.navy},{y:.16,out:-.1,tint:c.cream},{y:.2,out:-.03,tint:c.cream,kind:MAT.BETON},{y:h*.55,out:0,tint:c.navy},
+      {y:0,out:-.1,tint:c.navy,kind:MAT.LISERE},{y:.16,out:-.1,tint:c.cream},{y:.2,out:-.03,tint:c.cream,kind:MAT.BETON},{y:h*.55,out:0,tint:c.navy,kind:MAT.LISERE},
       {y:h*.55+.16,out:0,tint:c.cream,kind:MAT.BETON},{y:h-.08,out:0,tint:c.cream},{y:h,out:-.08,tint:c.cream}
     ],this.matrix(x,y,z),{top:c.soil,topBorder:{width:.2,tint:c.cream}});
     this.volumes.add({x,z,w,d,top:y+h,bottom:y?y:-1,role:'bac'});
-    const n=Math.max(3,Math.round(w*d/2.2));
+    const n=Math.max(4,Math.round(w*d/1.5));
     for(let i=0;i<n;i++){
       const u=(this.rng()-.5)*(w-.8),v=(this.rng()-.5)*(d-.8);
-      if(i%3===2)this.sprig(x+u,y+h,z+v,.55+.3*this.rng(),[c.pink,c.yellow,c.violet][i%4%3]);
-      else this.bush(x+u,y+h,z+v,.6+.35*this.rng());
+      if(i%4===0)this.bush(x+u,y+h,z+v,.55+.3*this.rng());
+      else if(i%4===2)this.pebble(x+u,y+h-.05,z+v,.28+.2*this.rng());
+      else this.reefling(x+u,y+h,z+v,.6+.45*this.rng());
     }
   }
   bush(x,y,z,s){
@@ -327,12 +374,23 @@ export class Kit {
     const geo=this.cached('rameau',()=>sprigGeometry());
     this.put(geo,this.matrix(x,y,z,this.rng()*6).scale(new T.Vector3(s,s,s)),tint);
   }
-  palm(x,z,h,y=0){
-    const lean=(this.rng()-.5)*1.2,turnA=this.rng()*6,pts=[0,.35,.7,1].map(k=>new T.Vector3(x+Math.cos(turnA)*lean*k*k,y+h*k,z+Math.sin(turnA)*lean*k*k));
-    this.tube(pts,.17,this.c.bark,MAT.UNI,7,7);
-    const geo=this.cached('palme',()=>leafRosette(9,2.5,.42,.55));
-    this.put(geo,this.matrix(pts[3].x,pts[3].y-.1,pts[3].z,turnA),this.c.leaf);
-    this.put(geo,this.matrix(pts[3].x,pts[3].y+.05,pts[3].z,turnA+.35,.12).scale(new T.Vector3(.75,1.15,.75)),this.c.leafLight);
+  // Lampadaire : coquille (quai), lanterne de quai (docks), méduse (prisme).
+  lamp(x,z,h,y=0){
+    const c=this.c,m=this.matrix(x,y,z),top=h-1.1;
+    this.loft(circle(.12,10),[{y:0,out:.42,tint:c.navy,kind:MAT.LISERE},{y:.2,out:.42,tint:c.cream,kind:MAT.BETON},{y:.6,out:.2,tint:c.navy,kind:MAT.LISERE},{y:.72,out:.08,tint:c.cream,kind:MAT.BETON},
+      {y:top-.3,out:0,tint:c.navy,kind:MAT.LISERE},{y:top-.12,out:.12,tint:c.navy,kind:MAT.LISERE},{y:top,out:.02,tint:c.navy,kind:MAT.LISERE}],m,{top:c.navy});
+    if(this.style==='quai'){
+      for(let i=0;i<7;i++){
+        const a=i/7*6.2832,geo=this.cached('petale',()=>{const g=new T.SphereGeometry(.34,8,6);g.scale(.62,1.25,.3);return g;});
+        this.put(geo,this.matrix(x+Math.sin(a)*.3,y+top+.42,z+Math.cos(a)*.3,a,.42),c.warm,MAT.LUEUR);
+        this.sweep([0,.35,.7,1].map(k=>new T.Vector3(x+Math.sin(a+.45)*(.12+.42*k),y+top+.95*k,z+Math.cos(a+.45)*(.12+.42*k))),new T.Vector3(Math.cos(a+.45),0,-Math.sin(a+.45)),.06,.06,c.navy,MAT.LISERE);
+      }
+      this.gem(x,y+top+.9,z,.16,c.accent);
+    }else{
+      const s=this.style==='docks'?.34:.42;
+      this.put(this.cached('globe',()=>new T.SphereGeometry(1,12,8)),this.matrix(x,y+top+.4,z).scale(new T.Vector3(s,s*1.1,s)),this.style==='docks'?c.warm:c.coral[0],MAT.LUEUR);
+      for(const k of [0,1,2])this.put(this.cached('cerceau',()=>new T.TorusGeometry(1,.09,5,16)),this.matrix(x,y+top+.4,z,k*1.047).scale(new T.Vector3(s*1.12,s*1.2,s*1.12)),c.navy,MAT.LISERE);
+    }
   }
   container(x,z,w,d,h,tint,y0=0){
     const c=this.c,long=d>w,L=long?d:w,D=long?w:d,yaw=long?Math.PI/2:0,cos=Math.cos(yaw),sin=Math.sin(yaw);
@@ -341,11 +399,15 @@ export class Kit {
     const n=Math.round(L/.62);
     for(const s of [-1,1]){
       for(let i=0;i<n;i++){const [px,pz]=at((i+.5)*(L-1)/n-(L-1)/2,s*(D/2-.045));this.plate(px,y0+h*.5,pz,.3,h-.62,.09,tint,MAT.UNI,yaw);}
-      for(const t of [-1,1]){const [px,pz]=at(t*(L/2-.14),s*(D/2-.14));this.box(px,y0+h/2,pz,.28,h,.28,c.navy,MAT.UNI,{yaw,c:.05});}
+      for(const t of [-1,1]){const [px,pz]=at(t*(L/2-.14),s*(D/2-.14));this.box(px,y0+h/2,pz,.28,h,.28,c.navy,MAT.LISERE,{yaw,c:.05});}
       for(const y of [.12,h-.1]){const [px,pz]=at(0,s*(D/2-.1));this.box(px,y0+y,pz,L-.3,.2,.2,c.cream,MAT.UNI,{yaw,c:.05});}
       const [ex,ez]=at(s*(L/2-.03),0);
       this.box(ex,y0+h*.5,ez,.06,h*.66,D-.8,c.cream,MAT.UNI,{yaw,c:.02});
       this.plate(ex,y0+h*.62,ez,.075,.16,D-1.2,c.warm,MAT.LUEUR,yaw);
+    }
+    if(tint===c.net)for(const s of [-1,1]){
+      for(let i=1;i<7;i++){const [px,pz]=at((i/7-.5)*(L-.5),s*(D/2+.01));this.plate(px,y0+h*.5,pz,.06,h-.3,.04,c.rail,MAT.UNI,yaw);}
+      for(let i=1;i<4;i++){const [px,pz]=at(0,s*(D/2+.012));this.plate(px,y0+h*i/4,pz,L-.4,.06,.04,c.rail,MAT.UNI,yaw);}
     }
     this.volumes.add({x,z,w,d,top:y0+h,bottom:y0||-1,role:'conteneur'});
   }
@@ -355,7 +417,7 @@ export class Kit {
     const at=(u,v)=>[x+u*cos+v*sin,z-u*sin+v*cos],foot=.5,head=.42;
     this.box(x,foot/2,z,L,foot,D,c.cream,MAT.BETON,{yaw,c:.08});
     this.box(x,h-head/2,z,L,head,D,c.cream,MAT.BETON,{yaw,c:.08});
-    this.box(x,foot+.03,z,L-.02,.1,D+.03,c.navy,MAT.UNI,{yaw,c:.02});
+    this.box(x,foot+.03,z,L-.02,.1,D+.03,c.navy,MAT.LISERE,{yaw,c:.02});
     this.box(x,h-head-.02,z,L-.02,.08,D+.03,c.warm,MAT.LUEUR,{yaw,c:.02});
     this.box(x,h/2,z,L-.3,h-.4,D-.3,c.navyDark,MAT.UNI,{yaw,c:.02});
     for(const s of [-1,1]){
@@ -369,7 +431,7 @@ export class Kit {
   wing(x,z,w,d,h){
     const c=this.c;
     this.loft(roundRect(w,d,[.3,.3,.3,.3]),[
-      {y:0,out:-.06,tint:c.navy},{y:.16,out:-.06,tint:c.cream},{y:.18,out:0,tint:c.cream,kind:MAT.BETON},{y:h*.62,out:0,tint:c.navy},{y:h*.62+.34,out:0,tint:c.warm,kind:MAT.LUEUR},
+      {y:0,out:-.06,tint:c.navy,kind:MAT.LISERE},{y:.16,out:-.06,tint:c.cream},{y:.18,out:0,tint:c.cream,kind:MAT.BETON},{y:h*.62,out:0,tint:c.navy,kind:MAT.LISERE},{y:h*.62+.34,out:0,tint:c.warm,kind:MAT.LUEUR},
       {y:h*.62+.4,out:0,tint:c.cream},{y:h-.08,out:0,tint:c.cream},{y:h,out:-.08,tint:c.cream}],this.matrix(x,0,z),{top:c.cream});
     this.volumes.add({x,z,w,d,top:h,role:'aile'});
   }
@@ -377,14 +439,17 @@ export class Kit {
   tower(x,z,r,h){
     const c=this.c,m=this.matrix(x,0,z),foot=Math.min(.7,h*.16),head=Math.min(.7,h*.16);
     this.loft(circle(r,28),[
-      {y:0,out:0,tint:c.navy},{y:.14,out:0,tint:c.cream,kind:MAT.BETON},{y:foot-.1,out:0,tint:c.cream},{y:foot,out:-.1,tint:c.warm,kind:MAT.LUEUR},{y:foot+.05,out:-.1,tint:c.cream}],m);
+      {y:0,out:0,tint:c.navy,kind:MAT.LISERE},{y:.14,out:0,tint:c.cream,kind:MAT.BETON},{y:foot-.1,out:0,tint:c.cream},{y:foot,out:-.1,tint:c.warm,kind:MAT.LUEUR},{y:foot+.05,out:-.1,tint:c.cream}],m);
     this.loft(circle(r,28),[
-      {y:h-head-.06,out:-.1,tint:c.warm,kind:MAT.LUEUR},{y:h-head,out:-.1,tint:c.cream},{y:h-head+.08,out:0,tint:c.navy},{y:h-.2,out:0,tint:c.cream},{y:h-.07,out:0,tint:c.cream},{y:h,out:-.07,tint:c.cream}
+      {y:h-head-.06,out:-.1,tint:c.warm,kind:MAT.LUEUR},{y:h-head,out:-.1,tint:c.cream},{y:h-head+.08,out:0,tint:c.navy,kind:MAT.LISERE},{y:h-.2,out:0,tint:c.cream},{y:h-.07,out:0,tint:c.cream},{y:h,out:-.07,tint:c.cream}
     ],m,{top:c.deck,topKind:MAT.DALLE,topBorder:{width:.3,tint:c.cream}});
     const span=h-foot-head,side=new T.CylinderGeometry(r-.13,r-.13,span,28,1,true),uv=side.attributes.uv;
     for(let i=0;i<uv.count;i++)uv.setX(i,uv.getX(i)*2*Math.PI*r);
     this.put(side,this.matrix(x,foot+span/2,z),c.water,MAT.UNI,'aquarium');side.dispose();
     for(let i=0;i<4;i++){const a=i*Math.PI/2+.4;this.box(x+Math.sin(a)*(r-.06),h/2,z+Math.cos(a)*(r-.06),.2,span+.1,.12,c.cream,MAT.UNI,{yaw:a,c:.04});}
+    for(let i=0;i<4;i++){const a=i*Math.PI/2+.4+Math.PI/4;
+      if(c.gem){this.gem(x+Math.sin(a)*(r+.02),h-head*.45,z+Math.cos(a)*(r+.02),.2,c.accent,1.35);this.gem(x+Math.sin(a)*(r+.02),foot*.5,z+Math.cos(a)*(r+.02),.18,c.accent,1.35);}
+      else this.box(x+Math.sin(a)*(r+.01),foot*.5,z+Math.cos(a)*(r+.01),.7,.14,.08,c.warm,MAT.LUEUR,{yaw:a,c:.03});}
     this.volumes.addRound(x,z,r,h);
   }
   // Arche à section rectangulaire entre deux pieds, flèche `rise`.
@@ -393,7 +458,7 @@ export class Kit {
     for(let i=0;i<=n;i++){const t=i/n;pts.push(new T.Vector3(ax+(bx-ax)*t,y0+rise*(1-Math.pow(Math.abs(2*t-1),2.4)),az+(bz-az)*t));}
     const side=new T.Vector3(bz-az,0,ax-bx).normalize();
     this.sweep(pts,side,w,h,tint,MAT.BETON,taper);
-    this.sweep(pts,side,w+.06,h*.34,this.c.navy,MAT.UNI,taper);
+    this.sweep(pts,side,w+.06,h*.34,this.c.navy,MAT.LISERE,taper);
     this.sweep(pts.map(p=>p.clone().setY(p.y-h*.5)),side,w*.22,.08,this.c.warm,MAT.LUEUR,taper);
     return pts;
   }
@@ -442,38 +507,39 @@ function chamferBox(w,h,d,c){
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('normal',new T.Float32BufferAttribute(nor,3));g.setIndex(idx);
   return g;
 }
-function coralGeometry(L,D,heights,tint,niche){
-  const [a,b,e]=heights,x=L/2,s=new T.Shape();
-  // Silhouette : crête en vagues, flancs légèrement évasés.
-  s.moveTo(-x,0);s.lineTo(x,0);
-  s.bezierCurveTo(x+.02,e*.4,x-.02,e*.7,x-.1,e*.93);
-  s.quadraticCurveTo(x-.2,e*1.03,x-.5,e);
-  s.bezierCurveTo(L/6+.15,e*.98,L/6+.1,b,L/6-.3,b);
-  s.bezierCurveTo(-L/6+.3,b*.98,-L/6,a*1.0,-L/6-.35,a);
-  s.quadraticCurveTo(-x+.2,a*1.04,-x+.1,a*.9);
-  s.bezierCurveTo(-x+.02,a*.6,-x-.02,a*.3,-x,0);
-  const hole=(cx,cy,rx,ry,tilt)=>{const p=new T.Path();p.absellipse(cx,cy,rx,ry,0,Math.PI*2,true,tilt);s.holes.push(p);};
-  hole(-L/3,a*.5,L*.11,a*.31,.35);hole(0,b*.46,L*.12,b*.27,-.25);hole(L/3,e*.48,L*.1,e*.3,.2);
-  const bevel=.13,skin=new T.ExtrudeGeometry(s,{depth:D-2*bevel,bevelThickness:bevel,bevelSize:.1,bevelOffset:-.1,bevelSegments:1,curveSegments:5}).translate(0,0,-D/2+bevel);
-  const smooth=toCreasedNormals(skin,.9);skin.dispose();
-  // Les alvéoles ne traversent pas : un voile mince ferme le fond, comme le volume de collision.
-  const web=new T.ShapeGeometry(new T.Shape([[-x+.2,.02],[x-.2,.02],[x-.2,e*.86],[L/6,b*.86],[-L/6,b*.86],[-x+.2,a*.86]].map(p=>new T.Vector2(...p))));
-  const pos=[],nor=[],col=[],kind=[];
-  const append=(g,c,k,dz=0,flip=false)=>{
-    const p=g.attributes.position,n=g.attributes.normal,ids=g.index?Array.from(g.index.array):Array.from({length:p.count},(_,i)=>i);
-    for(let i=0;i<ids.length;i+=3)for(const q of flip?[0,2,1]:[0,1,2]){
-      const v=ids[i+q];pos.push(p.getX(v),p.getY(v),p.getZ(v)+dz);
-      const f=flip?-1:1;nor.push(n.getX(v)*f,n.getY(v)*f,n.getZ(v)*f);
-      col.push(c.r,c.g,c.b);kind.push(k);
-    }
-  };
-  append(smooth,new T.Color(tint),MAT.CORAIL);
-  const dark=new T.Color(tint).multiply(new T.Color(niche));
-  append(web,dark,MAT.CORAIL,.08);append(web,dark,MAT.CORAIL,-.08,true);
-  const g=new T.BufferGeometry();
-  g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('normal',new T.Float32BufferAttribute(nor,3));
-  g.setAttribute('color',new T.Float32BufferAttribute(col,3));g.setAttribute('aKind',new T.Float32BufferAttribute(kind,1));
-  smooth.dispose();web.dispose();
+const c_rock=(c,k)=>[c.rock,c.rockDark][k>.5?1:0];
+function mergePlain(parts){
+  const pos=[];
+  for(const g of parts){const f=g.index?g.toNonIndexed():g;pos.push(...f.attributes.position.array);}
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));return g;
+}
+// Profil de couvert extrudé, base en y=0. `cap` ne garde qu'un chapeau épais qui suit la crête.
+function coverGeometry(L,D,[a,b,e],style,cap=false){
+  const x=L/2,t=L/6,s=new T.Shape(),k=cap?0:.05,top=[[-x+k,a-k]];
+  if(style==='quai'){for(let i=1;i<12;i++){const u=-x+L*i/12,f=u<0?(u+2*t)/(2*t):u/(2*t);const m=q=>{const w=Math.max(0,Math.min(1,q));return w*w*(3-2*w);};top.push([u,(u<0?a+(b-a)*m(f):b+(e-b)*m(f))-k]);}}
+  else if(style==='docks')top.push([-t-.12,a-k],[-t+.12,b-k],[t-.12,b-k],[t+.12,e-k]);
+  else top.push([-x+.42,a-k],[-t-.3,a-k],[-t+.3,b-k],[t-.3,b-k],[t+.3,e-k],[x-.42,e-k]);
+  top.push([x-k,e-k]);
+  if(style==='prisme'){top[0]=[-x+k,a*.62];top[top.length-1]=[x-k,e*.62];}
+  if(style==='docks'){top[0]=[-x+k,a*.86];top.splice(1,0,[-x+.22,a-k]);top[top.length-1]=[x-k,e*.86];top.splice(top.length-1,0,[x-.22,e-k]);}
+  const thick=.17;
+  s.moveTo(...(cap?[top[0][0],top[0][1]-thick]:[-x+k,0]));
+  if(cap)for(const [u,v] of top.slice(1))s.lineTo(u,v-thick);else s.lineTo(x-k,0);
+  for(const p of [...top].reverse())s.lineTo(...p);
+  s.closePath();
+  const bevel=cap?.05:.03,g=new T.ExtrudeGeometry(s,{depth:D-2*bevel,bevelThickness:bevel,bevelSize:bevel,bevelOffset:-bevel,bevelSegments:1,curveSegments:4}).translate(0,0,-D/2+bevel);
+  const smooth=toCreasedNormals(g,.7);g.dispose();return smooth;
+}
+// Coquille Saint-Jacques : côtes rayonnantes, base au sol.
+function shellGeometry(){
+  const pos=[],idx=[],N=22,R=5;
+  for(let j=0;j<=R;j++)for(let i=0;i<=N;i++){
+    const u=i/N,a=(u*1.16-.08)*Math.PI,t=j/R,rim=1+.05*Math.cos(u*N*Math.PI*.9),q=t*rim,bump=Math.sin(Math.PI*Math.min(1,t*.96))*.55+.16*t*Math.cos(u*22*Math.PI/2);
+    pos.push(-Math.cos(a)*q,Math.sin(a)*q+.12*(1-t),.05+bump);
+  }
+  for(let j=0;j<R;j++)for(let i=0;i<N;i++){const p=j*(N+1)+i;idx.push(p,p+N+1,p+1,p+1,p+N+1,p+N+2);}
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();
+  if(g.attributes.normal.getZ(2*(N+1)+11)<0){for(let i=0;i<idx.length;i+=3)[idx[i+1],idx[i+2]]=[idx[i+2],idx[i+1]];g.setIndex(idx);g.computeVertexNormals();}
   return g;
 }
 // Rosette de feuilles arquées, visibles des deux côtés.

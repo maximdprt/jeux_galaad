@@ -3,7 +3,8 @@ import { GLOBAL_UNIFORMS } from '../render/shaderMods.js';
 import { WATER } from '../render/water.js';
 import { onShaderFailure, watchShaders } from '../render/shaderGuard.js';
 import { HALF_X, HALF_Z } from './courts.js';
-import { buildHorizon } from './horizon.js';
+import { buildOcean } from './ocean.js';
+import { DOME } from './materials.js';
 
 const SKY_VERT = /* glsl */ `
 varying vec3 vDir;
@@ -41,6 +42,28 @@ void main() {
   float sun = max(dot(d, uSunDir), 0.0);
   col += uSunColor * (pow(sun, 7.0) * .16 + pow(sun, 60.0) * .28);
 
+  if (uKind == 3) {
+    // Sous la surface : dégradé du large, plafond d'eau agitée et rais autour du soleil.
+    float up = d.y;
+    col = mix(uBottom, uHorizon, smoothstep(-.5, .02, up));
+    col = mix(col, uMid, smoothstep(.0, .42, up));
+    col = mix(col, uTop, smoothstep(.35, .95, up));
+    vec2 q = d.xz / max(up, .12);
+    float web = abs(noise(vec3(q * 2.6, 2.0)) - .5) + .6 * abs(noise(vec3(q * 5.4, 6.0)) - .5);
+    float ceilingLight = pow(clamp(1.0 - web * 1.9, 0.0, 1.0), 4.0) * smoothstep(.22, .75, up);
+    col += uCloud * ceilingLight * .36;
+    float glow = pow(max(dot(d, uSunDir), 0.0), 5.0);
+    col += uSunColor * glow * .3;
+    vec3 east = normalize(cross(vec3(0, 1, 0), uSunDir)), north = cross(uSunDir, east);
+    float turn = atan(dot(d, north), dot(d, east));
+    float ray = noise(vec3(cos(turn) * 7.0, sin(turn) * 7.0, 3.0)) * noise(vec3(cos(turn) * 15.0, sin(turn) * 15.0, 8.0));
+    col += uCloudShade * smoothstep(.22, .6, ray) * smoothstep(-.12, .3, up) * (1.0 - smoothstep(.6, 1.0, up)) * .5;
+    // Reliefs lointains à peine visibles.
+    float ridge = .05 + .1 * fbm(vec3(d.xz * 3.2, 1.0)) - .03;
+    col = mix(col, uHorizon * .72, smoothstep(ridge + .02, ridge - .03, up) * .55);
+    gl_FragColor = vec4(sqrt(clamp(col / ${SKY_RANGE.toFixed(1)}, 0.0, 1.0)), 1.0);
+    return;
+  }
   if (uKind == 2) {
     // Nébuleuse, étoiles puis rideaux d'aurore.
     col += vec3(.20, .05, .32) * smoothstep(.45, .8, fbm(d * 2.6 + 3.0));
@@ -85,24 +108,25 @@ void main() {
 const toward = (height, heading) => new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - height), THREE.MathUtils.degToRad(heading));
 
 // `disc` est l'endroit où l'astre est dessiné ; `sun` celui d'où vient la lumière (plus haut, pour des ombres courtes).
+// Trois eaux : lagon clair, récif doré, abysse violet (planches 05-Arenes/*-A-Ambiance).
 export const SKY_PRESETS = {
   shallow: {
-    kind: 0, top: '#0d55c4', mid: '#3f9cec', horizon: '#b9e6fa', bottom: '#4fa9b4', cloud: '#ffffff', shade: '#8fb4dc',
-    sunColor: '#fff0d2', sun: toward(52, 128), disc: toward(46, 128), discSize: 9, light: 3.1, hemi: 1.15, hemiSky: '#cfeaff', hemiGround: '#c4bcae',
-    env: .55, fill: .45, exposure: .92, fog: '#a9dcf2', fogDensity: .0017,
-    deep: '#0795a6', caustic: '#d8fff0', clarity: .052, sea: '#0a86a8', shore: '#3fd9cf',
+    kind: 3, top: '#6fd6f4', mid: '#22a6dc', horizon: '#0f7fc4', bottom: '#0b5a86', cloud: '#e8ffff', shade: '#8fe6ff',
+    sunColor: '#ffe9c4', sun: toward(58, 128), disc: toward(62, 128), discSize: 0, light: 3.0, hemi: 1.05, hemiSky: '#d6efff', hemiGround: '#d8b78c',
+    env: .42, fill: .32, exposure: .92, fog: '#4fb4dc', fogDensity: .0021, domeTint: '#ffdf9c', domeGain: 1.9,
+    deep: '#0795a6', caustic: '#d8fff0', clarity: .052,
   },
   reef: {
-    kind: 1, top: '#38418f', mid: '#d9728a', horizon: '#ffc07a', bottom: '#8a5560', cloud: '#ffb27a', shade: '#8c4f86',
-    sunColor: '#ffad5c', sun: toward(33, 150), disc: toward(9, 150), discSize: 8, light: 3.3, hemi: 1.05, hemiSky: '#e6b6d2', hemiGround: '#a8705c',
-    env: .55, fill: .45, exposure: .95, fog: '#f2a87e', fogDensity: .0019,
-    deep: '#0c8a94', caustic: '#fff0c8', clarity: .075, sea: '#7a5478', shore: '#e0907a',
+    kind: 3, top: '#e8b8b0', mid: '#36a5c4', horizon: '#12779f', bottom: '#0c4a68', cloud: '#fff0e4', shade: '#ffb49c',
+    sunColor: '#ffc08c', sun: toward(50, 150), disc: toward(58, 150), discSize: 0, light: 3.0, hemi: 1.1, hemiSky: '#ffd9cc', hemiGround: '#b98468',
+    env: .5, fill: .42, exposure: .95, fog: '#3f8fa8', fogDensity: .0021, domeTint: '#ffb45e', domeGain: 2.6,
+    deep: '#0c8a94', caustic: '#fff0c8', clarity: .075,
   },
   abyss: {
-    kind: 2, top: '#0c0730', mid: '#22125e', horizon: '#5a3cb4', bottom: '#2c1c66', cloud: '#ffffff', shade: '#ffffff',
-    sunColor: '#cfc4ff', sun: toward(56, 215), disc: toward(30, 200), discSize: 4, light: 2.3, hemi: 1.05, hemiSky: '#a99bff', hemiGround: '#5a48b0',
-    env: .6, fill: .35, exposure: 1.0, fog: '#402b8c', fogDensity: .0021,
-    deep: '#1c46b4', caustic: '#a8f4ff', clarity: .05, sea: '#140d44', shore: '#6a4ae0',
+    kind: 3, top: '#6fb6ff', mid: '#2464c4', horizon: '#153f92', bottom: '#101f5c', cloud: '#cfe4ff', shade: '#7fa8ff',
+    sunColor: '#e2c4ff', sun: toward(60, 215), disc: toward(56, 200), discSize: 0, light: 2.0, hemi: 1.5, hemiSky: '#d2bcff', hemiGround: '#b06ad0',
+    env: .5, fill: .5, exposure: 1.0, fog: '#2b3f9c', fogDensity: .0023, domeTint: '#bcd0ff', domeGain: 1.9,
+    deep: '#1c46b4', caustic: '#a8f4ff', clarity: .05,
   },
 };
 SKY_PRESETS.deep = SKY_PRESETS.trench = SKY_PRESETS.shallow;
@@ -184,11 +208,12 @@ export class Environment {
     GLOBAL_UNIFORMS.uLightDir.value.copy(p.sun);
     WATER.uWaterDeep.value.set(p.deep); WATER.uCausticTint.value.set(p.caustic); WATER.uClarity.value = p.clarity;
 
+    DOME.uDomeTint.value.set(p.domeTint); DOME.uDomeGain.value = p.domeGain;
     this._fitShadow(p.sun);
     this._bakeSky();
     this._rebuildEnvMap(p.env);
     this.horizon?.dispose();
-    this.horizon = buildHorizon(name, p, this.skyUniforms.uSky);
+    this.horizon = buildOcean(name === 'reef' || name === 'abyss' ? name : 'shallow', p, this.skyUniforms.uSky);
     this.scene.add(this.horizon.group);
   }
 

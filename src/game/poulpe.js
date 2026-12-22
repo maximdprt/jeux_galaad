@@ -434,6 +434,14 @@ class Poulpe {
     lx *= cap * free; lz *= cap * free;
     lx += dir.x * cur[LEAN] - dir.z * cur[BANK];
     lz += dir.z * cur[LEAN] + dir.x * cur[BANK] - cur[AVANCE];
+    // Attitudes de la planche 01-Pilotes/*-C : cabré à l'impulsion, de trois quarts en vol, tassé et tourné à la réception.
+    if (e.grounded) { if (this.aloft > .3) this.settle = .32 * this.airSide; this.airSide = 0; } else if (!this.airSide) this.airSide = velS.x > .8 ? 1 : velS.x < -.8 ? -1 : (this.jumps = (this.jumps || 0) + 1) % 2 ? 1 : -1;
+    const seen = Math.min(.1, Math.max(0, this.time - (this.poseAt ?? this.time))); this.poseAt = this.time;
+    this.aloft = (this.aloft || 0) + ((e.grounded ? 0 : 1) - (this.aloft || 0)) * (1 - Math.exp(-seen * 11));
+    this.settle = (this.settle || 0) * Math.exp(-seen * 9);
+    const climb = clamp(velS.y / 7, -1, 1) * this.aloft * free;
+    lz += climb > 0 ? climb * .34 : climb * .3;
+    lx += (this.airSide || 0) * this.aloft * free * (.1 + .2 * (1 - Math.abs(climb))) + this.settle * free;
     lz += e.pitch * .22 * free + this.absorb * 2.6 + this.flinch * .2;
     lx += Math.sin(this.phase * TAU) * .05 * this.run + this.flinch * .1 * Math.sin(this.time * 50);
     if (this.koT >= 0) { const k = .7 * smoothstep(0, .12, this.koT); lx += this.koX * k; lz += this.koZ * k; }

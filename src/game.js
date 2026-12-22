@@ -41,6 +41,7 @@ const STALLED_AFTER = 3000; // onglet visible mais lent : ses propres images gar
 const IDLE_INPUT = Object.freeze({ moveX: 0, moveY: 0 });
 
 const _v = new THREE.Vector3();
+const _heroPos = new THREE.Vector3();
 const _w = new THREE.Vector3();
 const _r = new THREE.Vector3();
 const _u = new THREE.Vector3();
@@ -155,6 +156,7 @@ export class Game {
     this.env = new Environment(this.scene, renderer);
     this.fx = new FX(this.scene);
     this.fx.water.eye = this.camera.position;
+    this.fx.eye = this.camera.position;
     this.input = new Input(renderer.domElement);
     this.input.onPauseRequest = () => this._onPointerLost();
     // First finger anywhere (menus included) switches the HUD to touch controls, mid-match too.
@@ -774,7 +776,7 @@ export class Game {
 
   _creditKill(killer, victim) {
     const badge = addKill(killer);
-    if (killer.hero === 4) killer.pressure = Math.min(1, killer.pressure + .35);
+    if (killer.hero === 4) { killer.pressure = Math.min(1, killer.pressure + .35); this.fx.passive(4, killer.isLocal ? killer.body.pos : killer.renderPos); }
     if (!killer.isLocal) return;
     const hud = this.ui.hud;
     hud.hitmarker(true);
@@ -894,6 +896,19 @@ export class Game {
     else this.fx.bubblesAt(pos, c.body.up, 6, .6);
     this._sound('move-' + id, 'inkLaunch', c.isLocal ? { volume: .8 } : { position: pos, volume: .5 });
     if (c.isLocal) this.fovKick = 3;
+    if (c.hero === 0) this.fx.passive(0, pos);
+  }
+
+  /** Effets continus des pilotes : sillage du mouvement Maj, soin de Perle. */
+  _heroFx(dt) {
+    for (const c of this.combatants) {
+      if (!c.alive || c.dummy) continue;
+      const pos = _heroPos.copy(c.isLocal || c.isBot ? c.body.pos : c.renderPos);
+      if (c.isLocal) pos.addScaledVector(c.body.up, -.2);
+      if (c.move.id) this.fx.wake(c, c.move.id, c.hero, pos);
+      if (c.hero === 1 && c.health < TUNE.maxHealth - 1 && c.health > (c.healSeen ?? 999) && (c.healT = (c.healT || 0) - dt) <= 0) { c.healT = .16; this.fx.passive(1, pos); }
+      c.healSeen = c.health;
+    }
   }
 
   /** Conséquences du pas physique : sons, effets, élimination par le vide. */
@@ -920,6 +935,7 @@ export class Game {
           break;
         case 'airJump':
           if (c.isLocal) this.audio.play('inkLaunch');
+          if (c.hero === 3) this.fx.passive(3, b.pos);
           break;
         case 'moveEnd': case 'moveWall': case 'moveDenied': break;
         default:
@@ -1029,6 +1045,7 @@ export class Game {
     this._advance(dt, rawDt, inp, 12);
 
     GLOBAL_UNIFORMS.uTime.value = this.realTime;
+    this._heroFx(dt);
     this.fx.update(dt);
 
     this._updateCamera(dt, inp);
