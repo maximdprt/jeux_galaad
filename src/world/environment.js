@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLOBAL_UNIFORMS } from '../render/shaderMods.js';
 import { WATER } from '../render/water.js';
-import { onShaderFailure } from '../render/shaderGuard.js';
+import { onShaderFailure, watchShaders } from '../render/shaderGuard.js';
 import { HALF_X, HALF_Z } from './courts.js';
 import { buildHorizon } from './horizon.js';
 
@@ -113,6 +113,7 @@ export class Environment {
   constructor(scene, renderer) {
     this.scene = scene;
     this.renderer = renderer;
+    watchShaders(renderer); // avant le premier shader compilé, celui du ciel
     this.quality = 'high';
     this.preset = null;
 

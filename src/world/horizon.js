@@ -164,7 +164,7 @@ export function buildHorizon(name, preset, sky) {
   // Couronne d'îles : proches et hautes sur les côtés, plus basses dans l'axe des camps.
   const isles = night ? 9 : 11;
   for (let i = 0; i < isles; i++) {
-    const a = (i + .5 * rng()) / isles * Math.PI * 2 + .2, near = i % 3 === 0, dist = near ? 135 + rng() * 25 : 190 + rng() * 110;
+    const a = (i + .5 * rng()) / isles * Math.PI * 2 + .2, near = i % 3 === 0, dist = near ? (dusk ? 168 : 135) + rng() * 25 : 190 + rng() * 110;
     const r = (near ? 24 : 34) + rng() * 20, h = (dusk ? 34 : 24) + rng() * (near ? 16 : 34), x = Math.cos(a) * dist, z = Math.sin(a) * dist;
     const floating = night && i % 2 ? 16 + rng() * 26 : 0, slim = dusk && i % 2 ? .5 : 1;
     const { parts, surface } = island(rng, x, z, r * slim, h, land, { floating });

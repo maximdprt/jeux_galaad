@@ -48,7 +48,7 @@ const vec2 HEX = vec2(1.0, 1.7320508);
 const float CELL = 6.4;
 // Distance (m) au joint le plus proche d'un pavage hexagonal.
 float hexEdge(vec2 p) {
-  p /= CELL;
+  p = (p + vec2(1.9, 1.1)) / CELL; // aucun joint dans l'axe des départs
   vec2 a = mod(p, HEX) - HEX * .5, b = mod(p - HEX * .5, HEX) - HEX * .5;
   vec2 g = abs(dot(a, a) < dot(b, b) ? a : b);
   return (.5 - max(dot(g, HEX * .5), g.x)) * CELL;

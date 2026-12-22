@@ -2,7 +2,7 @@ import * as T from 'three';
 import { mulberry32 } from '../util/math.js';
 import { underwater } from '../render/water.js';
 import { onShaderFailure } from '../render/shaderGuard.js';
-import { CORALS, tinted, merged } from './reef.js';
+import { CORALS, FAR_CORALS, tinted, merged } from './reef.js';
 
 const SECTOR = 16, DEPTH = 4.7;
 const LOOKS = {
@@ -16,14 +16,6 @@ export function glassDistance(areas, x, z) {
   let best = -99;
   for (const a of areas) best = Math.max(best, Math.min(a.w / 2 - Math.abs(x - a.x), a.d / 2 - Math.abs(z - a.z)));
   return best;
-}
-
-/** Libère les tampons d'instances avec la géométrie : Arena.dispose ne connaît que celle-ci. */
-function instanced(geometry, material, count) {
-  const mesh = new T.InstancedMesh(geometry, material, count);
-  geometry.addEventListener('dispose', () => mesh.dispose());
-  mesh.receiveShadow = true;
-  return mesh;
 }
 
 function fishGeometry() {
@@ -97,7 +89,7 @@ export function aquarium(arena, X, Z, areas) {
   const ground = (x, z) => {
     let h = -DEPTH + .28 * Math.sin(x * .31) * Math.cos(z * .27) + .1 * Math.sin(x * .9 + z * .6);
     for (const o of reefs) h += .85 * Math.exp(-(((x - o.x) ** 2 + (z - o.z) ** 2) / (o.r * o.r)));
-    return h;
+    return Math.min(h, -DEPTH + 1.3);
   };
 
   const solid = underwater(new T.MeshLambertMaterial({ vertexColors: true }), { key: 'recif' });
@@ -121,32 +113,51 @@ export function aquarium(arena, X, Z, areas) {
   bed.receiveShadow = true; bed.name = 'fond';
   root.add(bed);
 
-  const spots = Object.fromEntries(Object.keys(CORALS).map((k) => [k, []])), kinds = Object.keys(CORALS).filter((k) => k !== 'roche');
+  // Coraux fusionnés par bloc de terrain : un appel de rendu par bloc visible, version simplifiée au loin.
+  const coral = underwater(new T.MeshLambertMaterial({ vertexColors: true }), { key: 'corail', caustics: .4, haze: .5, glow: .22 });
+  onShaderFailure('corail', () => { coral.visible = false; });
+  const COLS = 3, ROWS = 4, near = Object.fromEntries(Object.keys(CORALS).map((k) => [k, [CORALS[k](rng), CORALS[k](rng)]]));
+  const far = Object.fromEntries(Object.keys(CORALS).map((k) => [k, FAR_CORALS[k](rng)])), kinds = Object.keys(CORALS).filter((k) => k !== 'roche');
+  const blocks = Array.from({ length: COLS * ROWS }, () => [[], []]), dummy = new T.Object3D(), tint = new T.Color();
+  const plant = (kind, x, z, size, hue, bright) => {
+    if (Math.abs(x) > X - .8 || Math.abs(z) > Z - .8) return;
+    const y = ground(x, z) - .12;
+    dummy.position.set(x, y, z);
+    dummy.rotation.set((rng() - .5) * .3, rng() * 6.28, (rng() - .5) * .3);
+    dummy.scale.set(size, Math.min(size, (-.45 - y) / 1.15), size); dummy.updateMatrix();
+    tint.set(hue).multiplyScalar(bright);
+    const block = blocks[Math.floor((z + Z) / (2 * Z) * ROWS) * COLS + Math.floor((x + X) / (2 * X) * COLS)];
+    [near[kind][rng() < .5 ? 0 : 1], far[kind]].forEach((model, level) => {
+      const g = model.clone().applyMatrix4(dummy.matrix), shade = g.attributes.color;
+      for (let i = 0; i < shade.count; i++) shade.setXYZ(i, shade.getX(i) * tint.r, shade.getY(i) * tint.g, shade.getZ(i) * tint.b);
+      block[level].push(g);
+    });
+  };
   for (const o of reefs) {
     const theme = Math.floor(rng() * 6);
-    for (let i = 0, n = 4 + Math.round(o.r); i < n; i++) {
+    for (let i = 0, n = 5 + Math.round(o.r); i < n; i++) {
       const a = rng() * 6.28, d = o.r * Math.sqrt(rng()) * .8;
-      spots.roche.push([o.x + Math.cos(a) * d, o.z + Math.sin(a) * d, .5 + rng() * .65, look.rock, .9 + rng() * .4]);
+      plant('roche', o.x + Math.cos(a) * d, o.z + Math.sin(a) * d, .7 + rng() * .8, look.rock, .7 + rng() * .4);
     }
-    for (let i = 0, n = 5 + Math.round(o.r * 2.5); i < n; i++) {
-      const a = i * 2.4 + rng(), d = o.r * (.25 + .85 * Math.sqrt((i + .5) / n));
+    for (let i = 0, n = 6 + Math.round(o.r * 2.6); i < n; i++) {
+      const a = i * 2.4 + rng(), d = o.r * (.2 + .8 * Math.sqrt((i + .5) / n));
       const kind = kinds[(theme + (i % 3) + (i === 4 ? 2 : 0)) % kinds.length];
-      spots[kind].push([o.x + Math.cos(a) * d, o.z + Math.sin(a) * d, .75 + rng() * .85, look.corals[(theme + i * 2 + (i % 3)) % 6], .85 + rng() * .35]);
+      plant(kind, o.x + Math.cos(a) * d, o.z + Math.sin(a) * d, 1.05 + rng() * .95, look.corals[(theme + i * 2 + (i % 3)) % 6], 1 + rng() * .4);
     }
   }
-  const dummy = new T.Object3D(), tint = new T.Color();
-  for (const [kind, list] of Object.entries(spots)) {
-    if (!list.length) continue;
-    const mesh = instanced(CORALS[kind](rng), solid, list.length);
-    list.forEach(([x, z, size, hue, bright], i) => {
-      const y = ground(x, z) - .12, room = Math.min(size, (-.45 - y) / 1.15);
-      dummy.position.set(x, y, z);
-      dummy.rotation.set((rng() - .5) * .3, rng() * 6.28, (rng() - .5) * .3);
-      dummy.scale.set(size, room, size); dummy.updateMatrix();
-      mesh.setMatrixAt(i, dummy.matrix); mesh.setColorAt(i, tint.set(hue).multiplyScalar(bright));
+  for (const g of [...Object.values(near).flat(), ...Object.values(far)]) g.dispose();
+  for (const levels of blocks) {
+    if (!levels[0].length) continue;
+    const lod = new T.LOD(), centre = new T.Vector3();
+    levels.forEach((parts, level) => {
+      const g = merged(parts);
+      if (!level) { g.computeBoundingBox(); g.boundingBox.getCenter(centre); }
+      const mesh = new T.Mesh(g.translate(-centre.x, -centre.y, -centre.z), coral);
+      mesh.receiveShadow = true; mesh.name = 'coraux';
+      lod.addLevel(mesh, level * 42, .08);
     });
-    mesh.computeBoundingSphere(); mesh.name = kind;
-    root.add(mesh);
+    lod.position.copy(centre);
+    root.add(lod);
   }
 
   // Deux bancs par secteur, trajectoires elliptiques calculées dans le vertex shader.

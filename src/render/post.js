@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import { onShaderFailure, watchShaders } from './shaderGuard.js';
+import { onShaderFailure } from './shaderGuard.js';
 
 const VERTEX = /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
@@ -70,7 +70,6 @@ const BLOOM = { low: 0, medium: .3, high: .42 };
 export class Post {
   constructor(renderer, scene, camera, vmScene, vmCamera) {
     Object.assign(this, { renderer, scene, camera, vmScene, vmCamera });
-    watchShaders(renderer);
     this.vmEnabled = true;
     const type = renderer.extensions.has('EXT_color_buffer_float') ? THREE.HalfFloatType : THREE.UnsignedByteType;
     this.target = new THREE.WebGLRenderTarget(1, 1, { type });

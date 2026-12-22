@@ -61,7 +61,7 @@ export const WATER = {
  * Matériau vu à travers la vitre : caustiques sur les faces éclairées, puis absorption
  * selon la longueur d'eau réellement traversée par le regard.
  */
-export function underwater(material, { caustics = 1, key = 'eau', vertex, fragment } = {}) {
+export function underwater(material, { caustics = 1, haze = 1, glow = 0, key = 'eau', vertex, fragment } = {}) {
   material.onBeforeCompile = (shader) => {
     WATER.uWaterTex.value = waterTexture();
     Object.assign(shader.uniforms, WATER, { uTime: GLOBAL_UNIFORMS.uTime });
@@ -86,14 +86,15 @@ export function underwater(material, { caustics = 1, key = 'eau', vertex, fragme
         float ca = texture2D(uWaterTex, cuv + wobble.x * vec2(.16, .12) + uTime * vec2(.006, .004)).r;
         ca *= .35 + 1.3 * texture2D(uWaterTex, cuv * 1.37 - wobble.x * vec2(.12, .1) - uTime * vec2(.007, .005)).r + .55 * texture2D(uWaterTex, cuv * .31).g;
         outgoingLight += (reflectedLight.directDiffuse + .25 * reflectedLight.indirectDiffuse) * uCausticTint * ca * ${(4.2 * caustics).toFixed(2)};
+        outgoingLight += diffuseColor.rgb * ${glow.toFixed(2)};
         #include <opaque_fragment>`)
       .replace('#include <fog_fragment>', `
         vec3 toEye = cameraPosition - vWet;
         float path = length(toEye) * clamp(-vWet.y / max(toEye.y, .01), 0.0, 1.0);
-        gl_FragColor.rgb = mix(uWaterDeep, gl_FragColor.rgb, exp(-path * uClarity));`);
+        gl_FragColor.rgb = mix(uWaterDeep, gl_FragColor.rgb, exp(-path * uClarity * ${haze.toFixed(2)}));`);
     vertex && (shader.vertexShader = vertex(shader.vertexShader));
     fragment && (shader.fragmentShader = fragment(shader.fragmentShader));
   };
-  material.customProgramCacheKey = () => key + caustics;
+  material.customProgramCacheKey = () => key + caustics + '/' + haze + '/' + glow;
   return material;
 }

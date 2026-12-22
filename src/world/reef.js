@@ -18,6 +18,7 @@ export function tinted(geometry, shade) {
 }
 
 export function merged(parts) {
+  if (parts.some((g) => !g.attributes.uv)) parts.forEach((g) => g.deleteAttribute('uv'));
   const flat = parts.some((g) => !g.index) ? parts.map((g) => (g.index ? g.toNonIndexed() : g)) : parts;
   const result = mergeGeometries(flat);
   for (const g of new Set([...parts, ...flat])) g.dispose();
@@ -53,8 +54,8 @@ export const CORALS = {
     const parts = [];
     const grow = (from, dir, length, r, depth) => {
       const to = from.clone().addScaledVector(dir, length);
-      parts.push(limb(from, to, r, r * .74, depth > 1 ? 5 : 4));
-      if (!depth) { parts.push(new T.IcosahedronGeometry(r * .92, 0).translate(to.x, to.y, to.z)); return; }
+      parts.push(limb(from, to, r, r * (depth ? .74 : .3), depth > 1 ? 5 : 4));
+      if (!depth) return;
       const n = depth === 3 ? 4 : 2;
       for (let i = 0; i < n; i++) {
         const a = (i / n + rng() * .3) * Math.PI * 2;
@@ -120,6 +121,16 @@ export const CORALS = {
     return tinted(lump(rng, 1, .16).scale(1, .62, .9).translate(0, .2, 0), (p) => .55 + .4 * p.y + .12 * Math.sin(p.x * 9) * Math.sin(p.z * 8));
   },
 };
+
+/** Silhouettes de loin (moins de 40 triangles) pour les mêmes espèces. */
+export const FAR_CORALS = Object.fromEntries(Object.keys(CORALS).map((kind) => [kind, (rng) => {
+  if (kind === 'roche') return tinted(lump(rng, 0, 0).scale(1, .62, .9).translate(0, .2, 0), (p) => .55 + .4 * p.y);
+  if (kind === 'cerveau') return tinted(lump(rng, 0, 0).scale(.62, .46, .62).translate(0, .3, 0), (p) => .62 + p.y * .4);
+  if (kind === 'table' || kind === 'rose') return tinted(new T.CylinderGeometry(.66, .1, .6, 8, 1, false).translate(0, .3, 0), (p) => .4 + .6 * p.y);
+  const spikes = [];
+  for (let i = 0; i < 6; i++) spikes.push(limb(new V(), new V(Math.cos(i * 2.4) * .5, .5 + rng() * .4, Math.sin(i * 2.4) * .5), .07, .06, 3));
+  return tinted(merged(spikes), (p) => .45 + .7 * p.y);
+}]));
 
 /**
  * Appelé par Arena : le décor hors des murs vit maintenant dans horizon.js (Environment),
