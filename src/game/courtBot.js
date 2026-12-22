@@ -1,44 +1,12 @@
 import {Vector3 as V} from 'three';
 
-// Shared walkable cells. Refresh the next waypoint only a few times per second.
-import {HALF_X,HALF_Z} from "../world/courts.js";
-const W=2*HALF_X,H=2*HALF_Z,steps4=[-1,1,-W,W];
+// Cases praticables sur tous les niveaux, calculées une fois par arène (voir world/navigation.js).
+import {HALF_X,HALF_Z} from "../world/plans.js";
+import {buildNavigation} from "../world/navigation.js";
 export function prepareNavigation(arena){
-  if(arena.nav)return arena.nav;
-  const free=new Uint8Array(W*H).fill(1),q=new V();
-  // Visit only cells close enough to intersect a collider.
-  function block(x0,z0,x1,z1,test){
-    const firstX=Math.max(0,Math.floor(x0+HALF_X-.67));
-    const firstZ=Math.max(0,Math.floor(z0+HALF_Z-.67));
-    const lastX=Math.min(W,Math.ceil(x1+HALF_X+.67));
-    const lastZ=Math.min(H,Math.ceil(z1+HALF_Z+.67));
-    for(let j=firstZ;j<lastZ;j++)for(let i=firstX;i<lastX;i++){
-      q.set(i-HALF_X+.5,.55,j-HALF_Z+.5);
-      if(test(q))free[j*W+i]=0;
-    }
-  }
-  for(const b of arena.boxes)block(b.min.x,b.min.z,b.max.x,b.max.z,q=>b.distanceToPoint(q)<.67);
-  for(const [x,z,r] of arena.map.towers)block(x-r,z-r,x+r,z+r,q=>(x-q.x)**2+(z-q.z)**2<(r+.67)**2);
-  return arena.nav={W,H,free,queue:new Int16Array(W*H),prev:new Int16Array(W*H)};
+  return arena.nav??=buildNavigation(arena.volumes,2*HALF_X,2*HALF_Z);
 }
-function waypoint(arena,p,target){
-  const {free,queue,prev}=prepareNavigation(arena);
-  const start=Math.floor(p.x+HALF_X)+W*Math.floor(p.z+HALF_Z);
-  prev.fill(-1);prev[start]=start;queue[0]=start;
-  let end=1,best=start,min=Infinity;
-  for(let i=0;i<end;i++){
-    const a=queue[i],d=(a%W-HALF_X+.5-target.x)**2+(Math.floor(a/W)-HALF_Z+.5-target.z)**2;
-    if(d<min){best=a;min=d;if(d<.6)break;}
-    for(const offset of steps4){
-      const n=a+offset;if(!free[n]||prev[n]!==-1)continue;
-      prev[n]=a;queue[end++]=n;
-    }
-  }
-  let at=best,steps=0;
-  while(at!==start){steps++;at=prev[at];}
-  while(steps-->3)best=prev[best];
-  return new V(best%W-HALF_X+.5,.55,Math.floor(best/W)-HALF_Z+.5);
-}
+function waypoint(arena,p,target){return prepareNavigation(arena).waypoint(p,target);}
 export class BotBrain {
   constructor(self,game,difficulty){
     this.c=self; this.g=game; this.skill=difficulty;

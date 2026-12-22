@@ -20,13 +20,15 @@ try {
       g.startSolo({mapIndex,weapon:0,hero:mapIndex});
       g.matchState='playing';
       const c=g.local,b=c.body;
-      // Check the accelerated collision raster against all 7,680 original cells.
-      const probe=b.pos.clone(),arena=g.arena;
+      // Chaque case de navigation est comparée à la collision réelle, avec la même marge de 67 cm.
+      const probe=b.pos.clone(),arena=g.arena,still=b.vel.clone().set(0,0,0);
+      const contact={normal:b.up.clone()};
       for(let i=0;i<arena.nav.free.length;i++){
-        const N=arena.nav;probe.set(i%N.W-N.W/2+.5,.55,Math.floor(i/N.W)-N.H/2+.5);
-        const free=!arena.boxes.some(box=>box.distanceToPoint(probe)<.67)&&
-          !arena.map.towers.some(([x,z,r])=>(x-probe.x)**2+(z-probe.z)**2<(r+.67)**2);
-        if(Number(free)!==arena.nav.free[i])throw Error('Navigation '+i);
+        const N=arena.nav,x=i%N.W-N.W/2+.5,z=Math.floor(i/N.W)-N.H/2+.5;
+        probe.set(x,.67,z);still.set(0,0,0);contact.grounded=true;
+        arena.resolveSphere(probe,still,.67,b.up,contact);
+        const free=Math.hypot(probe.x-x,probe.z-z)<1e-6&&probe.y<.67+.39;
+        if(arena.nav.free[i]&&!free)throw Error('Navigation '+[x,z,probe.toArray()]);
       }
       const origin=b.pos.clone().set(0,.55,28);
       b.placeAt(origin,b.up);
@@ -53,9 +55,9 @@ try {
       b.placeAt(origin,b.up);
       const back=c.fwd.clone().set(0,0,1);
       // mur du fond à H/2 : à 22 m il est hors de portée (19 m), à 16 m il est accroché
-      if(b.tryGrapple(g.arena,origin.clone().setZ(arena.nav.H/2-22),back))throw Error('Grapple too long');
+      if(b.tryGrapple(g.arena,origin.clone().setX(4).setZ(arena.nav.H/2-22),back))throw Error('Grapple too long');
       b.placeAt(origin,b.up);
-      if(!b.tryGrapple(g.arena,origin.clone().setZ(arena.nav.H/2-16),back))throw Error('Grapple unavailable');
+      if(!b.tryGrapple(g.arena,origin.clone().setX(4).setZ(arena.nav.H/2-16),back))throw Error('Grapple unavailable');
       b.placeAt(g.arena.pads[0].pos.clone().setY(.55),b.up);
       step();
       const launched=b.vel.y>10;
@@ -63,7 +65,24 @@ try {
       for(let i=0;i<780;i++)step();
       g._frame(g.last+25);
       const finite=g.combatants.every(x=>Number.isFinite(x.body.pos.length())&&Math.abs(x.body.pos.x)<arena.nav.W/2&&Math.abs(x.body.pos.z)<arena.nav.H/2);
-      return {mapIndex,dash,grounded,high,landed,swimming,launched,finite,floorStable:g.floor.tex.version===floorVersion,errors:g.errors};
+      // À pied, par les seuls points de passage des bots : chaque dalle haute puis le centre, depuis chaque base.
+      let climbs=0;
+      const rest=g.combatants.filter(x=>x!==c);
+      for(const x of rest){x.alive=false;x.respawnT=1e9;}
+      for(const side of [1,-1])for(const [x,z,,,y] of [...arena.map.decks.filter(d=>d[4]>=8),[0,0,0,0,0]]){
+        const goal=origin.clone().set(x,y+.55,z);
+        c.alive=true;c.health=100;c.protectT=9;
+        b.placeAt(origin.clone().set(-12*side,.55,41*side),b.up);
+        let done=false;
+        for(let i=0;i<4200&&!done;i++){
+          if(i%12===0){const way=arena.nav.waypoint(b.pos,goal);c.fwd.set(way.x-b.pos.x,0,way.z-b.pos.z).normalize();}
+          step({moveY:.9});
+          done=Math.hypot(b.pos.x-x,b.pos.z-z)<3&&Math.abs(b.pos.y-y-.55)<.4;
+        }
+        if(!done)throw Error('Montée à pied impossible '+[mapIndex,side,x,z,y,b.pos.toArray()]);
+        climbs++;
+      }
+      return {mapIndex,climbs,dash,grounded,high,landed,swimming,launched,finite,floorStable:g.floor.tex.version===floorVersion,errors:g.errors};
     });
   });
   console.log(results);
