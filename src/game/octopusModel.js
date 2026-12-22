@@ -111,7 +111,7 @@ export class OctopusModel {
     this.state = {
       pos: new THREE.Vector3(), quat: this.body.quaternion, vel: new THREE.Vector3(),
       grounded: true, groundY: -COLLIDER_R, slopeX: 0, slopeZ: 0, pitch: 0,
-      weapon: null, type: this.weaponIndex, move: null, hook: null, hooking: false, charge: 0, aiming: false,
+      weapon: null, type: this.weaponIndex, move: null, glide: null, wall: null, hook: null, hooking: false, charge: 0, aiming: false,
     };
     this.time = 0;
     this.flash = 0;
@@ -268,8 +268,11 @@ export class OctopusModel {
     const s = this.state;
     s.grounded = !!state.grounded;
     s.weapon = this.weaponByType[this.weaponIndex];
+    if (s.weapon) s.weapon.visible = state.glide !== 'dive';
     s.type = this.weaponIndex;
     s.move = state.move || null;
+    s.glide = state.glide || null;
+    s.wall = state.wall || null;
     s.charge = clamp(state.charge || 0, 0, 1);
     s.aiming = !!state.aiming;
     s.hooking = !!state.hook;
@@ -287,7 +290,7 @@ export class OctopusModel {
         this.flashed = this.flash > 0;
       }
     }
-    this.teamRing.visible = s.grounded;
+    this.teamRing.visible = s.grounded && s.glide !== 'dive';
     this.teamRing.position.y = s.groundY + .06;
     this._updateBubble(dt, !!state.protect);
     this.tagHolder.position.copy(this.upS).multiplyScalar(1.2);

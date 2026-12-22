@@ -1107,13 +1107,12 @@ const TIRS_PLUS = {
   eclipse: (e, v, t, p) => e._tone(v, t, { f: 210 * p, f1: 330 * p, dur: 0.34, peak: 0.16, attack: 0.03, release: 0.14, vib: 16, vibRate: 13 }),
 };
 
-// Mouvements Shift : [souffle Hz début, milieu, fin, durée, niveau, note début, note fin, coups].
+// Techniques E : [souffle Hz début, milieu, fin, durée, niveau, note début, note fin, coups].
 const MOVES = {
-  'volt-a': [700, 2600, 900, 0.22, 0.3, 300, 620, 2], 'volt-b': [600, 2900, 1200, 0.24, 0.3, 260, 780, 2], 'volt-c': [1200, 3200, 1500, 0.3, 0.26, 420, 520, 3],
-  'perle-a': [400, 1500, 500, 0.42, 0.34, 230, 340, 1], 'perle-b': [500, 1700, 300, 0.5, 0.26, 330, 660, 1], 'perle-c': [500, 1300, 900, 0.6, 0.24, 260, 390, 1],
-  'atlas-a': [260, 900, 320, 0.42, 0.42, 120, 70, 1], 'atlas-b': [900, 300, 160, 0.34, 0.42, 210, 52, 1], 'atlas-c': [500, 1100, 1500, 0.44, 0.24, 140, 300, 3],
-  'nimbus-a': [900, 2200, 1100, 0.36, 0.26, 440, 660, 1], 'nimbus-b': [350, 2400, 3000, 0.46, 0.32, 180, 720, 1], 'nimbus-c': [800, 1200, 900, 0.7, 0.2, 392, 440, 1],
-  'raja-a': [600, 1800, 700, 0.4, 0.28, 294, 440, 1], 'raja-b': [1000, 2400, 700, 0.26, 0.3, 350, 520, 2], 'raja-c': [500, 1500, 2300, 0.46, 0.28, 262, 524, 3],
+  demitour: [900, 3000, 700, 0.3, 0.34, 320, 560, 2], tornade: [400, 2200, 500, 0.6, 0.42, 160, 420, 4],
+  vague: [260, 1100, 500, 0.9, 0.5, 110, 220, 2], tunnel: [500, 900, 260, 0.5, 0.36, 420, 160, 4],
+  meteore: [1400, 500, 160, 0.4, 0.44, 300, 60, 1], rebond: [350, 1200, 700, 0.44, 0.34, 130, 330, 2],
+  propulsion: [700, 2600, 2200, 0.7, 0.34, 220, 440, 1], ventouses: [1500, 500, 900, 0.22, 0.24, 300, 200, 4],
 };
 const moveSound = ([f, f1, f2, dur, peak, n0, n1, hits]) => ({
   wet: 0.12, vary: true,
@@ -1158,6 +1157,40 @@ const SFX = {
       e._tone(v, t, { f: 115 * p, f1: 46 * p, dur: 0.16 + 0.08 * i, peak: 0.2 + 0.32 * i });
       if (i > 0.6) e._bubble(v, t + 0.06, rnd(500, 800) * p, 0.07);
     },
+  },
+  dive: {
+    wet: 0.2, gap: 0.05,
+    fn(e, v, t, p) {
+      e._noise(v, t, { type: 'bandpass', f: 1400 * p, f1: 260 * p, q: 0.9, dur: 0.24, peak: 0.36, attack: 0.006 });
+      for (let i = 0; i < 3; i++) e._bubble(v, t + 0.06 + i * 0.05, rnd(260, 520) * p, 0.07);
+    },
+  },
+  emerge: {
+    wet: 0.2, gap: 0.05,
+    fn(e, v, t, p) {
+      e._noise(v, t, { type: 'bandpass', f: 420 * p, f1: 2200 * p, q: 1, dur: 0.18, peak: 0.32, attack: 0.01 });
+      e._bubble(v, t + 0.08, 780 * p, 0.07);
+    },
+  },
+  surf: {
+    wet: 0.12, gap: 0.2,
+    fn(e, v, t, p) { e._noise(v, t, { type: 'bandpass', f: 700 * p, f1: 2100 * p, f2: 900 * p, glide: 0.12, q: 0.8, dur: 0.34, peak: 0.22, attack: 0.04, release: 0.2 }); },
+  },
+  climb: {
+    wet: 0.12, gap: 0.12,
+    fn(e, v, t, p) { for (let i = 0; i < 3; i++) { e._noise(v, t + i * 0.07, { type: 'bandpass', f: 1300 * p, f1: 500 * p, q: 1.4, dur: 0.05, peak: 0.2, attack: 0.003 }); e._bubble(v, t + 0.03 + i * 0.07, (420 + i * 120) * p, 0.05); } },
+  },
+  vault: {
+    wet: 0.12,
+    fn(e, v, t, p) { e._tone(v, t, { f: 260 * p, f1: 620 * p, glide: 0.1, dur: 0.16, peak: 0.26, attack: 0.006 }); e._noise(v, t, { type: 'bandpass', f: 600 * p, f1: 2400 * p, q: 1, dur: 0.16, peak: 0.2, attack: 0.01 }); },
+  },
+  board: {
+    wet: 0.15,
+    fn(e, v, t, p) { e._tone(v, t, { f: 330 * p, f1: 660 * p, dur: 0.2, peak: 0.22, attack: 0.01 }); e._noise(v, t, { type: 'bandpass', f: 500 * p, f1: 1600 * p, q: 0.9, dur: 0.3, peak: 0.24, attack: 0.03 }); },
+  },
+  grappleBreak: {
+    wet: 0.1,
+    fn(e, v, t, p) { e._noise(v, t, { type: 'bandpass', f: 2600 * p, f1: 600 * p, q: 2, dur: 0.12, peak: 0.3, attack: 0.002 }); },
   },
   grappleShoot: {
     wet: 0.1,

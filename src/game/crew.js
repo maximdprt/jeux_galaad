@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 export const CREW=[
-  ['Volt','#ff7418','Survolté','Ses mouvements se rechargent 15 % plus vite.'],
+  ['Volt','#ff7418','Survolté','Sa technique se recharge 15 % plus vite.'],
   ['Perle','#4df8b7','Soin marin','Hors combat, ses soins remontent deux fois plus vite.'],
   ['Atlas','#396aff','Carapace','Les tirs et les explosions lui infligent 18 % de dégâts en moins.'],
   ['Nimbus','#bb9cff','Apesanteur','Un troisième saut change de direction en plein vol.'],

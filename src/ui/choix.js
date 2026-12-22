@@ -4,7 +4,7 @@ import { CREW } from '../game/crew.js';
 import { FAMILY_BY_TYPE } from '../game/arsenal.js';
 import { POINTS, UNLOCK_AT } from '../game/skins.js';
 import { WEAPONS, cleanName, el, heroArt, icon, refs, tpl, uid, weaponArt, weaponIndex, weaponInfo } from './dom.js';
-import { moveOf } from '../game/moves.js';
+import { TECHS } from '../game/moves.js';
 import { traceSVG } from './mouvements.js';
 
 export const DIFF_LABELS = ['Facile', 'Normal', 'Difficile'];
@@ -33,14 +33,19 @@ export class HeroPicker {
   set(hero) { for (const b of this.buttons) b.setAttribute('aria-pressed', String(+b.dataset.diver === hero)); }
 }
 
-/* ------------------------------------------------------------------ mouvement Shift */
+/* ------------------------------------------------------------------ technique E */
 
-export class MovePicker {
-  constructor(onPick, { compact = false } = {}) {
-    this.root = tpl(`<section class="gp-moves${compact ? ' gp-moves--compact' : ''}" aria-label="Ton mouvement">
+/** Les gestes que tous les poulpes partagent, rappelés sous le choix de la technique. */
+export const COMMON = [['surf', 'glisser'], ['dive', 'plonger'], ['jump', 'grimper'], [null, 'se balancer']];
+
+export class TechPicker {
+  constructor(onPick, { compact = false, key = (n) => n } = {}) {
+    this.key = key;
+    this.root = tpl(`<section class="gp-moves${compact ? ' gp-moves--compact' : ''}" aria-label="Ta technique">
   <div class="gp-moves__hero"><img alt="" data-ref="img"><div><p class="gp-moves__name" data-ref="name"></p><p class="gp-moves__passive" data-ref="passive"></p></div></div>
-  <p class="gp-moves__h"><kbd class="gp-key gp-moves__key">Maj</kbd><span data-ref="title">Ton mouvement</span></p>
-  <div class="gp-moves__list" data-ref="list">${'<button type="button" class="gp-mcard" aria-pressed="false"><span class="gp-mcard__trace"></span><span class="gp-mcard__txt"><span class="gp-mcard__name"></span><span class="gp-mcard__desc"></span></span></button>'.repeat(3)}</div>
+  <p class="gp-moves__h"><kbd class="gp-key gp-moves__key" data-ref="key">E</kbd><span data-ref="title">Ta technique</span></p>
+  <div class="gp-moves__list" data-ref="list">${'<button type="button" class="gp-mcard" aria-pressed="false"><span class="gp-mcard__trace"></span><span class="gp-mcard__txt"><span class="gp-mcard__name"></span><span class="gp-mcard__desc"></span></span></button>'.repeat(2)}</div>
+  <p class="gp-moves__all" data-ref="all"></p>
 </section>`);
     this.r = refs(this.root);
     this.hero = -1;
@@ -56,7 +61,9 @@ export class MovePicker {
       this.r.name.textContent = CREW[hero][0];
       this.r.passive.textContent = unbreak(CREW[hero][3]);
       this.cards.forEach((b, i) => {
-        const m = moveOf(hero, i);
+        const m = TECHS[hero][i];
+        b.hidden = !m;
+        if (!m) return;
         b.children[0].innerHTML = traceSVG(m.id);
         b.children[1].children[0].textContent = m.name;
         b.children[1].children[1].textContent = unbreak(m.desc);
@@ -64,6 +71,13 @@ export class MovePicker {
       });
     }
     this.cards.forEach((b, i) => b.setAttribute('aria-pressed', String(i === variant)));
+    this.labels();
+  }
+
+  /** Touches affichées, relues après un remappage. */
+  labels() {
+    this.r.key.textContent = this.key('tech');
+    this.r.all.innerHTML = 'Tous : ' + COMMON.map(([k, what]) => `<span><kbd class="gp-key">${k ? this.key(k) : 'Clic droit'}</kbd>${what}</span>`).join('');
   }
 }
 

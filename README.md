@@ -15,9 +15,11 @@ Sur le portable Windows équipé de la RTX, double-clique sur **Jouer-RTX.cmd**.
 Pour jouer sans le lanceur, ouvre dist/index.html dans Chrome ou Edge après compilation. Choisis « Jouer contre des bots », ton arme et la carte, puis « C’est parti ». Les fichiers compilés fonctionnent hors ligne.
 
 - ZQSD ou WASD pour courir, souris pour viser, clic gauche pour tirer
-- Maj pour le mouvement de ton pilote, dans la direction de tes touches. Chaque pilote a trois variantes au choix dans le menu
-- Espace pour sauter, une deuxième fois en vol pour changer de direction
-- E ou clic droit maintenu pour le grappin
+- Tes tirs laissent de l'eau à ta couleur au sol et aux murs pendant 8 s
+- Maj maintenu : surfer sur ton eau, 40 % plus vite. C maintenu : plonger dedans, moins visible, la pression remonte trois fois plus vite
+- Espace pour sauter, une deuxième fois en vol pour changer de direction. Maintenu contre un mur mouillé, tu grimpes
+- Clic droit maintenu : se balancer à une ancre ou un plafond, relâcher pour partir avec l'élan
+- E pour la technique de ton pilote, à choisir avant le match. Les touches se changent dans Commandes
 - F pour signaler une position pendant quatre secondes, Tab pour les scores, Échap pour la pause
 
 Le **Stand de tir** est accessible dans le menu solo après le choix de l’arme. Les trois cibles reviennent après 0,7 s et ne comptent pas pour les skins. Leurs distances de 5, 15 et 30 m sont mesurées depuis la position de départ.

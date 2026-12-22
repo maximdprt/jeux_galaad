@@ -1,5 +1,5 @@
 // Sprites et rubans de l'« Atlas visuel » : départs, traînées et impacts par arme, sillages des
-// quinze mouvements, passifs des pilotes. Bassins fixes, trois appels de rendu, mélange alpha normal.
+// techniques E, passifs des pilotes. Bassins fixes, trois appels de rendu, mélange alpha normal.
 import * as THREE from 'three';
 import atlas from './effets.webp';
 import { SHOT_TINT } from './palette.js';
@@ -139,15 +139,13 @@ function uv(U, q, kind, image, f) {
 
 /* ---------------------------------------------------------- rubans */
 const TRAILS = 14, POINTS = 22, STRANDS = 5, VERTS = 3200 * 2;
-/** Sillages (02-Mouvements, 07-Sillages) : [rayon des brins, torsion par mètre, forme semée, écart entre deux formes]. */
+/** Sillages (07-Sillages) : [rayon des brins, torsion par mètre, forme semée, écart entre deux formes]. */
 const WAKE = {
-  'volt-a': [.34, 2.6, 0, .34], 'volt-b': [.3, 1.9, 1, .3], 'volt-c': [.26, 2.2, 0, .36], 'perle-a': [.36, 1.3, 0, .34], 'perle-b': [.32, 1.6, 0, .3], 'perle-c': [.3, 1.2, 0, .4],
-  'atlas-a': [.34, 1.5, 0, .3], 'atlas-b': [.4, 1.2, 0, .32], 'atlas-c': [.3, 1.8, 1, .26], 'nimbus-a': [.36, 1.7, 0, .34], 'nimbus-b': [.34, 2.8, 0, .24], 'nimbus-c': [.42, 1, 0, .42],
-  'raja-a': [.3, 1.6, 0, .32], 'raja-b': [.28, 2, 0, .34], 'raja-c': [.34, 1.4, 1, .28],
+  demitour: [.42, 2.4, 0, .26], tornade: [.3, 2, 0, .4], vague: [.34, 1.4, 0, .34], meteore: [.42, 1.2, 0, .4],
 };
 class Ribbons {
   constructor(scene) {
-    this.trails = Array.from({ length: TRAILS }, () => ({ owner: null, n: 0, live: false, p: new Float32Array(POINTS * 4), len: 0, tint: ONE, wake: WAKE['volt-a'], drop: 0, seed: 0, fade: 1 }));
+    this.trails = Array.from({ length: TRAILS }, () => ({ owner: null, n: 0, live: false, p: new Float32Array(POINTS * 4), len: 0, tint: ONE, wake: WAKE.vague, drop: 0, seed: 0, fade: 1 }));
     this.streaks = []; this.count = 0; this.verts = 0;
     const g = this.geometry = new THREE.BufferGeometry();
     this.pos = new THREE.BufferAttribute(new Float32Array(VERTS * 3), 3); this.col = new THREE.BufferAttribute(new Float32Array(VERTS * 4), 4); this.side = new THREE.BufferAttribute(new Float32Array(VERTS), 1);
@@ -167,7 +165,7 @@ class Ribbons {
     let t = this.trails.find((o) => o.owner === owner && o.live);
     if (!t) {
       t = this.trails.find((o) => !o.n) ?? this.trails.reduce((a, b) => (a.fade < b.fade ? a : b));
-      t.owner = owner; t.n = 0; t.len = 0; t.drop = 0; t.live = true; t.fade = 1; t.seed = Math.random() * 6.28; t.tint = heroTint[hero] ?? ONE; t.wake = WAKE[id] ?? WAKE['volt-a'];
+      t.owner = owner; t.n = 0; t.len = 0; t.drop = 0; t.live = true; t.fade = 1; t.seed = Math.random() * 6.28; t.tint = heroTint[hero] ?? ONE; t.wake = WAKE[id] ?? WAKE.vague;
     }
     t.seen = true;
     const p = t.p, l = (t.n - 1) * 4, d = t.n ? Math.hypot(pos.x - p[l], pos.y - p[l + 1], pos.z - p[l + 2]) : 9;

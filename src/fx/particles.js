@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Water } from './water.js';
 import { Sprites } from './sprites.js';
+import { Eau } from './eau.js';
 import { SHOT_TINT } from './palette.js';
 
 const MAX_BEADS = 620;
@@ -27,15 +28,14 @@ const IMPACT = {
 const MUZZLE = { 5: [.09, 2, 1], 0: [.11, 3, 1], 1: [.22, 6, 1], 2: [.2, 6, 2], 6: [.3, 8, 2], 8: [.12, 3, 1], 10: [.1, 2, 1], 7: [.16, 2, 2], 9: [.26, 4, 2] };
 
 /**
- * Mouvements Shift : [anneaux, rayon, couronne, gouttes, vitesse, dispersion, montée].
+ * Techniques E et gestes communs : [anneaux, rayon, couronne, gouttes, vitesse, dispersion, montée].
  * vitesse < 0 : gouttes éjectées vers l'arrière du trajet.
  */
 const MOVE = {
-  'volt-a': [2, .55, 0, 12, -4, 1.4, .6], 'volt-b': [1, .6, .7, 10, -5, 1.6, 2], 'volt-c': [1, .4, 0, 10, -3, 2.6, .4],
-  'perle-a': [2, .8, .9, 14, -3, 2, 1.6], 'perle-b': [2, .75, .5, 10, -1, 2, 3], 'perle-c': [1, .5, 0, 9, -5, 1, .5],
-  'atlas-a': [2, .95, .8, 16, -6, 2.2, 1], 'atlas-b': [2, 1, 1.1, 16, -2, 3.4, 2.4], 'atlas-c': [1, .6, 0, 10, -4, 1, -1],
-  'nimbus-a': [3, .6, 0, 8, -4, 1, .4], 'nimbus-b': [3, .7, .6, 14, -6, 1.2, 0], 'nimbus-c': [1, .6, 0, 6, -2, 1.6, .2],
-  'raja-a': [2, .6, 0, 12, -3, 1.6, .6], 'raja-b': [2, .5, .5, 9, -4, 1.4, .8], 'raja-c': [1, .5, .6, 11, -4, 1.6, 1.2],
+  demitour: [2, .8, .7, 20, -6, 2.4, 1.4], tornade: [3, 1.2, 1.1, 30, 1, 7, 2.6],
+  vague: [2, 1, 1.2, 18, 4, 2.4, 2.6], tunnel: [2, .8, 1, 18, 0, 2, 3.4],
+  meteore: [2, .8, 0, 10, 2, 1.4, 5], rebond: [2, 1, 1.2, 20, 5, 2.4, 1],
+  propulsion: [2, .6, 0, 12, -7, 1.4, 0], ventouses: [2, .7, 0, 8, 1, 1.6, -2],
 };
 
 const SHOT = Object.fromEntries(Object.entries(SHOT_TINT).map(([k, h]) => { const c = new THREE.Color(h), m = Math.max(c.r, c.g, c.b); return [k, [c.r, c.g, c.b].map((v) => Math.pow(v / m, 1.7))]; }));
@@ -47,6 +47,8 @@ export class FX {
   constructor(scene) {
     this.water = new Water(scene);
     this.sprites = new Sprites(scene);
+    this.eau = new Eau(scene);
+    this.marks = [];
     this.eye = new THREE.Vector3();
     this.beads = new Float32Array(MAX_BEADS * BEAD);
     this.nBeads = 0;
@@ -64,6 +66,7 @@ export class FX {
 
   /** Force un premier dessin de chaque lot pendant le préchargement (hors écran). */
   prime(on) {
+    this.eau.prime(on);
     for (const b of this.water.batches) {
       b.count = 0;
       if (on) b.put(0, 0, 0, 0, 0, 1, 1e-4, 1e-4, 1e-4, 1, 1, 1);
@@ -184,8 +187,85 @@ export class FX {
     }
   }
 
-  /** Sillage continu d'un pilote pendant son mouvement Maj. */
-  wake(owner, id, hero, pos) { this.sprites.ribbons.follow(owner, id, hero, pos); }
+  /** Traînée continue d'un pilote pendant sa technique. */
+  wake(c, id, hero, pos) {
+    const t = this.time ?? 0;
+    if (id === 'tornade') { // spirale qui s'ouvre jusqu'à la portée du souffle
+      const a = c.move.t * 19, r = .7 + 2.3 * c.move.t;
+      this.sprites.ribbons.follow(c, id, hero, _t1.set(pos.x + Math.cos(a) * r, pos.y - .3 + c.move.t * .5, pos.z + Math.sin(a) * r));
+      return;
+    }
+    if (id === 'propulsion') { // deux jets dans le dos
+      const d = c.move.dir, f = c.look, l = Math.hypot(f.x, f.z) || 1;
+      for (const s of [-1, 1]) {
+        const x = pos.x - f.x / l * .42 - f.z / l * .2 * s, z = pos.z - f.z / l * .42 + f.x / l * .2 * s;
+        for (let i = 0; i < 2; i++) this._bead(x, pos.y + .05, z, -d.x * 9 + (rnd() - .5) * 2, -Math.abs(d.y) * 7 - 4 + (rnd() - .5) * 2, -d.z * 9 + (rnd() - .5) * 2, .22 + rnd() * .2, .05 + rnd() * .08, 6, i ? FOAM : WATER, i);
+      }
+      return;
+    }
+    if (id === 'ventouses') { // des gouttes trahissent sa présence
+      if (rnd() < .22) this._bead(pos.x + (rnd() - .5) * .7, pos.y - .1, pos.z + (rnd() - .5) * .7, 0, -.4, 0, .75, .05 + rnd() * .04, 14, rnd() < .4 ? FOAM : WATER, 1);
+      return;
+    }
+    if (id === 'rebond') { // bulle : elle gonfle, puis s'écrase au moment d'appuyer sur Espace
+      const u = c.move.t, up = Math.min(1, u / .22), press = u > .28 && u < .72 ? Math.sin((u - .28) / .44 * Math.PI) : 0;
+      this.eau.dome(pos.x, pos.y - .53, pos.z, 1.15 + press * .55, up * (1.15 - press * .8), this._rgb(c.color), .75);
+      if (press) this.mark(_t1.set(pos.x, pos.y - .5, pos.z), 1.9, FOAM);
+      return;
+    }
+    if (id === 'meteore' && !c.move.phase && this.arena) { // cercle d'alerte au sol
+      const floor = this.arena.raycast(pos, _down, 40);
+      if (floor) { const col = this._rgb(c.color); this.mark(floor.point, 3, col); this.mark(floor.point, 1.4 + Math.sin(t * 30) * .5, FOAM); }
+    }
+    if (id !== 'tunnel') this.sprites.ribbons.follow(c, id, hero, pos);
+  }
+
+  /** Anneau posé au sol, redessiné tant qu'on le demande. */
+  mark(p, r, c) { this.marks.push(p.x, p.y + .05, p.z, r, c[0], c[1], c[2]); }
+
+  /** Sortie annoncée d'un Tunnel d'eau. */
+  exit(p, color) {
+    const c = this._rgb(color);
+    _t1.copy(p); _t1.y += .05;
+    for (let i = 0; i < 3; i++) this._burst(RING, _t1, UP, .4, .3, 1.1 + i * .2, 0, i === 1 ? c : FOAM, 1, .4, i * .1);
+    for (let i = 0; i < 26; i++) this._bead(p.x + (rnd() - .5) * 1.2, p.y + .05, p.z + (rnd() - .5) * 1.2, (rnd() - .5) * .8, 1.4 + rnd() * 2.6, (rnd() - .5) * .8, .3 + rnd() * .5, .04 + rnd() * .08, 2, i % 3 ? WATER : FOAM, i % 3 ? 0 : 1);
+  }
+
+  /** Gestes communs : gerbe du surf, dôme et rides de la plongée, éclaboussures de l'ascension. */
+  glide(c, pos, dt, arena) {
+    this.arena = arena;
+    const b = c.body, v = b.vel, flat = Math.hypot(v.x, v.z);
+    c.sprayT = (c.sprayT || 0) - dt;
+    if (b.dive) {
+      const c3 = this._rgb(c.color), y = pos.y - (c.isLocal ? .1 : .3);
+      if (!c.isLocal) this.eau.dome(pos.x, y + .02, pos.z, .72 + .05 * Math.min(1, flat / 8), .56, c3, .8);
+      if (c.sprayT <= 0 && flat > 1.2) {
+        c.sprayT = .13;
+        this.sprites.put({ x: pos.x - v.x * .05, y: y + .07, z: pos.z - v.z * .05, dir: UP, mode: 2, kind: 2, image: 5, tint: FOAM, life: .6, s0: .7, s1: 2.3, ease: 2, alpha: .75 });
+        for (let i = 0; i < 2; i++) this._bead(pos.x, y + .1, pos.z, -v.x * .15 + (rnd() - .5) * 2, 1 + rnd(), -v.z * .15 + (rnd() - .5) * 2, .25, .05, 12, i ? c3 : FOAM, 1);
+      }
+    } else if ((b.surf || b.ride) && flat > 5) {
+      const y = pos.y - (c.isLocal ? .3 : .5);
+      if (!c.isLocal && !b.ride) { // la petite vague qui le pousse
+        _dir.set(v.x / flat, 0, v.z / flat);
+        this.eau.crest(_t1.set(pos.x - _dir.x * .85, y, pos.z - _dir.z * .85), _dir, .95, .62 * Math.min(1, flat / 9), this._rgb(c.color), .85);
+      }
+      if (c.sprayT <= 0) {
+        c.sprayT = .035;
+        const c3 = this._rgb(c.color), nx = v.x / flat, nz = v.z / flat;
+        for (const s of [-1, 1]) this._bead(pos.x - nz * .45 * s, y + .05, pos.z + nx * .45 * s, v.x * .25 - nz * s * (2 + rnd() * 2), 1.6 + rnd() * 2, v.z * .25 + nx * s * (2 + rnd() * 2), .24 + rnd() * .16, .05 + rnd() * .06, 13, rnd() < .5 ? FOAM : c3, 1);
+      }
+    } else if (b.climb && c.sprayT <= 0) {
+      c.sprayT = .06;
+      const n = b.wallN, c3 = this._rgb(c.color);
+      for (let i = 0; i < 3; i++) this._bead(pos.x - n.x * .4 + (rnd() - .5) * .7, pos.y - .4, pos.z - n.z * .4 + (rnd() - .5) * .7, n.x * (1 + rnd() * 2), -1.5 - rnd() * 2, n.z * (1 + rnd() * 2), .3 + rnd() * .2, .05 + rnd() * .06, 11, i ? c3 : FOAM, 1);
+    }
+  }
+
+  /** Vagues collectives en cours. */
+  crests(list, color) {
+    for (const w of list) this.eau.crest(w.pos, w.dir, 2.1, (.5 + .75 * Math.min(1, w.age * 5)) * (w.dead ? w.fade : 1), this._rgb(color(w.team)), .92 * w.fade);
+  }
   /** Signature visuelle du passif d'un pilote. */
   passive(hero, pos, dir) { this.sprites.passive(hero, pos, dir); }
 
@@ -241,6 +321,11 @@ export class FX {
     this._drawBursts(dt, w);
     this._drawArcs(dt, w.bead);
     for (const s of this.sources) s.draw(w, this, dt);
+    const m = this.marks;
+    for (let i = 0; i < m.length; i += 7) w.ring.put(m[i], m[i + 1], m[i + 2], 0, 1, 0, m[i + 3], m[i + 3], m[i + 3], m[i + 4], m[i + 5], m[i + 6], 1, 0, .35 / Math.max(1, m[i + 3]), 0);
+    m.length = 0;
+    this.time = (this.time ?? 0) + dt;
+    this.eau.flush();
     w.end();
     this.sprites.update(dt, this.eye);
   }
@@ -310,4 +395,5 @@ export class FX {
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
+const _down = new THREE.Vector3(0, -1, 0);
 const _back = new THREE.Vector3(), _t1 = new THREE.Vector3(), _t2 = new THREE.Vector3(), _dir = new THREE.Vector3();

@@ -11,13 +11,14 @@
  * tous les tirs ; la victime décide des dégâts ; l'hôte (plus petit `t0`, départage par `peer`)
  * attribue les équipes, simule les bots et annonce le résultat.
  *
- * Protocole de présence (v = 2). Arrondis : positions 2 décimales, vitesses 1, directions 3.
- *   v: 2, r: nonce de session, n: nom (≤ 14), c: couleur perso, t0: arrivée (ms epoch), ph: 'lobby'|'play',
- *   wp: arme principale, sk: skin, hero: pilote 0..4, va: variante de Shift 0..2, k, d, sr: série en cours
+ * Protocole de présence (v = 3). Arrondis : positions 2 décimales, vitesses 1, directions 3.
+ *   v: 3, r: nonce de session, n: nom (≤ 14), c: couleur perso, t0: arrivée (ms epoch), ph: 'lobby'|'play',
+ *   wp: arme principale, sk: skin, hero: pilote 0..4, va: technique E 0..1, k, d, sr: série en cours
  *   s:  [px,py,pz, vx,vy,vz, ux,uy,uz, lx,ly,lz, hp, alive, grapple(0..3), gx,gy,gz, grounded, fl, ch, ...mouvement]
- *        fl = bit 4 en charge ; ch = charge 0..1
+ *        fl = bit 4 en charge, 8 surf, 16 plongée, 32 ascension ; ch = charge 0..1
+ *        gx,gy,gz = point du grappin, ou sortie visée pendant un Tunnel d'eau
  *        mouvement = [code, progression 0..1, cap (rad), dy], omis hors mouvement
- *        code = numéro 1..15 + 16 × phase + 32 × (côté + 1) ; l'instant de départ se déduit de la progression et de ts
+ *        code = numéro 1..8 + 16 × phase + 32 × (côté + 1) ; l'instant de départ se déduit de la progression et de ts
  *   sh: [[seq, w, px,py,pz, vx,vy,vz, x], ...]   10 derniers tirs ; x : charge, ou -2 pour un signal d'équipe
  *   dt: [[seq, killerId|'', w], ...]            4 dernières morts du joueur local
  *   ts: horloge de l'émetteur (ms, performance.now) — horodatage des instantanés et du ping
@@ -28,12 +29,14 @@
  *   b:  [[idx, team, wp, px,py,pz, lx,ly,lz, série, au sol, hp, alive, k, d, grapple, gx,gy,gz, fl, ch, ...mouvement], ...]
  *   bs: [[idx, seq, w, px,py,pz, vx,vy,vz, x], ...]   16 derniers tirs des bots
  *   bd: [[idx, seq, killerId|'', w], ...]             6 dernières morts des bots
+ * Les zones mouillées ne sont pas transmises : chacun les recalcule depuis les mêmes tirs et les mêmes techniques,
+ * et elles sèchent en 8 s, ce qui efface tout écart (arrivée en cours de match, tir perdu, changement d'hôte).
  * La pression d'eau n'est pas transmise : seul le tireur en a besoin, et ses tirs le sont déjà.
  */
 import * as THREE from 'three';
 import { Peer } from 'peerjs';
 import { TUNE } from '../config.js';
-import { MOVES, moveNumber, moveByNumber } from '../game/moves.js';
+import { techNumber, techByNumber } from '../game/moves.js';
 import { every, after, cancel } from './ticker.js';
 import * as WORLD from '../world/maps.js';
 
@@ -44,7 +47,7 @@ export const ONLINE_UNAVAILABLE_MESSAGE =
 const ROOM_TIMEOUT_MESSAGE =
   'Le service de salons ne répond pas pour l’instant. Réessaie dans un moment, ou joue contre des bots.';
 
-const PROTO = 2;
+const PROTO = 3; // 3 : eau d'équipe, gestes communs et techniques E
 const VERSION_MESSAGE = 'Ce salon utilise une autre version du jeu. Recharge la page, et demande à l’hôte de faire pareil.';
 const ROOM_RE = /^[a-z0-9][a-z0-9_.-]{0,47}$/;
 const PRESENCE_LIMIT = 4096; // limite de la plateforme (JSON UTF-8 de l'objet fusionné)
@@ -72,7 +75,15 @@ const MAX_COLORS = 10;
 const wpOk = (x, def = 0) => (Number.isInteger(x) && MAIN_WEAPONS.includes(x) ? x : def);
 const GRAPPLE_STATES = ['idle', 'shoot', 'attached', 'retract'];
 const GRAPPLE_CODE = { idle: 0, shoot: 1, attached: 2, retract: 3 };
-const FL_CHARGE = 4;
+const FL_CHARGE = 4, FL_SURF = 8, FL_DIVE = 16, FL_CLIMB = 32;
+const LOW_RADIUS = .3; // silhouette en plongée
+/** Gestes communs d'un poulpe distant, lus par les modèles, les tirs et les bots. */
+export function setGlide(b, fl) {
+  b.surf = (fl & FL_SURF) !== 0;
+  b.dive = (fl & FL_DIVE) !== 0;
+  b.climb = (fl & FL_CLIMB) !== 0;
+  b.radius = b.dive ? LOW_RADIUS : TUNE.radius;
+}
 
 const MAPS_COUNT = () => (Array.isArray(WORLD.MAPS) && WORLD.MAPS.length ? WORLD.MAPS.length : 1);
 const TEAM_COLOR_COUNT = () => (Array.isArray(WORLD.TEAM_COLORS) && WORLD.TEAM_COLORS.length ? WORLD.TEAM_COLORS.length : 4);
@@ -745,7 +756,7 @@ const NO_MOVE = [0, 0, 0, 0];
 function parseMove(e, at) {
   if (e.length < at + 4) return NO_MOVE;
   const code = intS(e[at], 1, 111, 0);
-  if (!moveByNumber(code & 15) || (code >> 5) > 2 || !isNum(e[at + 1]) || !isNum(e[at + 2]) || !isNum(e[at + 3])) return NO_MOVE;
+  if (!techByNumber(code & 15) || (code >> 5) > 2 || !isNum(e[at + 1]) || !isNum(e[at + 2]) || !isNum(e[at + 3])) return NO_MOVE;
   return [code, clampN(e[at + 1], 0, 1), clampN(e[at + 2], -7, 7), clampN(e[at + 3], -1, 1)];
 }
 
@@ -760,7 +771,7 @@ function parseS(s) {
     clampN(s[9], -2, 2), clampN(s[10], -2, 2), clampN(s[11], -2, 2),
     clampN(s[12], 0, 1000), s[13] ? 1 : 0, intC(s[14], 0, 3, 0),
     clampN(s[15], -POS_LIM, POS_LIM), clampN(s[16], -POS_LIM, POS_LIM), clampN(s[17], -POS_LIM, POS_LIM),
-    s[18] ? 1 : 0, intC(s[19], 0, 7, 0), clampN(s[20], 0, 1), ...parseMove(s, 21),
+    s[18] ? 1 : 0, intC(s[19], 0, 63, 0), clampN(s[20], 0, 1), ...parseMove(s, 21),
   ];
 }
 
@@ -785,7 +796,7 @@ function parseBot(e) {
     d: intC(e[14], 0, 99999, 0),
     g: intC(e[15], 0, 3, 0),
     gp: [clampN(e[16], -POS_LIM, POS_LIM), clampN(e[17], -POS_LIM, POS_LIM), clampN(e[18], -POS_LIM, POS_LIM)],
-    fl: intC(e[19], 0, 7, 0),
+    fl: intC(e[19], 0, 63, 0),
     ch: clampN(e[20], 0, 1),
     mv: parseMove(e, BOT_FIELDS),
   };
@@ -836,7 +847,7 @@ function parsePresence(raw) {
     t0: isNum(raw.t0) && raw.t0 > 0 && raw.t0 < 1e14 ? raw.t0 : null,
     ph: raw.ph === 'play' ? 'play' : 'lobby',
     r: typeof raw.r === 'string' ? raw.r.slice(0, 16) : '',
-    wp: wpOk(raw.wp),hero: intC(raw.hero, 0, 4, 0), va: intC(raw.va, 0, 2, 0), sk: intC(raw.sk, 0, 2, 0),
+    wp: wpOk(raw.wp),hero: intC(raw.hero, 0, 4, 0), va: intC(raw.va, 0, 1, 0), sk: intC(raw.sk, 0, 2, 0),
     sr: intC(raw.sr, 0, 999, 0),
     ts: num(raw.ts, 0, 1e13, null),
     k: intC(raw.k, 0, 99999, 0),
@@ -896,7 +907,7 @@ class Snap {
 }
 
 /** Durée (ms) de la phase décrite par un code de mouvement. */
-const moveMs = (code) => (moveByNumber(code & 15)?.duration ?? 1) * 1000;
+const moveMs = (code) => (techByNumber(code & 15)?.duration ?? 1) * 1000;
 
 function setSnapMove(sn, m, at = 0) {
   sn.mv = m[at]; sn.mt = m[at + 1]; sn.ma = m[at + 2]; sn.my = m[at + 3];
@@ -969,7 +980,7 @@ const makeMove = () => ({ id: null, t: 0, side: 0, phase: 0, dir: new THREE.Vect
 const _move = makeMove();
 /** Déplie le mouvement d'un instantané au format de Combatant.move. */
 function readMove(sn, out) {
-  const def = sn.mv ? moveByNumber(sn.mv & 15) : null;
+  const def = sn.mv ? techByNumber(sn.mv & 15) : null;
   out.id = def ? def.id : null;
   out.t = def ? sn.mt : 0;
   out.phase = def ? (sn.mv >> 4) & 1 : 0;
@@ -980,7 +991,7 @@ function readMove(sn, out) {
 }
 /** Quatre nombres pour un mouvement en cours, rien sinon. */
 function packMove(c) {
-  const m = c.move, n = m && m.id ? moveNumber(m.id) : 0;
+  const m = c.move, n = m && m.id ? techNumber(m.id) : 0;
   if (!n) return [];
   return [n + 16 * m.phase + 32 * (m.side + 1), r2(clampN(fin(m.t), 0, 1)),
     r2(Math.atan2(fin(m.dir.x), fin(m.dir.z))), r2(clampN(fin(m.dir.y), -1, 1))];
@@ -1055,6 +1066,8 @@ function flagsOf(c) {
   if (!c) return 0;
   let f = 0;
   if (c.charging === true || (c.charging === undefined && isNum(c.charge) && c.charge > 0)) f |= FL_CHARGE;
+  const b = c.body;
+  if (b) f |= (b.surf || b.ride ? FL_SURF : 0) | (b.dive ? FL_DIVE : 0) | (b.climb ? FL_CLIMB : 0);
   return f;
 }
 
@@ -1195,7 +1208,7 @@ export class NetSession {
     const roomName = 'gp-' + c;
     if (!c || !ROOM_RE.test(roomName)) throw new Error('Code de salon invalide : utilise seulement des lettres et des chiffres.');
     this._hero = intC(opts.hero, 0, 4, 0);
-    this._variant = intC(opts.variant, 0, 2, 0);
+    this._variant = intC(opts.variant, 0, 1, 0);
     this._sk = intC(opts.skin, 0, 2, 0);
     this._name = sanitizeName(opts?.name ?? this.game?.localName, 'Poulpe');
     if (isNum(opts?.weapon)) this._wp = wpOk(opts.weapon, this._wp);
@@ -1369,9 +1382,9 @@ export class NetSession {
     return v;
   }
 
-  /** Joueur local : variante de Shift de son pilote. */
+  /** Joueur local : technique E de son pilote. */
   setVariant(k) {
-    const v = intC(k, 0, MOVES[0].length - 1, 0);
+    const v = intC(k, 0, 1, 0);
     if (v !== this._variant) { this._variant = v; this._urgent = true; }
     return v;
   }
@@ -1809,7 +1822,7 @@ export class NetSession {
             id: 'bot-' + e.idx, name: botName(e.idx), colorIndex: e.idx % 8, team: 0, weaponType: 0, weapon: 0,
             pos: new THREE.Vector3(), look: new THREE.Vector3(0, 0, -1), up: new THREE.Vector3(0, 1, 0), vel: new THREE.Vector3(),
             health: 100, alive: false, kills: 0, deaths: 0, grapple: { state: 'idle', point: new THREE.Vector3() },
-            charging: false, charge: 0, streak: 0, grounded: true, move: makeMove(),
+            charging: false, charge: 0, glide: 0, streak: 0, grounded: true, move: makeMove(),
           },
         };
         this._bots.set(e.idx, bb);
@@ -2021,6 +2034,7 @@ export class NetSession {
       c.charge = S.ch;
       alive = S.alive && !(rt < rec.forceDeadUntil);
       if (typeof c.updateEye === 'function') { try { c.updateEye(); } catch { /* ignore */ } }
+      setGlide(b, S.fl);
       this._cb('netMove', c, readMove(S, _move));
     } else {
       c.charging = false; c.charge = 0;
@@ -2060,6 +2074,7 @@ export class NetSession {
       o.streak = bb.streak;
       o.grounded = _S.grounded;
       readMove(_S, o.move);
+      o.glide = _S.fl;
       o.charging = (_S.fl & FL_CHARGE) !== 0;
       o.charge = _S.ch;
       list.push(o);
@@ -2072,7 +2087,7 @@ export class NetSession {
   _buildS(L) {
     const b = L.body;
     const gs = b.grapple ? (GRAPPLE_CODE[b.grapple.state] ?? 0) : 0;
-    const gp = gs && b.grapple.point ? b.grapple.point : null;
+    const gp = (gs || L.move?.id === 'tunnel') && b.grapple.point ? b.grapple.point : null;
     const up = b.up || { x: 0, y: 1, z: 0 };
     const look = L.look || { x: 0, y: 0, z: -1 };
     const vel = b.vel || { x: 0, y: 0, z: 0 };
@@ -2098,7 +2113,7 @@ export class NetSession {
       if (idx < 0) continue;
       const b = c.body;
       const gs = b.grapple ? (GRAPPLE_CODE[b.grapple.state] ?? 0) : 0;
-      const gp = gs && b.grapple.point ? b.grapple.point : null;
+      const gp = (gs || c.move?.id === 'tunnel') && b.grapple.point ? b.grapple.point : null;
       const look = c.look || { x: 0, y: 0, z: -1 };
       out.push([
         idx, intC(c.team, 0, 2, 0), wpOk(c.weaponType),

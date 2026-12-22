@@ -55,6 +55,18 @@ try{
   // le joueur distant bouge chez l'hôte (synchronisation des positions)
   await host.evaluate(()=>{window.__p0=__game.combatants.filter(c=>!c.isBot&&!c.isLocal&&!c.isNetBot).map(c=>c.renderPos.clone())});
   await host.waitForFunction(()=>__game.combatants.filter(c=>!c.isBot&&!c.isLocal&&!c.isNetBot).some((c,i)=>c.renderPos.distanceTo(window.__p0[i]||c.renderPos)>1));
+  // mobilité : l'eau, la plongée et la vague de c (Perle) existent chez les deux autres
+  for(const p of [a,b,c])await p.evaluate(()=>{__game.qaInput=null;window.__v=[];const w=__game.waves,l=w.launch.bind(w);w.launch=(...q)=>{window.__v.push(q[0]);return l(...q)};for(const o of __game.combatants)if(o.brain)o.brain.think=()=>({moveX:0,moveY:0,look:o.look,fwd:o.fwd})});
+  const [id,team]=await c.evaluate(()=>{const g=__game,L=g.local,s=L.team===1?1:-1;L.alive=true;L.health=100;L.protectT=60;L.pressure=1;L.body.placeAt(L.body.pos.clone().set(12*s,.55,24*s),L.body.up);g.view.fwd.set(0,0,-s);g.view.pitch=-.35;g.qaInput={fireHeld:true};return [L.id,L.team]});
+  const spot=team===1?[12,.05,21.6]:[-12,.05,-21.6];
+  await new Promise(r=>setTimeout(r,6000));console.log('eau',id.slice(0,6),team,JSON.stringify(await Promise.all([a,b,c].map(p=>p.evaluate(([x,y,z,id])=>{const o=__game.combatants.find(q=>q.id===id);return [__game.matchState,__game.arena.wet.at(x,y,z),__game.arena.wet.stamps.length,o?.alive,o?.body.pos.toArray().map(v=>+v.toFixed(1)),o?.pressure,__game.fps|0]},[...spot,id])))));
+  for(const p of [c,a,b])await p.waitForFunction(([x,y,z,t])=>__game.arena.wet.at(x,y,z)===t,[...spot,team],{timeout:90000});
+  await c.evaluate(()=>{const g=__game;g.arena.wet.stamp(g.local.team,g.local.body.pos.clone().setY(0),g.local.body.up,1.6);g.qaInput={diveHeld:true}});
+  for(const p of [a,b])await p.waitForFunction(id=>{const o=__game.combatants.find(x=>x.id===id);return o?.body.dive&&o.body.radius<.4},id,{timeout:90000});
+  await c.evaluate(()=>{__game.qaInput={techPressed:true}});
+  for(const p of [c,a,b])await p.waitForFunction(t=>window.__v.includes(t),team,{timeout:90000});
+  for(const p of [a,b,c])await p.evaluate(()=>{__game.qaInput={fireHeld:true,moveY:1}});
+  console.log('eau, plongée et vague vues par les trois clients OK');
   // le relais WebRTC est le premier arrivé (a) : on le ferme, les deux autres doivent continuer à se voir
   await a.close();
   const others=[b,c];

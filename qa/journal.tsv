@@ -15,3 +15,4 @@ date	phase	decision	pourquoi	preuve	resultat
 2026-12-21T23:04:41Z	refonte	7 agents en espaces isoles, contrat commun	revue complete demandee	docs/REVUE-CONTRAT.md	en cours
 2026-12-22T11:27:30Z	revue	suite finale	avant mise en ligne	qa/tout.sh	24/24 OK, version web lancee sans erreur
 2026-12-22T13:18:00Z	corriger	Atlas visuel intégré : dôme sous-marin, coraux, effets d'eau	planches de Maxim du 22/12	qa/moves, p2p, skins, modes-complets	vert
+2026-12-22T14:01:24Z	ajouter	Eau d'équipe, surf, plongée, ascension, balancier, huit techniques E	brief Mobilité et planches 01 à 12	qa/mobilite.test, qa/mobilite, p2p	vert

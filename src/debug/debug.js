@@ -19,7 +19,7 @@ export function setupDebug(game) {
   ink.add(TUNE, 'pressureDelay', 0, 3, 0.05);
   ink.add(TUNE, 'pressureFill', 0.3, 6, 0.1);
   ink.add(TUNE, 'grappleRange', 10, 80, 1);
-  ink.add(TUNE, 'grapplePull', 5, 100, 1);
+  ink.add(TUNE, 'grappleReel', 0, 20, 1);
   ink.add(TUNE, 'grappleMaxSpeed', 5, 60, 1);
   const cam = gui.addFolder('Caméra');
   cam.add(TUNE, 'camDistance', 2, 10, 0.1);

@@ -41,12 +41,12 @@ try {
       const floorVersion=g.floor.tex.version;
       b.placeAt(origin,b.up);
       c.fwd.set(0,0,-1);
-      // le mouvement de chaque arène vient de son pilote (Volt, Perle, Atlas) : 3, 4 et 5 m, arrêtés par un pilier
-      for(let i=0;i<60;i++)step({moveX:i===0||c.move.id?1:0,movePressed:i===0});
+      // une demi-seconde de course en terrain libre, puis un pilier qui arrête
+      for(let i=0;i<60;i++)step({moveX:1});
       const dash=b.pos.x;
       const [x,z,r]=g.arena.map.towers[0];
       b.placeAt(origin.clone().set(x,.55,z+r+1.5),b.up);
-      for(let i=0;i<24;i++)step({moveY:1,movePressed:i===0});
+      for(let i=0;i<24;i++)step({moveY:1,techPressed:i===0});
       if(Math.abs(b.pos.z-z-r-b.radius)>.01)throw Error('Round cover');
       const hit=g.arena.raycast(origin.clone().set(x,.8,z+r+1),c.fwd,2);
       if(!hit||Math.abs(hit.t-1)>.01)throw Error('Round cover ray');
@@ -55,7 +55,8 @@ try {
       // mur du fond à H/2 : à 22 m il est hors de portée (19 m), à 16 m il est accroché
       if(b.tryGrapple(g.arena,origin.clone().setX(4).setZ(arena.nav.H/2-22),back))throw Error('Grapple too long');
       b.placeAt(origin,b.up);
-      if(!b.tryGrapple(g.arena,origin.clone().setX(4).setZ(arena.nav.H/2-16),back))throw Error('Grapple unavailable');
+      // un point d'accroche doit être nettement au-dessus de soi
+      if(!b.tryGrapple(g.arena,origin.clone().setX(4).setY(3).setZ(arena.nav.H/2-16),back))throw Error('Grapple unavailable');
       b.placeAt(g.arena.pads[0].pos.clone().setY(.55),b.up);
       step();
       const launched=b.vel.y>10;
@@ -85,8 +86,7 @@ try {
   });
   console.log(results);
   for(const r of results){
-    const move=[3,4,5][r.mapIndex];
-    assert.ok(r.dash>move-.1&&r.dash<move+.5,'mouvement '+r.dash);
+    assert.ok(r.dash>3.2&&r.dash<4,'course '+r.dash);
     assert.ok(r.grounded&&r.high>3.5&&r.landed&&r.launched&&r.finite);
     assert.ok(r.floorStable);
     assert.deepEqual(r.errors,[]);

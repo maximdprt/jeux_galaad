@@ -88,6 +88,9 @@ const TURN_MIN = .7, TURN_MAX = 2.1; // courbure de l'Éclipse, rad/s, selon la 
 const STREAK = { 5: [2.4, .05, 0, .5], 0: [2.6, .055, .05, .55], 1: [1.5, .05, 0, .5], 2: [6, .09, 0, .75], 6: [2.6, .16, 0, 1.5], 8: [2.2, .06, .13, .65], 10: [2, .055, .03, .55], 7: [2.4, .07, .04, .7], 9: [2.8, .08, 0, 1.2] };
 const SHOT = Object.fromEntries(Object.entries(SHOT_TINT).map(([k, h]) => { const c = new THREE.Color(h), m = Math.max(c.r, c.g, c.b); return [k, [c.r, c.g, c.b].map((v) => Math.pow(v / m, 1.7))]; }));
 const V = () => new THREE.Vector3();
+/** Eau laissée par arme : [rayon à l'impact, rayon des gouttes tombées en route, mètres entre deux]. */
+const WETS = { 5: [1, .8, 1.15], 0: [1, .8, 1.2], 1: [1, .7, 1.5], 2: [1.4, 1.05, 1.3], 6: [2, .85, 1.3], 8: [1.05, .8, 1.25], 10: [1, .8, 1.2], 7: [1.2, .85, 1.3], 9: [2.1, 1, 1.4] };
+const DOWN = new THREE.Vector3(0, -1, 0), _drip = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 const _v = V(), _d = V(), _n = V(), _aim = V(), _right = V(), _barrel = V(), _muzzle = V(), _look = V(), _pos = V(), _vel = V();
 const _color = new THREE.Color();
@@ -166,6 +169,7 @@ export class Projectiles {
     p.shooter = null; p.main = 0; p.lead = false;
     p.target = null; p.nextSeek = 0;
     p.shedAt = 3;
+    p.dripAt = .8; // première goutte aux pieds du tireur : la piste commence sous lui
     p.seed = Math.random() * 6.28;
     _color.set(o.color);
     p.tint[0] = _color.r; p.tint[1] = _color.g; p.tint[2] = _color.b;
@@ -268,6 +272,7 @@ export class Projectiles {
       p.pos.addScaledVector(p.vel, dt);
       const segLen = p.prev.distanceTo(p.pos);
       p.travelled += segLen;
+      this._drip(p, segLen);
 
       // Collision balayée entre deux pas : le premier contact l'emporte.
       let hitBody = null, hitT = 2;
@@ -314,6 +319,19 @@ export class Projectiles {
       this.free.push(p);
       this.list[i] = this.list[this.list.length - 1];
       this.list.pop();
+    }
+  }
+
+  /** Gouttes tombées en route : elles dessinent la piste sous le tir, à distances fixes, donc pareil chez tous. */
+  _drip(p, segLen) {
+    const [, r, gap] = WETS[p.weapon] ?? WETS[5];
+    while (p.travelled >= p.dripAt) {
+      if (p.wallAt < p.dripAt) return;
+      const k = segLen > 1e-5 ? 1 - (p.travelled - p.dripAt) / segLen : 1;
+      p.dripAt += gap;
+      _drip.lerpVectors(p.prev, p.pos, Math.max(0, k));
+      const floor = this.game.arena.raycast(_drip, DOWN, 3.2);
+      if (floor) this.game.wetHit(p.team, floor.point, floor.normal, r);
     }
   }
 
@@ -367,6 +385,7 @@ export class Projectiles {
 
   _impactWorld(p, normal) {
     if (p.w.kind === 'blaster') { this._explode(p, normal); return; }
+    this.game.wetHit(p.team, p.pos, normal, WETS[p.weapon][0] * (p.w.kind === 'charger' ? .7 + .3 * p.charge : 1));
     this.fx.impact(p.pos, normal, p.color, p.weapon);
     if (p.weapon === RESONANCE && !p.bounced) {
       p.bounced = true;
@@ -374,6 +393,7 @@ export class Projectiles {
       p.pos.addScaledVector(normal, .12);
       p.offset.set(0, 0, 0);
       p.travelled = 0;
+      p.dripAt = 1;
       this.game.audio.play('ricochet', { position: p.pos });
       return;
     }
@@ -384,6 +404,7 @@ export class Projectiles {
   _explode(p, normal) {
     p.alive = false;
     const w = p.w;
+    this.game.wetHit(p.team, p.pos, normal, WETS[p.weapon]?.[0] ?? 1.5);
     this.fx.impact(p.pos, normal, p.color, p.weapon);
     this.game.onExplosion(p, _pos.copy(p.pos), w.splash, w.damage, w.knock);
   }

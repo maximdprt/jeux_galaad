@@ -1,10 +1,21 @@
 /**
  * Keyboard + mouse (pointer lock, with a drag fallback) + gamepad + touch.
  * Physical key codes (e.code), so ZQSD on AZERTY and WASD on QWERTY both work.
+ * Surf, plongée, saut, technique et signal se remappent (`setKeys`).
  */
+export const DEFAULT_KEYS = { surf: 'ShiftLeft', dive: 'KeyC', jump: 'Space', tech: 'KeyE', ping: 'KeyF' };
+/** Touches qu'on ne peut pas prendre : déplacement, scores, pause. */
+export const RESERVED_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'Escape', 'KeyP', 'MetaLeft', 'MetaRight'];
+/** Réglage lu : cinq touches distinctes et permises, sinon celles d'origine. */
+export function cleanKeys(k) {
+  const out = { ...DEFAULT_KEYS };
+  for (const n of Object.keys(out)) if (typeof k?.[n] === 'string' && /^[A-Za-z0-9]{1,24}$/.test(k[n]) && !RESERVED_KEYS.includes(k[n])) out[n] = k[n];
+  return new Set(Object.values(out)).size === 5 ? out : { ...DEFAULT_KEYS };
+}
 export class Input {
   constructor(canvas) {
     this.canvas = canvas;
+    this.map = { ...DEFAULT_KEYS };
     this.keys = new Set();
     this.pressed = new Set(); // edges since last frame
     this.mouseButtons = new Set();
@@ -75,6 +86,8 @@ export class Input {
     if (document.pointerLockElement) document.exitPointerLock?.();
   }
 
+  setKeys(keys) { this.map = cleanKeys(keys); }
+
   get isTouch() {
     return this.touch.active;
   }
@@ -130,7 +143,14 @@ export class Input {
   /** Touch buttons from the HUD call these. */
   touchButton(name, down) {
     const t = this.touch;
-    if (name === 'swim' || name === 'dash') name = 'move'; // anciens boutons tactiles
+    // surf et plongée se verrouillent d'un appui : le pouce reste libre pour viser
+    if (name === 'surf' || name === 'dive') {
+      if (!down) return;
+      const on = !t.buttons.has(name);
+      t.buttons.delete('surf'); t.buttons.delete('dive');
+      if (on) t.buttons.add(name);
+      return;
+    }
     if (down) { t.buttons.add(name); t.pressed.add(name); } else t.buttons.delete(name);
   }
 
@@ -154,17 +174,20 @@ export class Input {
     let lookX = this.lookDX, lookY = this.lookDY;
     let fireHeld = this.mouseButtons.has(0) && (this.locked || this.lockFailed);
     let firePressed = this.mousePressed.has(0) && (this.locked || this.lockFailed);
-    let grappleHeld = this.mouseButtons.has(2) || kd('KeyE');
-    let grapplePressed = this.mousePressed.has(2) || kp('KeyE');
-    // front montant : une pression, un mouvement
-    let movePressed = kp('ShiftLeft', 'ShiftRight');
-    let moveHeld = kd('ShiftLeft', 'ShiftRight');
-    let jumpHeld = kd('Space');
-    let jumpPressed = kp('Space');
+    let grappleHeld = this.mouseButtons.has(2);
+    let grapplePressed = this.mousePressed.has(2);
+    const K = this.map;
+    // front montant : une pression, une technique
+    let techPressed = kp(K.tech);
+    let techHeld = kd(K.tech);
+    let surfHeld = kd(K.surf) || (K.surf === 'ShiftLeft' && kd('ShiftRight'));
+    let diveHeld = kd(K.dive);
+    let jumpHeld = kd(K.jump);
+    let jumpPressed = kp(K.jump);
     let scoreHeld = kd('Tab');
     let pausePressed = kp('Escape', 'KeyP');
 
-    // gamepad (standard mapping): RT tir, LT ou B mouvement, A saut, X ou LB grappin
+    // gamepad (standard mapping): RT tir, LT balancier, A saut, LB surf, B plongée, X ou RB technique
     const gp = this._gamepad();
     if (gp) {
       const dz = (v) => (Math.abs(v) < 0.15 ? 0 : (v - Math.sign(v) * 0.15) / 0.85);
@@ -180,12 +203,14 @@ export class Input {
       lookY += ry * Math.abs(ry) * 800 * dt;
       fireHeld ||= b(7);
       firePressed ||= bp(7);
-      moveHeld ||= b(6) || b(1);
-      grappleHeld ||= b(2) || b(4);
-      grapplePressed ||= bp(2) || bp(4);
+      surfHeld ||= b(4);
+      diveHeld ||= b(1);
+      grappleHeld ||= b(6);
+      grapplePressed ||= bp(6);
+      techHeld ||= b(2) || b(5);
+      techPressed ||= bp(2) || bp(5);
       jumpHeld ||= b(0);
       jumpPressed ||= bp(0);
-      movePressed ||= bp(6) || bp(1);
       scoreHeld ||= b(8);
       pausePressed ||= bp(9);
       this.gpPrev = gp.buttons.map((x) => x.pressed);
@@ -199,12 +224,14 @@ export class Input {
       const tp = (n) => t.pressed.has(n);
       fireHeld ||= tb('fire');
       firePressed ||= tp('fire');
-      moveHeld ||= tb('move');
+      techHeld ||= tb('tech');
+      surfHeld ||= tb('surf');
+      diveHeld ||= tb('dive');
       grappleHeld ||= tb('grapple');
       grapplePressed ||= tp('grapple');
       jumpHeld ||= tb('jump');
       jumpPressed ||= tp('jump');
-      movePressed ||= tp('move');
+      techPressed ||= tp('tech');
       t.pressed.clear();
     }
 
@@ -216,8 +243,9 @@ export class Input {
       fireHeld, firePressed,
       grappleHeld, grapplePressed,
       jumpHeld, jumpPressed,
-      movePressed, moveHeld,
-      scoreHeld, pausePressed, pingPressed:kp("KeyF"),
+      techPressed, techHeld,
+      surfHeld, diveHeld,
+      scoreHeld, pausePressed, pingPressed:kp(K.ping),
     };
     this.pressed.clear();
     this.mousePressed.clear();

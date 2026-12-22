@@ -33,7 +33,7 @@ try{
   await a.evaluate(()=>__old.leave());
   console.log('version différente refusée :',refused[0]);
 
-  const code=await a.evaluate(async()=>{__game.settings.moves=[2,0,0,0,0];await __game._createRoom({name:'Hote',rule:1,mapIndex:1,weapon:5,hero:0});return __game.net.code});
+  const code=await a.evaluate(async()=>{__game.settings.techs=[1,0,0,0,0];await __game._createRoom({name:'Hote',rule:1,mapIndex:1,weapon:5,hero:0});return __game.net.code});
   await b.evaluate(code=>__game._joinRoom({name:'Invite',code,weapon:8,hero:4}),code);
   await wait(a,()=>__game.net.players.length===2);
   console.log('visibilité',await a.evaluate(()=>document.visibilityState),await b.evaluate(()=>document.visibilityState));
@@ -77,10 +77,10 @@ try{
     await p.bringToFront();
     await wait(p,n=>__game.frames>n+2,p1.frames);
   }
-  // le mouvement de l'hôte arrive chez l'invité avec sa phase et sa direction
+  // le mouvement de l'hôte arrive chez l'invité par son nom
   await b.evaluate(()=>{window.__seen=new Set();const f=__game.netMove;__game.netMove=function(c,m){if(m.id)__seen.add(c.name+' '+m.id+' '+m.phase);return f.call(this,c,m)}});
   await a.evaluate(()=>{const c=__game.local;c.protectT=9;setInterval(()=>{if(c.alive)c.body.mover.buffer=.09},200)});
-  await wait(b,()=>[...__seen].some(x=>x==='Hote volt-c 0')&&[...__seen].some(x=>x==='Hote volt-c 1'));
+  await wait(b,()=>[...__seen].some(x=>x==='Hote tornade 0'));
   const net=await a.evaluate(()=>({...__game.net.stats,variant:__game.local.variant}));
   console.log('présence max',net.maxBytes,'octets, rejets',net.rejects,', coupes',net.trims);
   assert.ok(net.maxBytes<=3968&&net.rejects===0);

@@ -53,7 +53,7 @@ const FRONT = {
 };
 const FRONT_DEFAULT = {p: [0, -.02, -.24], axis: [0, 0, 1], r: .06};
 
-/* Poses des mouvements Shift : images clés sur t = 0..1, tout est relatif à la direction du mouvement.
+/* Poses des techniques et des gestes communs : images clés sur t = 0..1, tout est relatif à la direction du mouvement.
  * lean    penche vers la direction          bank   penche vers sa droite (x side)
  * avance  penche vers le regard             spin   tours complets autour de l'axe perpendiculaire
  * stretch étirement vertical du corps       lift   hauteur ajoutée (m)
@@ -75,39 +75,19 @@ function track(...frames) {
   return data;
 }
 const POSES = {
-  // --- Volt : vif, corps en boule ou en flèche
-  'volt-a': track([0, {stretch: .84, ball: .4}], [.12, {ball: 1, stretch: .9, lift: .08, spin: .06}], [.5, {ball: 1, stretch: .92, spin: .5, lift: .16}],
-    [.86, {ball: .9, stretch: .9, spin: .96, lift: .05}], [1, {ball: .1, spin: 1, stretch: .84}]),
-  'volt-b': track([0, {stretch: .8, lean: -.15}], [.15, {stretch: .78, lean: .2, ball: .4}], [.4, {stretch: 1.2, lean: .6, trail: 1}],
-    [.8, {lean: -.1, reach: 1, stretch: 1.04}], [1, {stretch: .8, reach: 1, lean: -.3}]),
-  'volt-b:1': track([0, {stretch: .76, ball: .7, lean: -.1}], [.35, {stretch: 1.22, lean: .55, trail: 1, bank: .2}], [.8, {open: .7, lean: .15}], [1, {}]),
-  'volt-c': track([0, {stretch: .84}], [.15, {bank: .6, lean: .25, stretch: .88}], [.42, {bank: .7, lean: .3, stretch: .92}],
-    [.58, {bank: -.7, lean: .3, stretch: .88}], [.88, {bank: -.6, lean: .2, stretch: .95}], [1, {}]),
-  // --- Perle : ondulante, bras en traîne puis en ombrelle
-  'perle-a': track([0, {stretch: .85, lean: -.25, ball: .3}], [.15, {stretch: .86, lean: .2, ball: .5}], [.55, {lean: .6, stretch: 1.12, trail: 1, lift: .04}],
-    [.9, {lean: -.25, stretch: .92, reach: .6}], [1, {}]),
-  'perle-b': track([0, {stretch: .76}], [.12, {stretch: .78, ball: .5}], [.32, {stretch: 1.26, down: 1}], [.52, {open: .7, stretch: 1}],
-    [.64, {open: 1, stretch: .82, lift: .08}], [.78, {open: 1, stretch: .94}], [.9, {open: 1, stretch: .84, lift: .05}], [1, {open: .5}]),
-  'perle-c': track([0, {stretch: .9}], [.15, {lean: .5, trail: 1, stretch: 1.05, bank: .15}], [.5, {lean: .58, trail: 1, bank: .4, stretch: 1.12}],
-    [.9, {lean: .5, trail: .8, bank: .2}], [1, {}]),
-  // --- Atlas : lourd, casque en avant, grands écrasements
-  'atlas-a': track([0, {lean: -.25, stretch: .84}], [.12, {lean: .3, stretch: .8, trail: .3}], [.3, {lean: .95, trail: 1, stretch: 1.06}],
-    [.74, {lean: .95, trail: 1, stretch: 1.08}], [.9, {lean: -.4, reach: 1, stretch: .84}], [1, {lean: -.1, stretch: .92}]),
-  'atlas-b': track([0, {ball: .6, lift: .1, stretch: .85}], [.15, {ball: 1, stretch: .78, lift: .12}], [.35, {down: 1, stretch: 1.24}], [.6, {down: 1, stretch: 1.26}],
-    [.72, {stretch: .66, open: .8, lift: -.1}], [.9, {stretch: .84, lean: -.3, reach: .7}], [1, {}]),
-  'atlas-c': track([0, {stretch: .78}], [.15, {haut: 1, stretch: 1.12}], [.55, {haut: 1, stretch: 1.22, lean: .15}], [.78, {ball: .8, stretch: .84, lean: .4, lift: .08}],
-    [.9, {stretch: .82, reach: .4, lean: .2}], [1, {}]),
-  // --- Nimbus : aérien, bras en voile
-  'nimbus-a': track([0, {stretch: .88, ball: .5}], [.15, {lean: .45, trail: .6, open: .3}], [.55, {lean: .75, trail: .7, open: .4, stretch: 1.1, bank: .15}],
-    [.9, {lean: .1, open: .8, stretch: .92}], [1, {open: .5}]),
-  'nimbus-b': track([0, {stretch: .72, ball: .4}], [.15, {stretch: .74, ball: .5}], [.35, {stretch: 1.3, down: 1, swirl: .6}], [.6, {stretch: 1.3, down: 1, swirl: 2}],
-    [.88, {open: 1, stretch: .9, swirl: 2.3}], [1, {open: .7, swirl: 2.3}]),
-  'nimbus-c': track([0, {ball: .5, stretch: .9}], [.12, {open: 1, stretch: .82}], [.5, {open: 1, stretch: .8, lean: .3}], [.9, {open: 1, stretch: .84, lean: .2}], [1, {open: .5}]),
-  // --- Raja : danseuse, inclinaisons franches
-  'raja-a': track([0, {stretch: .86}], [.15, {avance: .25, lean: .3, stretch: .92}], [.55, {avance: .32, lean: .35, stretch: 1.04}], [.9, {avance: .3, lean: .1, stretch: .92}], [1, {}]),
-  'raja-b': track([0, {stretch: .88}], [.15, {bank: -.65, stretch: .82}], [.3, {bank: -.3, stretch: .76, ball: .4}], [.55, {lean: .42, reach: 1, stretch: 1.14}],
-    [.85, {lean: .35, reach: 1, stretch: .98}], [1, {stretch: .9}]),
-  'raja-c': track([0, {stretch: .86}], [.15, {bank: -1.1, mur: 1}], [.78, {bank: -1.1, mur: 1, stretch: 1.04}], [.9, {bank: -.5, stretch: .76, mur: 1}], [1, {stretch: 1.2, trail: .7, lean: .3}]),
+  demitour: track([0, {stretch: .8, lean: .5, trail: .6}], [.35, {bank: 1.05, lean: .3, stretch: .78, trail: .8}], [.75, {bank: .7, lean: .6, trail: 1, stretch: 1.05}], [1, {lean: .5, trail: .8}]),
+  tornade: track([0, {stretch: .74, ball: .4}], [.14, {stretch: .8, open: .8, swirl: .5}], [.5, {stretch: .92, open: 1, swirl: 5, lift: .08}], [.86, {stretch: .96, open: 1, swirl: 9, lift: .04}], [1, {open: .2, swirl: 10}]),
+  vague: track([0, {stretch: .74, lean: -.2}], [.4, {stretch: 1.2, haut: .8, lean: .2}], [1, {stretch: .96, reach: .8, lean: .3}]),
+  tunnel: track([0, {stretch: .8}], [.35, {stretch: .5, lift: -.25, lean: .5, down: .6}], [1, {stretch: .3, lift: -.55, down: 1}]),
+  meteore: track([0, {ball: .8, stretch: .85, lift: .1}], [.12, {haut: 1, stretch: 1.28}], [1, {haut: 1, stretch: 1.34}]),
+  'meteore:1': track([0, {stretch: .56, open: 1, lift: -.12}], [.5, {stretch: .66, open: .9}], [1, {stretch: .95, open: .3}]),
+  rebond: track([0, {stretch: .9, open: .4}], [.26, {stretch: 1.08, open: .8, lift: .5}], [.5, {stretch: .56, open: 1, lift: .06}], [.74, {stretch: 1.05, open: .8, lift: .4}], [1, {}]),
+  propulsion: track([0, {stretch: .9, ball: .3}], [.08, {lean: .55, trail: 1, stretch: 1.12}], [1, {lean: .55, trail: 1, stretch: 1.12}]),
+  ventouses: track([0, {haut: .6, stretch: 1.1}], [.05, {haut: 1, stretch: .9, spin: .5, lift: .04}], [1, {haut: 1, stretch: .9, spin: .5, lift: .04}]),
+  // Gestes communs, tenus aussi longtemps que la touche.
+  surf: track([0, {lean: .42, trail: .85, stretch: .92, lift: -.03}], [1, {lean: .42, trail: .85, stretch: .92, lift: -.03}]),
+  dive: track([0, {stretch: .6, lift: -.2, ball: 1}], [1, {stretch: .6, lift: -.2, ball: 1}]),
+  climb: track([0, {haut: 1, stretch: 1.1, mur: .3}], [1, {haut: 1, stretch: 1.1, mur: .3}]),
 };
 const KO_POSE = track([0, {}], [.17, {open: .7, stretch: 1.16, lift: .06}], [.375, {ball: .8, stretch: .82}], [.6, {ball: 1, stretch: .72}], [.667, {ball: 1, stretch: 1.12}], [1, {ball: 1}]);
 export const KO_BURST = .32, KO_END = .48;
@@ -309,7 +289,7 @@ class Poulpe {
 
   /**
    * @param e { pos, quat (corps -> monde), vel (repère corps), grounded, groundY, slopeX, slopeZ, pitch,
-   *   weapon, type, move, hook (Vector3 repère corps ou null), hooking, charge, aiming }
+   *   weapon, type, move, glide ('surf' | 'dive' | 'climb' | null), wall, hook (Vector3 repère corps ou null), hooking, charge, aiming }
    */
   update(dt, e) {
     dt = Math.min(dt, .1);
@@ -358,7 +338,8 @@ class Poulpe {
 
   _pose(dt, e) {
     const cur = this.cur, mv = e.move;
-    const poses = mv && mv.id ? (mv.phase === 1 && POSES[mv.id + ':1']) || POSES[mv.id] : null;
+    const own = mv && mv.id ? (mv.phase === 1 && POSES[mv.id + ':1']) || POSES[mv.id] : null;
+    const poses = own ?? (e.glide && this.hook < .5 ? POSES[e.glide] : null);
     let rate = 13;
     this.moving = !!poses && this.koT < 0;
     if (this.koT >= 0) {
@@ -366,14 +347,15 @@ class Poulpe {
       sample(KO_POSE, this.koT / KO_END, _want);
       rate = 40;
     } else if (poses) {
-      sample(poses, clamp(mv.t, 0, 1), _want);
-      _t.copy(mv.dir).applyQuaternion(_inv.copy(e.quat).invert()).setY(0);
+      sample(poses, own ? clamp(mv.t, 0, 1) : 0, _want);
+      if (own) _t.copy(mv.dir); else if (e.wall) _t.copy(e.wall).negate(); else _t.copy(e.vel).applyQuaternion(e.quat).setY(0);
+      _t.applyQuaternion(_inv.copy(e.quat).invert()).setY(0);
       if (_t.lengthSq() > .01) this.dir.copy(_t.normalize());
-      const side = mv.side || 1;
+      const side = own ? mv.side || 1 : 1;
       _want[BANK] *= side;
       this.side = side;
       this.spin = _want[SPIN];
-      rate = 45;
+      rate = own ? 45 : 16;
     } else {
       _want.set(NEUTRAL);
       if (!e.grounded) {
@@ -603,7 +585,7 @@ class Poulpe {
     add(cur[TRAIL], -dir.x * .92 + c.ax * .24, -.08 + flap * 1.6 - .06 * c.arm - .4 * this.hook, -dir.z * .92 + c.az * .24, false);
     const floor = Math.max(e.groundY + FOOT_H - bp.y, -.6);
     add(cur[REACH], dir.x * .8 + c.ax * .3, floor, dir.z * .8 + c.az * .3, false);
-    if (c.arm === 2) add(cur[HAUT], ax * .16, -.85, az * .16, true);
+    if (c.arm === 2 && this.spin !== .5) add(cur[HAUT], ax * .16, -.85, az * .16, true);
     else add(cur[HAUT], dir.x * .3 + c.ax * .26, .72 + (c.arm === 1 ? .18 : 0), dir.z * .3 + c.az * .26, false);
     if (cur[MUR] > .001) {
       // Foulée rapide dans le plan de la paroi : même cycle, corps couché.
@@ -817,4 +799,4 @@ function pull(p, anchor, length) {
 }
 
 const REST = {pos: V(), quat: new T.Quaternion(), vel: V(), grounded: true, groundY: -.55, slopeX: 0, slopeZ: 0, pitch: 0,
-  weapon: null, type: 5, move: null, hook: null, hooking: false, charge: 0, aiming: false};
+  weapon: null, type: 5, move: null, glide: null, wall: null, hook: null, hooking: false, charge: 0, aiming: false};

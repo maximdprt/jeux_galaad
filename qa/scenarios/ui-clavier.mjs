@@ -1,4 +1,4 @@
-// Tout le menu au clavier (choix du poulpe, du mouvement, de l'arme, lancement), mouvement enregistré,
+// Tout le menu au clavier (choix du poulpe, de la technique, de l'arme, lancement), choix enregistré,
 // HUD sans écriture inutile dans la page quand rien ne change, et aucune animation avec prefers-reduced-motion.
 import {launch,open,fns,shot,verdict} from './ui-lib.mjs';
 const b=await launch();const bugs=[];
@@ -12,13 +12,13 @@ try{
   await p.waitForFunction(()=>__game.ui.currentScreen==='solo');await p.waitForTimeout(300);
   await p.evaluate(()=>document.querySelector('.gp-screen--solo .gp-back').focus());
   await jusqua(a=>a.hero==='1','Perle');await p.keyboard.press('Enter');
-  await jusqua(a=>a.move==='2','troisième mouvement');await p.keyboard.press('Enter');
+  await jusqua(a=>a.move==='1','seconde technique');await p.keyboard.press('Enter');
   await jusqua(a=>!!a.arme,'armes');await p.keyboard.press('ArrowRight');
   const arme=(await actif()).arme;
-  const choix=await p.evaluate(()=>({hero:__game.ui.hero,moves:__game.settings.moves,stock:JSON.parse(localStorage.getItem('gravipoulpe.settings.v1')||'{}').moves}));
+  const choix=await p.evaluate(()=>({hero:__game.ui.hero,techs:__game.settings.techs,stock:JSON.parse(localStorage.getItem('gravipoulpe.settings.v1')||'{}').techs}));
   console.log('choix au clavier',JSON.stringify(choix),arme);
-  if(choix.hero!==1||choix.moves?.[1]!==2)bugs.push('le mouvement choisi n\'arrive pas dans game.settings.moves '+JSON.stringify(choix));
-  if(choix.stock?.[1]!==2)bugs.push('le mouvement choisi n\'est pas enregistré');
+  if(choix.hero!==1||choix.techs?.[1]!==1)bugs.push('la technique choisie n\'arrive pas dans game.settings.techs '+JSON.stringify(choix));
+  if(choix.stock?.[1]!==1)bugs.push('la technique choisie n\'est pas enregistrée');
   await jusqua(a=>a.t==="C'est parti","C'est parti");await p.keyboard.press('Enter');
   await p.waitForFunction(()=>__game.mode==='match'&&__game.ui.currentScreen==='none');
   // HUD : mêmes valeurs deux fois de suite = zéro écriture

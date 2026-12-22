@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { Body } from './body.js';
-import { moveOf } from './moves.js';
+import { techOf } from './moves.js';
 import { TUNE } from '../config.js';
 
-/** Passif de Volt : ses mouvements se rechargent 15 % plus vite. */
+/** Passif de Volt : sa technique se recharge 15 % plus vite. */
 export const VOLT_RECHARGE = 1.15;
 
 /**
@@ -44,13 +44,15 @@ export class Combatant {
     this.brain = null;
     this.rope = null;
     this.net = null;
+    this.body.team = team;
+    this.body.tank = this;
     this.setPilot(hero, variant);
   }
 
   setPilot(hero, variant) {
     this.hero = this.body.hero = hero;
     this.variant = variant;
-    this.body.mover.equip(moveOf(hero, variant));
+    this.body.mover.equip(techOf(hero, variant));
     this.body.mover.rate = hero === 0 ? VOLT_RECHARGE : 1;
   }
 
@@ -58,7 +60,7 @@ export class Combatant {
   get isBot() { return this.kind === 'bot'; }
   get isRemote() { return this.kind === 'remote'; }
 
-  /** État du mouvement Shift lu par les modèles, l'interface et le réseau. */
+  /** État de la technique E lu par les modèles, l'interface et le réseau. */
   get move() { return this.body.mover.state; }
   get moveCharges() { return this.body.mover.charges; }
   get moveMax() { return this.body.mover.max; }
@@ -69,7 +71,7 @@ export class Combatant {
   set ink(v) { this.pressure = v; }
 
   updateEye() {
-    this.eye.copy(this.body.pos).addScaledVector(this.body.up, TUNE.eyeHeight);
+    this.eye.copy(this.body.pos).addScaledVector(this.body.up, TUNE.eyeHeight + this.body.eyeOff);
     return this.eye;
   }
 

@@ -7,10 +7,10 @@ Brief complet du propriétaire : `Claude-Eau/PROMPT.md`. Maquette validée : `do
 FPS d'arène 5 contre 5 où des poulpes se battent au jet d'eau sous pression, au-dessus d'aquariums géants. Thème de la jam : gravité et poulpe.
 
 ## 2. La boucle fun
-Repérer → bouger avec son mouvement Maj → tirer juste → s'échapper au grappin ou prendre la hauteur. Une série de 3, 5 ou 8 éliminations (Courant, Déferlante, Léviathan) se voit et s'entend, sans bonus de puissance.
+Repérer → mouiller sa piste → surfer ou plonger dessus → tirer juste → grimper, se balancer ou lancer sa technique pour s'échapper. Une série de 3, 5 ou 8 éliminations (Courant, Déferlante, Léviathan) se voit et s'entend, sans bonus de puissance.
 
 ## 3. Contrôles
-ZQSD ou WASD, souris, clic gauche tirer, Maj mouvement, Espace saut puis double saut, E ou clic droit grappin, F signaler, Tab scores, Échap pause. Pas de nage, pas de peinture, pas de bombe.
+ZQSD ou WASD, souris, clic gauche tirer, Maj surf, C plongée, Espace saut, double saut et ascension, clic droit balancier, E technique, F signaler, Tab scores, Échap pause. Surf, plongée, saut, technique et signal se remappent.
 
 ## 4. Pilotes et mouvements (src/game/moves.js)
 | Pilote | Atout | A | B | C |
@@ -32,6 +32,14 @@ Salon par code, en ligne (WebRTC) ou en LAN. L'hôte simule les bots et garde to
 
 ## 8. Direction artistique
 Panneaux crème, texte marine, orange pour soi, turquoise pour la sélection, cyan pour l'eau. Police Fredoka. Aucun verre flou, dégradé décoratif ni emoji. Rouge réservé à la vie basse.
+
+Mobilité (validée par Maxim le 22/12, brief « Gravipoulpe — Mobilité »)
+- Zones mouillées : `src/world/wet.js`, un champ 3D (une case tous les 50 cm, un canal par équipe) lu à la fois par le jeu et par les matériaux (`src/render/wet.js`). Ce qu'on voit est ce sur quoi on glisse. La dernière eau gagne, 8 s, puis elle sèche. L'eau ne fait pas de dégâts et ne compte pas au score
+- Gestes de tous, dans `src/game/body.js` : surf +40 % avec 0,25 s de grâce, plongée (corps de 30 cm, x1,2, recharge x3, le tir fait émerger d'abord), ascension 6,4 m/s et passage du rebord, balancier (corde tendue, 4 s au plus). L'eau adverse coupe le surf et ralentit de 28 %
+- Techniques E, dans `src/game/moves.js` : Volt Demi-tour 3 s ou Tornade 8 s, Perle Vague collective 16 s ou Tunnel d'eau 12 s, Atlas Plongeon météore 8 s ou Rebond hydraulique 6 s, Nimbus Propulsion dorsale 6 s, Raja Ventouses 5 s. Une technique impossible est refusée avec la raison et garde sa charge
+- Tunnel : sortie dans son eau, à 10 m au plus, un étage d'écart au plus, dégagée, jamais dans la base adverse
+- Réseau : protocole 3. L'eau n'est pas envoyée, chacun la recalcule depuis les mêmes tirs ; elle sèche en 8 s, donc un écart ne dure pas
+- Les anciennes variantes de Maj ne se jouent plus, le choix enregistré (`settings.moves`) est conservé à part de `settings.techs`
 
 Effets : chaque arme a sa couleur (src/fx/palette.js), départ et impact viennent de l'atlas `src/fx/effets.webp` (scripts/atlas-effets.py), la couleur d'équipe reste sur l'anneau d'impact et sur tout tir adverse. Chaque mouvement Maj laisse un ruban à la couleur du pilote, chaque passif a son signe (éclairs, croix, hexagones, anneaux, gouttes).
 

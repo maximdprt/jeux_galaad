@@ -3,6 +3,7 @@
 import * as T from 'three';
 import {GLOBAL_UNIFORMS} from '../render/shaderMods.js';
 import {waterTexture} from '../render/water.js';
+import {WET,WET_GLSL} from '../render/wet.js';
 
 // Reflets de l'eau du dôme sur tout ce qui regarde vers le haut (sol, dalles, rampes, couverts).
 export const DOME={uWaterTex:{value:null},uDomeTint:{value:new T.Color(0xfff0d0)},uDomeGain:{value:1}};
@@ -16,13 +17,14 @@ float domeWeb(vec2 p,float t){
 export function paintMaterial(trim={metal:.6,rough:.34}){
   const m=new T.MeshStandardMaterial({vertexColors:true,roughness:.62,metalness:0});
   m.onBeforeCompile=s=>{
-    DOME.uWaterTex.value=waterTexture();Object.assign(s.uniforms,DOME,{uTime:GLOBAL_UNIFORMS.uTime,uTrim:{value:new T.Vector2(trim.metal,trim.rough)}});
+    DOME.uWaterTex.value=waterTexture();Object.assign(s.uniforms,DOME,WET,{uTime:GLOBAL_UNIFORMS.uTime,uTrim:{value:new T.Vector2(trim.metal,trim.rough)}});
     s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute float aKind;varying float vKind;varying vec3 vSpot;varying vec3 vFace;')
       .replace('#include <begin_vertex>','#include <begin_vertex>\nvKind=aKind;vSpot=position;vFace=normal;');
     s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
 varying float vKind;varying vec3 vSpot;varying vec3 vFace;
 uniform sampler2D uWaterTex;uniform float uTime,uDomeGain;uniform vec3 uDomeTint;uniform vec2 uTrim;
 ${DOME_CAUSTICS}
+${WET_GLSL}
 float kHash(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float kNoise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  return mix(mix(mix(kHash(i),kHash(i+vec3(1,0,0)),f.x),mix(kHash(i+vec3(0,1,0)),kHash(i+vec3(1,1,0)),f.x),f.y),
@@ -61,21 +63,25 @@ if(kind==6)diffuseColor.rgb*=mix(1.12,.5,smoothstep(.3,.42,abs(fract((vSpot.x+vS
 if(kind==2){
  kBump=kPores(vSpot*5.)*.7+kPores(vSpot*13.+3.)*.3*(1.-smoothstep(5.,14.,vViewPosition.z))+.3*smoothstep(5.,14.,vViewPosition.z);
  diffuseColor.rgb*=mix(.42,1.08,kBump)*(.9+.2*kNoise(vSpot*1.4));
-}`)
-    .replace('#include <roughnessmap_fragment>',`float roughnessFactor=kind==4?.28:kind==7?uTrim.y:kind==3?.5:kind==2?.82:kind==1?.6:kRough;`)
-    .replace('#include <metalnessmap_fragment>',`float metalnessFactor=kind==4?.72:kind==7?uTrim.x:kind==9?.35:0.;`)
+}
+vec3 wTint,wBump;float wetK=wetCoat(vSpot,vFace,vViewPosition.z,wTint,wBump);
+diffuseColor.rgb=mix(diffuseColor.rgb,wTint,wetK*.93);`)
+    .replace('#include <roughnessmap_fragment>',`float roughnessFactor=kind==4?.28:kind==7?uTrim.y:kind==3?.5:kind==2?.82:kind==1?.6:kRough;roughnessFactor=mix(roughnessFactor,.1,wetK);`)
+    .replace('#include <metalnessmap_fragment>',`float metalnessFactor=kind==4?.72:kind==7?uTrim.x:kind==9?.35:0.;metalnessFactor*=1.-wetK;`)
     .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
 if(kind==2){vec3 a=dFdx(-vViewPosition),b=dFdy(-vViewPosition),r1=cross(b,normal),r2=cross(normal,a);
  float det=dot(a,r1);vec3 g=sign(det)*(dFdx(kBump)*r1+dFdy(kBump)*r2);
- normal=normalize(abs(det)*normal-.09*g*(1.-smoothstep(12.,40.,vViewPosition.z)));}`)
+ normal=normalize(abs(det)*normal-.09*g*(1.-wetK)*(1.-smoothstep(12.,40.,vViewPosition.z)));}
+if(wetK>.01)normal=normalize(normal+(viewMatrix*vec4(wBump*wetK,0.)).xyz);`)
     .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-if(kind==5)totalEmissiveRadiance+=diffuseColor.rgb*1.15;
+if(wetK>.5)totalEmissiveRadiance+=diffuseColor.rgb*.16;
+else if(kind==5)totalEmissiveRadiance+=diffuseColor.rgb*1.15;
 else if(kind==10){float rim=pow(1.-abs(dot(normal,normalize(vViewPosition))),2.);totalEmissiveRadiance+=diffuseColor.rgb*(.75+.35*vFace.y)+mix(diffuseColor.rgb,vec3(1.),.6)*rim*.9;}
 // Rebond du sol clair sous les dalles et passerelles : aucune sous-face ne tombe au noir.
 else totalEmissiveRadiance+=diffuseColor.rgb*vec3(.34,.3,.26)*smoothstep(.2,1.,-vFace.y);`)
     // Reflets d'eau : seulement là où la lumière du dôme arrive.
     .replace('#include <opaque_fragment>',`if(kind!=5&&kind!=10){float up=smoothstep(.15,.85,vFace.y)+.16*(1.-abs(vFace.y));
- outgoingLight+=(reflectedLight.directDiffuse*1.5+reflectedLight.indirectDiffuse*.55)*uDomeTint*domeWeb(vSpot.xz+vSpot.y*.6,uTime)*up*uDomeGain*(1.-smoothstep(45.,110.,vViewPosition.z)*.6);}
+ outgoingLight+=(reflectedLight.directDiffuse*1.5+reflectedLight.indirectDiffuse*.55)*uDomeTint*domeWeb(vSpot.xz+vSpot.y*.6,uTime)*up*uDomeGain*(1.-.75*wetK)*(1.-smoothstep(45.,110.,vViewPosition.z)*.6);}
 #include <opaque_fragment>`);
   };
   m.customProgramCacheKey=()=>'peinture-dome';
@@ -87,15 +93,16 @@ export function glassMaterial(){
 export function aquariumMaterial(){
   const m=new T.MeshStandardMaterial({vertexColors:true,roughness:.08,metalness:0});
   m.onBeforeCompile=s=>{
-    s.uniforms.uTime=GLOBAL_UNIFORMS.uTime;
-    s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vPane;varying vec2 vSlide;')
+    DOME.uWaterTex.value=waterTexture();Object.assign(s.uniforms,WET,{uTime:GLOBAL_UNIFORMS.uTime,uWaterTex:DOME.uWaterTex});
+    s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vPane;varying vec2 vSlide;varying vec3 vSpot;varying vec3 vFace;')
       .replace('#include <project_vertex>',`#include <project_vertex>
-vPane=uv;
+vPane=uv;vSpot=position;vFace=normal;
 // Glissement de parallaxe : décale les plans du fond selon l'angle de vue.
 vec3 pn=normalize(normalMatrix*normal),pt=normalize(cross(vec3(0,1,0),normal)),vd=normalize(-mvPosition.xyz);
 vec3 ptv=normalize(normalMatrix*pt);vSlide=vec2(dot(vd,ptv),dot(vd,normalize(normalMatrix*vec3(0,1,0))))/max(.35,dot(vd,pn));`);
     s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
-uniform float uTime;varying vec2 vPane;varying vec2 vSlide;
+uniform float uTime;uniform sampler2D uWaterTex;varying vec2 vPane;varying vec2 vSlide;varying vec3 vSpot;varying vec3 vFace;
+${WET_GLSL}
 float aHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 vec4 aFish(vec2 p,float seed,float speed){
  vec2 g=vec2(1.5,.62);p.x+=uTime*speed;vec2 id=floor(p/g);float h=aHash(id+seed);
@@ -123,8 +130,11 @@ vec4 aFish(vec2 p,float seed,float speed){
  w=mix(w,rc*(.45+.9*clamp(p.y,0.,1.)),smoothstep(.02,-.02,p.y-r2));
  f=aFish(p-vSlide*.25+vec2(.4,.3),9.,-.34);w=mix(w,f.rgb,f.a);
  diffuseColor.rgb=w;
-}`)
-    .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*.62;diffuseColor.rgb*=.45;');
+}
+vec3 wTint,wBump;float wetK=wetCoat(vSpot,vFace,vViewPosition.z,wTint,wBump);
+diffuseColor.rgb=mix(diffuseColor.rgb,wTint,wetK*.9);`)
+    .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nif(wetK>.01)normal=normalize(normal+(viewMatrix*vec4(wBump*wetK,0.)).xyz);')
+    .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*mix(.62,.16,wetK);diffuseColor.rgb*=mix(.45,1.,wetK);');
   };
   return m;
 }

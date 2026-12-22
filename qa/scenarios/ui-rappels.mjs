@@ -1,6 +1,6 @@
 // Problème 6 : rappel des commandes en début de match (8 s, masqué en tactile) + ligne « finitions libres » sous les skins.
 import {launch,open,match,fns,shot,verdict} from './ui-lib.mjs';
-const MOTS=['tirer','sauter','mouvement','grappin','scores','pause'];
+const MOTS=['tirer','surfer','plonger','grimper','balancer','technique','scores','pause'];
 const b=await launch();const bugs=[];
 const rappel=(p)=>p.evaluate((MOTS)=>{
   const c=[...document.querySelectorAll('.gp-hud *')].filter(e=>{const t=e.textContent.toLowerCase();return MOTS.every(m=>t.includes(m))&&!e.closest('.gp-sb')});
@@ -18,7 +18,7 @@ for(const view of ['desktop','petit']){
   const a=await rappel(p);
   console.log(`[${view}] rappel à ${((Date.now()-t0)/1000).toFixed(1)} s :`,JSON.stringify(a));
   await shot(p,'p6-rappel-'+view);
-  if(/nage|dash|encre/i.test(a.txt||''))bugs.push(`[${view}] le rappel parle encore d'une action retirée : ${a.txt}`);
+  if(/nage|dash|encre|grappin/i.test(a.txt||''))bugs.push(`[${view}] le rappel parle encore d'une action retirée : ${a.txt}`);
   if(!a.existe||!a.visible)bugs.push(`[${view}] aucun rappel des commandes visible au début du match`);
   else{
     if(a.autres.length)bugs.push(`[${view}] le rappel recouvre ${a.autres.join(', ')}`);

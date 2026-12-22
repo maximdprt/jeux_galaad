@@ -19,7 +19,7 @@ const PACK = 2; // au plus deux bots sur le même joueur tant que d'autres sont 
 const SELF_DEFENSE = 5; // m : on répond toujours à un ennemi collé à soi
 
 const UP = new V(0, 1, 0);
-const _to = new V(), _side = new V(), _right = new V(), _probe = new V(), _goal = new V(), _axis = new V();
+const _to = new V(), _side = new V(), _probe = new V(), _goal = new V(), _axis = new V();
 
 function waypoint(arena,p,target){return prepareNavigation(arena).waypoint(p,target);}
 
@@ -30,7 +30,7 @@ export class BotBrain {
     this.skill = difficulty;
     this.input = {
       moveX: 0, moveY: 1, look: new V(0, 0, -1), fwd: new V(0, 0, -1), fireHeld: false, jumpPressed: false, jumpHeld: true,
-      movePressed: false, moveHeld: false, grapplePressed: false, grappleHeld: false,
+      techPressed: false, techHeld: false, surfHeld: false, diveHeld: false, grapplePressed: false, grappleHeld: false,
     };
     this.reset();
   }
@@ -46,7 +46,8 @@ export class BotBrain {
     this.goal = null;
     this.next = 0;
     this.jumpCd = 0;
-    this.moveCd = 1 + Math.random() * 2;
+    this.techCd = 1 + Math.random() * 2;
+    this.soak = 0; // s de plongée restantes pour refaire le plein
     this.dodge = false;
     this.anchor = null; // position au dernier contrôle de blocage
     this.stuckT = 0;
@@ -91,6 +92,7 @@ export class BotBrain {
       if (o.team === c.team || !o.alive || o.protectT > 0) continue;
       const d = p.distanceTo(o.renderPos);
       if (d >= dist) continue;
+      if (o.body.dive && o.id !== this.targetId && d > (o.body.vel.lengthSq() > 9 ? 9 : 4)) continue; // plongé : seul son sillage le trahit
       // on entend de près et un signal d'équipe attire l'attention dans le dos
       if (d > 2.8 && !marker && o.id !== this.targetId && o.id !== this.alert
         && c.look.dot(_to.subVectors(o.renderPos, p)) < d * -.22) continue;
@@ -147,13 +149,18 @@ export class BotBrain {
     if ((c.weaponType === 2 || c.weaponType === 9) && c.charge > .82) input.fireHeld = false;
     if (this.empty ? c.pressure < .45 : c.pressure < .08) { this.empty = true; input.fireHeld = false; } // laisse remonter la pression
     else this.empty = false;
+    // en route et sans adversaire, il mouille sa piste devant lui par courtes rafales
+    if (!enemy && !center && !this.empty && c.pressure > .5 && body.grounded && (t + this.phase) % 3.1 < .75 && c.weaponType !== 2 && c.weaponType !== 9 && body.under !== c.team) input.fireHeld = true;
 
+    // bloqué par un mur : il le mouille devant lui, puis l'escalade
+    if (this.wallT > 0 && !enemy) { this.wallT -= dt; aim.copy(dir).setY(.35); input.fireHeld = c.pressure > .1; }
     // ---- sauts
     this.jumpCd -= dt;
     input.jumpPressed = false;
     input.jumpHeld = true;
     const hitAhead = g.arena.raycast(p, dir, 2);
     const blocked = hitAhead && hitAhead.normal.y < .5 ? hitAhead : null; // une pente se monte, elle ne bloque pas
+    if (blocked && !enemy && !blocked.anchor && !(this.wallT > -2) && skill > 0) this.wallT = .9; else if (!(this.wallT > 0)) this.wallT = (this.wallT ?? -9) - dt;
     if (body.grounded && this.jumpCd < 0 && (blocked || this.detour > .5)) {
       input.jumpPressed = true;
       this.jumpCd = .8;
@@ -161,12 +168,15 @@ export class BotBrain {
 
     input.moveX = 0;
     input.moveY = center ? .48 : [.76, .86, .96][skill];
-    input.movePressed = false;
-    input.moveHeld = c.move.id !== null;
+    input.techPressed = false;
+    input.techHeld = false;
     input.grapplePressed = false;
     if (!enemy && this.highRoute && !center) this._hook(aim);
-    if (!input.grapplePressed) this._shift(enemy, dist, dir, blocked, center, dt);
-    input.grappleHeld = input.grapplePressed || body.grapple.state === 'shoot' || body.grapple.state === 'attached';
+    const hanging = body.grapple.state === 'shoot' || body.grapple.state === 'attached';
+    if (!input.grapplePressed && !hanging) this._tech(enemy, dist, dir, blocked, center, aim, dt);
+    // il lâche la corde en haut de l'arc, quand elle le lance vers l'avant
+    input.grappleHeld = input.grapplePressed || (hanging && !(body.grapple.t > .55 && body.vel.y > 1 && p.y > body.grapple.point.y - 5.5));
+    this._water(enemy, dist, blocked, dt);
 
     // ---- la tête tourne à vitesse humaine
     aim.normalize();
@@ -222,7 +232,7 @@ export class BotBrain {
   /** Route haute : s'accroche au plus proche anneau visible au-dessus. */
   _hook(aim) {
     const { c, g, input } = this, grapple = c.body.grapple;
-    if (grapple.cooldown || grapple.state !== 'idle' || c.move.id) return;
+    if (grapple.cooldown || grapple.state !== 'idle' || c.move.id || c.body.dive) return;
     let best = 18;
     for (const { pos } of g.arena.anchors) {
       const d = c.eye.distanceTo(pos);
@@ -234,46 +244,55 @@ export class BotBrain {
     }
   }
 
-  /**
-   * Mouvement Shift : esquive sous le feu, franchit un obstacle, gagne du terrain à découvert.
-   * Chaque variante n'est demandée que là où elle a un sens.
-   */
-  _shift(enemy, dist, dir, blocked, center, dt) {
-    const { c, input, skill } = this, body = c.body, id = body.mover.def.id;
-    this.moveCd -= dt;
-    const dodge = this.dodge;
-    this.dodge = false;
-    if (!c.moveCharges || c.move.id || body.grapple.state !== 'idle') return;
-    const airborne = !body.grounded;
-    const chained = body.mover.window > 0;
-    let go = false;
-    if (id === 'atlas-c') go = !!blocked && !blocked.anchor && body.mover._findLedge(this.g.arena, dir);
-    else if (id === 'atlas-b') go = airborne && c.renderPos.y > 2.2 && body.vel.y < 2 && (dodge || !enemy);
-    else if (id === 'raja-c') go = !!blocked && blocked.t < 1.3 && !center;
-    else if (id === 'nimbus-b' || id === 'perle-b') go = dodge || (!!blocked && !enemy && this.moveCd < 0);
-    else if (id === 'raja-a') go = dodge || (!!enemy && dist < 9 && this.moveCd < 0);
-    else if (chained) go = id === 'perle-a' ? dodge : dodge || (!enemy && Math.random() < dt * 4);
-    else go = dodge || (!enemy && !center && !blocked && this.moveCd < 0) || (!!enemy && dist > 9 && this.moveCd < 0 && Math.random() < dt * .8);
-    if (!go) return;
-    if (this._cliff(dir)) return;
-    input.movePressed = input.moveHeld = true;
-    this.moveCd = [6, 3.5, 2.2][skill] * (.7 + Math.random() * .6);
-    if (dodge && enemy) {
-      // esquive de côté : l'axe du tir ne passe plus par nous
-      _right.crossVectors(dir, UP).normalize();
-      const sideways = Math.random() < .5 ? -1 : 1;
-      _probe.copy(_right).multiplyScalar(sideways);
-      const wall = this.g.arena.raycast(c.renderPos, _probe, 3);
-      input.moveX = wall ? -sideways : sideways;
-      input.moveY = .25;
-    }
+  /** Eau d'équipe : surf pour se déplacer, plongée pour refaire le plein à l'abri, ascension d'un mur mouillé. */
+  _water(enemy, dist, blocked, dt) {
+    const { c, input } = this, body = c.body;
+    this.soak = Math.max(0, this.soak - dt);
+    if (body.under === c.team && (this.empty || c.pressure < .45) && (!enemy || dist > 12)) this.soak = .5;
+    input.diveHeld = this.soak > 0 && c.pressure < .95 && !input.fireHeld;
+    if (input.diveHeld) input.jumpPressed = false;
+    input.surfHeld = !input.diveHeld && (!enemy || dist > 7);
+    // un mur mouillé devant soi : Espace, déjà tenu, suffit ; le corps y monte tout seul
+    if (body.climb) input.moveY = 1;
   }
 
-  /** Pas de charge dans le vide depuis une passerelle, sauf pour en descendre volontairement. */
-  _cliff(dir) {
-    const p = this.c.renderPos;
-    if (p.y < 3 || !this.c.body.grounded) return false;
-    _probe.copy(p).addScaledVector(dir, 3.5);
-    return !this.g.arena.raycast(_probe, _axis.set(0, -1, 0), 2);
+  /** Technique de la touche E : chacune n'est demandée que là où elle a un sens. */
+  _tech(enemy, dist, dir, blocked, center, aim, dt) {
+    const { c, input, skill, g } = this, body = c.body, id = body.mover.def.id;
+    this.techCd -= dt;
+    const dodge = this.dodge;
+    this.dodge = false;
+    if (c.move.id) { // technique tenue
+      input.techHeld = id === 'ventouses' ? !(enemy && dist < 9) && c.move.t < .9 : id === 'propulsion' ? c.renderPos.y < 9.5 : true;
+      if (id === 'rebond') input.jumpPressed = c.move.t > .34 + .1 * (2 - skill) && c.move.t < .7;
+      return;
+    }
+    if (!c.moveCharges || body.dive || this.techCd > 0) return;
+    let foes = 0, mates = 0;
+    for (const o of g.combatants) {
+      if (o === c || !o.alive) continue;
+      const d = o.renderPos.distanceTo(c.renderPos);
+      if (o.team === c.team) mates += d < 7; else foes += d < 3.6;
+    }
+    let go = false;
+    if (id === 'demitour') {
+      go = body.surf && dodge;
+      if (go) { input.moveX = Math.random() < .5 ? -1 : 1; input.moveY = -.2; }
+    } else if (id === 'tornade') go = body.grounded && foes > 0;
+    else if (id === 'vague') go = body.grounded && !blocked && !center && mates > 0 && (!enemy || dist > 9);
+    else if (id === 'tunnel') {
+      if (body.grounded && body.under === c.team && (dodge || !enemy)) { // cherche une sortie sèche de ce côté, d'un coup d'œil au sol
+        _probe.copy(dir).setY(-.16).normalize();
+        const hit = g.arena.raycast(c.eye, _probe, 12);
+        go = !!hit && hit.normal.y > .7 && g.arena.wet.at(hit.point.x, hit.point.y + .05, hit.point.z) === c.team;
+        if (go) { aim.copy(_probe); c.look.copy(_probe); }
+      }
+    } else if (id === 'meteore') go = !body.grounded && c.renderPos.y > 2.9 && body.vel.y < 2 && !!enemy && dist < 9 && c.renderPos.y - enemy.renderPos.y > 1.6;
+    else if (id === 'rebond') go = body.grounded && (blocked ? !enemy : Math.random() < dt * (enemy ? .25 : .08)); // le grand bond surprend aussi en duel
+    else if (id === 'propulsion') go = !body.grounded && c.pressure > .5 && !enemy && body.vel.y < 1 && c.renderPos.y < 7;
+    else if (id === 'ventouses') go = !body.grounded && (!enemy || dist > 12) && body.vel.y > -3 && !!g.arena.raycast(c.renderPos, UP, 2.7);
+    if (!go) return;
+    input.techPressed = input.techHeld = true;
+    this.techCd = [5, 2.5, 1.2][skill] * (.7 + Math.random() * .6);
   }
 }

@@ -6,6 +6,8 @@ import {MAPS,HALF_X,HALF_Z,LANES,launchVelocity} from './plans.js';
 import {MAT} from './kit.js';
 import {GLOBAL_UNIFORMS} from '../render/shaderMods.js';
 import {buildArchitecture,TRIM} from './architecture.js';
+import {Wet} from './wet.js';
+import {WET} from '../render/wet.js';
 import {paintMaterial,glassMaterial,aquariumMaterial} from './materials.js';
 export {MAPS,HALF_X,HALF_Z};
 
@@ -44,6 +46,7 @@ export class Arena {
 
     const {volumes,kit,palette}=buildArchitecture(map);
     this.volumes=volumes;
+    this.wet=new Wet();this.wet.clear();this.waves=[];
     this.springs=map.springs.map(([x,z])=>new V(x,0,z));
     this.anchors=map.anchors.map(([x,y,z])=>({pos:new V(x,y,z)}));
     this.pads=map.pads.map(({x,z,to,kind})=>{
@@ -187,7 +190,7 @@ export class Arena {
     this.root.add(new T.Mesh(mergeGeometries(panels),new T.MeshBasicMaterial({map:tex})));
     panels.forEach(g=>g.dispose());
   }
-  setTeamColors(...cs){cs.forEach((c,i)=>this.baseMaterials[i].color.set(c));}
+  setTeamColors(...cs){WET.uWetA.value.set(cs[0]);WET.uWetB.value.set(cs[1]);cs.forEach((c,i)=>this.baseMaterials[i].color.set(c));}
   // Emprises alignées des volumes, pour les ombres de contact du sol. Les pièces en biais n'y figurent pas.
   get boxes(){
     return this.volumes.solids.filter(o=>Math.abs(o.c*o.s)<1e-6)
@@ -224,6 +227,11 @@ export class Arena {
     const point=anchor?anchor.pos.clone():o.clone().addScaledVector(d,t);
     const normal=anchor?up.clone():new V(cast.nx,cast.ny,cast.nz);
     return {point,normal,kind:anchor?'anchor':cast.solid?'obstacle':'planet',planet:this.floor,t,anchor};
+  }
+  /** Passages du Tunnel d'eau : sortie dégagée, à un étage d'écart au plus, jamais dans la base adverse. */
+  tunnelAllowed(from,to,team){
+    const d=Math.hypot(to.x-from.x,to.y-from.y,to.z-from.z);
+    return d>=2&&d<=10&&Math.abs(to.y-from.y)<=4.6&&(team===1?to.z>-33:to.z<33)&&!this.volumes.blocked(to.x,to.y+.6,to.z,.5);
   }
   lineOfSight(a,b){return this.volumes.clear(a,b);}
   dispose(){

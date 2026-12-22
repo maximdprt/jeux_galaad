@@ -7,7 +7,7 @@ import { RULES } from '../game/pvp.js';
 import { CREW } from '../game/crew.js';
 import { NAVY, safeColor, teamPalette } from './couleurs.js';
 import { clamp01, cleanName, el, findWeapon, heroArt, icon, refs, ringHTML, ringParts, setRing, tpl, weaponArt, weaponIndex, weaponInfo } from './dom.js';
-import { moveOf } from '../game/moves.js';
+import { techOf } from '../game/moves.js';
 import { traceSVG } from './mouvements.js';
 
 const TEAM_SIZE = 5;
@@ -30,7 +30,7 @@ const KF_STREAK = [{ opacity: 0, transform: 'rotate(-7deg) scale(.7)' }, { opaci
 const KF_ROW = [{ opacity: 0, transform: 'translateX(24px)' }, { opacity: 1, transform: 'none' }];
 const KF_NUM = [{ opacity: 1, transform: 'translateY(0) scale(1.15)' }, { opacity: 1, transform: 'translateY(-14px)', offset: 0.55 }, { opacity: 0, transform: 'translateY(-26px)' }];
 
-const TOUCH_BTNS = [['fire', 'Tir'], ['jump', 'Saut'], ['move', 'Mouvement'], ['grapple', 'Grappin']];
+const TOUCH_BTNS = [['fire', 'Tir'], ['jump', 'Saut'], ['tech', 'Technique'], ['grapple', 'Corde'], ['surf', 'Surf'], ['dive', 'Plongée']];
 const TABLE = `<table class="gp-table"><thead><tr><th scope="col" class="gp-c-name"></th><th scope="col" class="gp-c-num">Élim<span class="gp-long">inations</span><span class="gp-short">.</span></th><th scope="col" class="gp-c-num">Morts</th><th scope="col" class="gp-c-num">Meilleure série</th><th scope="col" class="gp-c-num gp-c-ping">Ping</th></tr></thead><tbody></tbody></table>`;
 
 const HTML = `<div class="gp-hud">
@@ -83,20 +83,22 @@ const HTML = `<div class="gp-hud">
   </div>
 
   <ul class="gp-hints" data-ref="hints" aria-label="Rappel des commandes">
-    <li><kbd class="gp-key">Clic</kbd>tirer</li><li><kbd class="gp-key">Espace</kbd>sauter</li><li><kbd class="gp-key">Maj</kbd>mouvement</li><li><kbd class="gp-key">E</kbd>ou<kbd class="gp-key">Clic droit</kbd>grappin</li><li><kbd class="gp-key">Tab</kbd>scores</li><li><kbd class="gp-key">Échap</kbd>pause</li>
+    <li><kbd class="gp-key">Clic</kbd>tirer</li><li><kbd class="gp-key" data-k="surf"></kbd>surfer sur ton eau</li><li><kbd class="gp-key" data-k="dive"></kbd>plonger dedans</li><li><kbd class="gp-key" data-k="jump"></kbd>sauter, grimper</li><li><kbd class="gp-key">Clic droit</kbd>se balancer</li><li><kbd class="gp-key" data-k="tech"></kbd>technique</li><li><kbd class="gp-key">Tab</kbd>scores</li><li><kbd class="gp-key">Échap</kbd>pause</li>
   </ul>
 
   <div class="gp-touch">
     <div class="gp-joy" aria-hidden="true"><i></i></div>
-    ${TOUCH_BTNS.map(([n, lab]) => `<button type="button" tabindex="-1" class="gp-tb gp-tb--${n}" data-touch="${n}" aria-label="${lab}">${n === 'move' ? '' : `${icon(n)}<span>${lab}</span>`}</button>`).join('')}
+    ${TOUCH_BTNS.map(([n, lab]) => `<button type="button" tabindex="-1" class="gp-tb gp-tb--${n}" data-touch="${n}" aria-label="${lab}">${n === 'tech' ? '' : `${icon(n)}<span>${lab}</span>`}</button>`).join('')}
     <button type="button" class="gp-tb gp-tb--pause" data-ref="pauseBtn" aria-label="Pause">${icon('pause')}</button>
   </div>
+
+  <div class="gp-water" data-ref="water" data-state="none"><span data-ref="waterT"></span></div>
 
   <div class="gp-kit">
     <div class="gp-move" data-ref="move">
       <div class="gp-move__disc">${ringHTML()}<span class="gp-move__ic" data-ref="moveIc"></span></div>
       <div class="gp-move__pips" data-ref="pips"><i></i><i></i><i></i></div>
-      <kbd class="gp-key gp-move__key">Maj</kbd>
+      <kbd class="gp-key gp-move__key" data-k="tech"></kbd>
     </div>
     <div class="gp-tank" data-ref="tank">
       <div class="gp-tank__top"><span data-ref="wpnName"></span><img data-ref="wpnImg" alt=""></div>
@@ -251,6 +253,7 @@ export class Hud {
     const dry = !!(s.pressureLow);
     if (dry !== c.dry) { c.dry = dry; r.tank.classList.toggle('is-dry', dry); r.tankLab.textContent = dry ? 'Pression basse' : 'Pression d’eau'; }
 
+    this._water(s);
     this._move(s, hero);
 
     // Viseur
@@ -305,15 +308,28 @@ export class Hud {
     r.sub.dataset.zone = zone;
   }
 
-  /** Disque de mouvement : tracé, charges, recharge de la prochaine charge. */
+  /** Libellés des touches, d'après le clavier et le remappage. */
+  setKeys() { for (const k of this.root.querySelectorAll('[data-k]')) k.textContent = this.ui.keyName(k.dataset.k); }
+
+  /** État sur l'eau : ce que la piste sous les pieds permet, et le geste en cours. */
+  _water(s) {
+    const state = s.glide || (s.water === 'enemy' ? 'enemy' : s.water ? 'ally' : 'none');
+    if (state === this.c.wet) return;
+    this.c.wet = state;
+    this.r.water.dataset.state = state;
+    const t = { surf: 'Surf', dive: 'Plongée', climb: 'Ascension', ride: 'Sur la vague', enemy: 'Eau adverse', ally: 'Ton eau' }[state];
+    if (t) this.r.waterT.textContent = t;
+  }
+
+  /** Disque de technique : tracé, charges, recharge de la prochaine charge. */
   _move(s, hero) {
     const c = this.c, r = this.r, m = s.move || NO_MOVE;
-    const variant = this.ui.moveOf(hero);
-    const id = m.id || moveOf(hero, variant).id;
+    const def = techOf(hero, this.ui.techOf(hero));
+    const id = m.id || def.id;
     if (id !== c.mId) {
       c.mId = id;
       r.moveIc.innerHTML = traceSVG(id);
-      r.move.title = m.name || moveOf(hero, variant).name;
+      r.move.title = m.name || def.name;
     }
     const max = Math.min(3, m.max || 1);
     const n = Math.min(max, m.charges | 0);

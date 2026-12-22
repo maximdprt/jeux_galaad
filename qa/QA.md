@@ -24,7 +24,7 @@ Ne signale pas « performance : FPS médian » ni les saccades. Pour la performa
 
 ## Touches
 ZQSD/WASD courir, souris viser (verrouillage pointeur, absent en headless), clic gauche tirer, Espace sauter (double saut),
-Maj mouvement du pilote (3 variantes, `settings.moves`), E ou clic droit grappin, Tab scores, Échap pause.
+Maj surf, C plongée, Espace saut et ascension, clic droit balancier, E technique du pilote (`settings.techs`), Tab scores, Échap pause.
 En headless on peut tirer via `window.__game.qaInput = { fireHeld: true }` dans un `eval` de scénario.
 
 ## Hook `window.__QA__`
@@ -37,13 +37,13 @@ En headless on peut tirer via `window.__game.qaInput = { fireHeld: true }` dans 
 
 ## Fonctions principales et preuve qu'elles marchent
 1. Match 5v5 contre bots : `state().bots === 10`, `match` passe à `playing`, `enemies` diminue au fil des éliminations.
-2. Déplacement, saut, mouvement Shift : `player.x/y/h` changent ; `player.move` porte l'identifiant (`volt-a`…) pendant le mouvement.
+2. Déplacement, saut, technique E : `player.x/y/h` changent ; `player.move` porte l'identifiant (`tornade`…) pendant la technique.
 3. Tir et pression : `player.pressure` baisse en tirant et remonte après 0,65 s de pause.
 4. Trois modes et victoire : `over` devient vrai, écran `results`.
 5. Skins d'armes : menu « Jouer contre des bots », rangée de skins sous les cartes ; `player.skin`.
 
 ## Tests existants (doivent rester verts)
-`node --test qa/regles.test.mjs qa/arenes.test.mjs qa/mouvements-terrain.test.mjs` (sans navigateur), `node qa/moves.mjs` (15 mouvements), `node qa/parties.mjs` (un match complet par mode), `node qa/arriere-plan.mjs` (P2P, onglet caché), `node qa/courts.mjs`, `node qa/crew.mjs`, `node qa/pvp.mjs`, `node qa/skins.mjs`, `node qa/lan.mjs`.
+`node --test qa/regles.test.mjs qa/arenes.test.mjs qa/mobilite.test.mjs` (sans navigateur), `node qa/mobilite.mjs` (gestes et techniques en jeu), `node qa/parties.mjs` (un match complet par mode), `node qa/arriere-plan.mjs` (P2P, onglet caché), `node qa/courts.mjs`, `node qa/crew.mjs`, `node qa/pvp.mjs`, `node qa/skins.mjs`, `node qa/lan.mjs`.
 
 ## Ne jamais toucher
 - `dist/` à la main (toujours `npm run build`), `atelier/`, `docs/brief/`, `node_modules/`.

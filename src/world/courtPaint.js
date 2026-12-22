@@ -3,6 +3,7 @@ import { HALF_X as X, HALF_Z as Z } from './courts.js';
 import { aquarium, glassDistance } from './aquarium.js';
 import { WATER, waterTexture } from '../render/water.js';
 import { DOME, DOME_CAUSTICS } from './materials.js';
+import { WET, WET_GLSL } from '../render/wet.js';
 import { onShaderFailure } from '../render/shaderGuard.js';
 import { GLOBAL_UNIFORMS } from '../render/shaderMods.js';
 
@@ -48,6 +49,7 @@ uniform vec2 uHalf;
 uniform vec3 uStone, uJoint, uBand, uTint, uDomeTint;
 uniform float uTime, uDomeGain;
 ${DOME_CAUSTICS}
+${WET_GLSL}
 const vec2 HEX = vec2(1.0, 1.7320508);
 const float CELL = 6.4;
 // Distance (m) au joint le plus proche d'un pavage hexagonal.
@@ -103,7 +105,12 @@ diffuseColor.a = mix(1.0, glassAlpha, inside);
 float contact = exp(-wall * 2.6);
 diffuseColor.rgb *= 1.0 - .5 * contact;
 diffuseColor.a = max(diffuseColor.a, contact * .5 * inside);
-float glossy = inside * (1.0 - max(jointMix, frost * .6));`;
+float glossy = inside * (1.0 - max(jointMix, frost * .6));
+// Eau d'équipe, par-dessus la dalle comme par-dessus le vitrage.
+vec3 wTint, wBump;
+float wetK = wetCoat(vFloor, vec3(0.0, 1.0, 0.0), distance(cameraPosition, vFloor), wTint, wBump);
+diffuseColor.rgb = mix(diffuseColor.rgb, wTint * (1.0 - .3 * contact), wetK * .92);
+diffuseColor.a = mix(diffuseColor.a, .97, wetK);`;
 
 /** Retire la dalle pleine posée sous tout le terrain : elle cacherait l'aquarium. */
 function openPit(root) {
@@ -151,15 +158,17 @@ export class CourtFloor {
       uBand: { value: new T.Color(look.band) }, uTint: { value: new T.Color(look.tint) },
     };
     material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, uniforms, { uDomeTint: DOME.uDomeTint, uDomeGain: DOME.uDomeGain, uTime: GLOBAL_UNIFORMS.uTime });
+      Object.assign(shader.uniforms, uniforms, WET, { uDomeTint: DOME.uDomeTint, uDomeGain: DOME.uDomeGain, uTime: GLOBAL_UNIFORMS.uTime });
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vFloor;')
         .replace('#include <project_vertex>', '#include <project_vertex>\nvFloor = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', FLOOR_PARS)
         .replace('#include <color_fragment>', FLOOR_COLOR)
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness - .1, .1, glossy);')
-        .replace('#include <opaque_fragment>', 'outgoingLight += (reflectedLight.directDiffuse * 1.5 + reflectedLight.indirectDiffuse * .55) * uDomeTint * domeWeb(vFloor.xz, uTime) * uDomeGain * mix(1.0, .5, inside);\n#include <opaque_fragment>');
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(roughness - .1, .1, glossy), .1, wetK);')
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (wetK > .01) normal = normalize(normal + (viewMatrix * vec4(wBump * wetK, 0.0)).xyz);')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * .16 * step(.5, wetK);')
+        .replace('#include <opaque_fragment>', 'outgoingLight += (reflectedLight.directDiffuse * 1.5 + reflectedLight.indirectDiffuse * .55) * uDomeTint * domeWeb(vFloor.xz, uTime) * uDomeGain * mix(1.0, .5, inside) * (1.0 - .7 * wetK);\n#include <opaque_fragment>');
     };
     material.customProgramCacheKey = () => 'vitrage-dome';
     material.addEventListener('dispose', () => this.tex.dispose());

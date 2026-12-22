@@ -41,7 +41,7 @@ for(const w of types){
       if(s==='vide'){pas(20,{pressure:.03});at('vide-0');for(let i=0;i<4;i++){for(let k=0;k<14;k++)pas(1,{pressure:.05+(i*14+k)*.011});at('vide-'+(i+1))}pas(60,{pressure:1})}
       if(s==='charge')for(const q of [.3,.7,1]){vm.charge=q;pas(10);at('charge-'+q)}
       vm.charge=0;
-      if(s==='shift'){for(let i=0;i<4;i++){for(let k=0;k<4;k++)pas(1,{move:{id:'volt-a',t:(i*4+k)/16,side:1,phase:0}});at('shift-'+i)}pas(60)}
+      if(s==='shift'){for(let i=0;i<4;i++){for(let k=0;k<4;k++)pas(1,{move:{id:'demitour',t:(i*4+k)/16,side:1,phase:0}});at('shift-'+i)}pas(60)}
       if(s==='sortie'){vm.switchT=.5;for(let i=0;i<4;i++){pas(3);at('sortie-'+i)}pas(40)}
       if(s==='regard'){pas(5,{lookDX:60});at('regard-g');pas(60);pas(5,{lookDX:-60,lookDY:30});at('regard-d');pas(60)}
     }

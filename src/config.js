@@ -19,11 +19,19 @@ export const TUNE = {
   // pression d'eau
   pressureDelay: 0.65, // s sans tir avant la recharge
   pressureFill: 1.8, // s pour une recharge complète
-  // grappin
+  // eau d'équipe : surf (Maj), plongée (C), ascension (Espace)
+  surfBoost: 1.4,
+  surfAccel: 46,
+  diveBoost: 1.2,
+  diveRefill: 3, // recharge de pression sous l'eau
+  enemyWater: .72,
+  climbSpeed: 6.4,
+  // balancier (clic droit)
   grappleRange: 19,
-  grapplePull: 26,
-  grappleMaxSpeed: 15,
-  grappleMaxTime: 1.65,
+  grappleRise: 1.5, // une surface sert d'accroche au-dessus de cette hauteur
+  grappleReel: 7,
+  grappleMaxSpeed: 17,
+  grappleMaxTime: 4,
   grappleCooldown: 1.25,
   grappleShootTime: 0.18,
   // caméra (troisième personne)

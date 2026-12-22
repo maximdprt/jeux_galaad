@@ -225,7 +225,7 @@ export class Viewmodel {
   }
 
   /**
-   * @param s { lookDX, lookDY, speed 0..1, grounded, landed, dead, pressure 0..1 (sinon inkFrac), aiming, move }
+   * @param s { lookDX, lookDY, speed 0..1, grounded, landed, dead, pressure 0..1 (sinon inkFrac), aiming, move, low 0..1 (plongée, ascension) }
    */
   update(dt, s) {
     dt = dt > .05 ? .05 : dt > 0 ? dt : 0;
@@ -313,10 +313,11 @@ export class Viewmodel {
 
     // ---- KO
     this.mort += ((s.dead ? 1 : 0) - this.mort) * damp(s.dead ? 5 : 8, dt);
-    const k = this.mort;
+    this.bas = (this.bas || 0) + ((s.low || 0) - (this.bas || 0)) * damp(14, dt);
+    const k = Math.min(1, this.mort + this.bas * .62);
     this.corps.position.set(0, -.5 * k, .08 * k);
     this.corps.rotation.set(-.62 * k, 0, -.22 * k);
-    this.root.visible = k < .985;
+    this.root.visible = this.mort < .985;
 
     // ---- pose de l'arme
     const ch = this.charge, trem = ch > .85 ? (ch - .85) * .02 : 0, g = this.gun;

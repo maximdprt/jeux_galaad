@@ -281,9 +281,17 @@ html { font-size: 100%; }
 .gp-tag { flex: none; padding: 1px .5rem; border-radius: .5625rem; background: var(--navy); color: var(--cream); font-size: .875rem; }
 .gp-ping { margin-left: auto; font-size: .875rem; font-weight: 500; white-space: nowrap; }
 .gp-loadout { display: flex; flex-direction: column; gap: .875rem; min-width: 0; }
+/* .gp-moves__all : les gestes que tous les poulpes partagent */
+.gp-moves__all { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem .75rem; font-size: .9062rem; font-weight: 500; }
+.gp-moves__all span { display: inline-flex; align-items: center; gap: .3125rem; }
+.gp-moves__all .gp-key { font-size: .8125rem; }
+.is-touch .gp-moves__all { display: none; }
+.gp-key--set { background: var(--teal); cursor: pointer; }
+.gp-key--set.is-listening { background: var(--orange); }
+.gp-remap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin-top: 1rem; font-weight: 500; }
 .gp-moves--compact { padding: .75rem; }
-.gp-moves--compact :is(.gp-moves__hero, .gp-mcard__desc) { display: none; }
-.gp-moves--compact .gp-moves__list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.gp-moves--compact :is(.gp-moves__hero, .gp-moves__all, .gp-mcard__desc) { display: none; }
+.gp-moves--compact .gp-moves__list { grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr)); gap: .5rem; }
 .gp-moves--compact .gp-mcard { grid-template-columns: 1fr; justify-items: center; gap: 2px; padding: .25rem; text-align: center; }
 .gp-moves--compact .gp-mcard__trace { width: 3.75rem; }
 .gp-moves--compact .gp-mcard__name { font-size: .9375rem; line-height: 1.1; }

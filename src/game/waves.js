@@ -1,0 +1,43 @@
+import { Vector3 } from 'three';
+
+const UP = new Vector3(0, 1, 0), DOWN = new Vector3(0, -1, 0), _a = new Vector3();
+export const WAVE_WIDTH = 2.1; // demi-largeur de la crête
+
+/**
+ * Vagues collectives de Perle. Chacun les simule depuis le même départ et le même cap ; elles mouillent
+ * leur passage, portent les alliés qui tiennent Maj, et s'arrêtent contre un obstacle solide.
+ */
+export class Waves {
+  constructor(arena) { this.arena = arena; this.list = arena.waves; }
+  clear() { for (const w of this.list) w.dead = true; this.list.length = 0; }
+
+  launch(team, from, dir, def, owner = null) {
+    const w = { team, owner, pos: new Vector3(), dir: new Vector3(dir.x, 0, dir.z).normalize(), speed: def.speed, left: def.distance, wet: 0, age: 0, riders: 0, dead: false, fade: 1 };
+    const floor = this.arena.raycast(from, DOWN, 3);
+    w.pos.copy(floor ? floor.point : from);
+    this.list.push(w);
+    this._wet(w);
+    return w;
+  }
+
+  _wet(w) { this.arena.wet.stamp(w.team, w.pos, UP, 1.5); }
+
+  update(dt) {
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      const w = this.list[i];
+      if (w.dead) { if ((w.fade -= dt * 3.5) <= 0) this.list.splice(i, 1); continue; }
+      w.age += dt;
+      const step = Math.min(w.left, w.speed * dt);
+      _a.copy(w.pos).addScaledVector(UP, .75);
+      const wall = this.arena.raycast(_a, w.dir, step + .7);
+      if (wall && wall.normal.y < .5) { w.dead = true; continue; }
+      _a.addScaledVector(w.dir, step);
+      const floor = this.arena.raycast(_a.addScaledVector(UP, .3), DOWN, 5);
+      if (!floor) { w.dead = true; continue; }
+      w.pos.set(_a.x, Math.max(floor.point.y, w.pos.y - 9 * dt), _a.z);
+      w.left -= step;
+      if ((w.wet += step) >= .9) { w.wet = 0; this._wet(w); }
+      if (w.left <= 0) { this._wet(w); w.dead = true; }
+    }
+  }
+}

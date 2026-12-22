@@ -75,7 +75,7 @@ if(want.includes('effets')){
     const g=__game,c=T.go(5),shots=[],at=new V(-9,.95,43),up=new V(0,1,0),dir=new V(1,0,0),col=g.teamColors[1];
     const seq=(n,f,cam=[-9,2.1,48.4])=>{g.fx.clear();f();for(const [k,t] of [[1,.05],[2,.09],[3,.13],[4,.18]]){T.tick(t/2);T.tick(t/2);shots.push([n+k,T.cam(cam,[-9,1,43],42)]);}};
     seq('0ko-',()=>g.fx.ko(at,up,col));seq('1spawn-',()=>g.fx.spawn(at,up,col));seq('2land-',()=>g.fx.land(new V(-9,.02,43),up,1));
-    for(const id of ['volt-a','perle-a','atlas-b','nimbus-b','raja-c'])seq('3move-'+id+'-',()=>g.fx.move(id,0,at,id==='nimbus-b'?up:dir,col));
+    for(const id of ['demitour','vague','meteore','propulsion','tornade'])seq('3move-'+id+'-',()=>g.fx.move(id,0,at,id==='meteore'?up:dir,col));
     seq('4filament-',()=>g.fx.arc(new V(-11,.9,43),new V(-7,1.6,43),col));
     // duel : même arme vue de face, alliée à gauche et adverse à droite
     g.fx.clear();g.projectiles.clear();const foe=T.foe(20,.55,42);

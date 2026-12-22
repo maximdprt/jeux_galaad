@@ -10,7 +10,10 @@ import { RULES } from '../game/pvp.js';
 import { UNLOCK_AT } from '../game/skins.js';
 import { teamPalette } from './couleurs.js';
 import { clamp01, cleanName, el, icon, refs, tpl, uid, weaponArt, weaponIndex, weaponInfo } from './dom.js';
-import { DIFF_LABELS, HeroPicker, MovePicker, OptionsForm, RULE_HINTS, WeaponPicker } from './choix.js';
+import { DIFF_LABELS, HeroPicker, TechPicker, OptionsForm, RULE_HINTS, WeaponPicker } from './choix.js';
+import { DEFAULT_KEYS, RESERVED_KEYS, cleanKeys } from '../core/input.js';
+
+const KEY_NAMES = { ShiftLeft: 'Maj', ShiftRight: 'Maj droite', Space: 'Espace', ControlLeft: 'Ctrl', ControlRight: 'Ctrl droite', AltLeft: 'Alt', AltRight: 'Alt Gr', Enter: 'Entrée', Backspace: 'Retour', CapsLock: 'Verr. maj' };
 import { DEFAULT_TEAM_COLORS, Hud, byRank, playerRow, playerValues, setRowArt } from './hud.js';
 
 const NAME_MAX = 14;
@@ -39,9 +42,9 @@ export class UI {
     this.hero = 0;
     this.skinSrc = null;
     this.heroPickers = [];
-    this.movePickers = [];
+    this.techPickers = [];
     this.weaponPickers = [];
-    this.keyLabels = { KeyW: 'W', KeyA: 'A', KeyS: 'S', KeyD: 'D', KeyE: 'E', KeyF: 'F' };
+    this.keyLabels = { KeyW: 'W', KeyA: 'A', KeyS: 'S', KeyD: 'D', KeyE: 'E', KeyF: 'F', KeyC: 'C' };
     const mq = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
     this.reducedMotion = !!mq?.matches;
     mq?.addEventListener?.('change', (e) => { this.reducedMotion = e.matches; });
@@ -160,11 +163,10 @@ export class UI {
     try {
       const map = await navigator.keyboard?.getLayoutMap?.();
       if (!map) return;
-      for (const code of Object.keys(this.keyLabels)) {
-        const v = map.get(code);
-        if (v && /^[a-z]$/i.test(v)) this.keyLabels[code] = v.toUpperCase();
+      for (const [code, v] of map) {
+        if (/^[^\s]$/.test(v)) this.keyLabels[code] = v.toUpperCase();
       }
-      this._renderKeyboardRows();
+      this._keysChanged();
     } catch { /* API absente ou refusée : libellés par défaut */ }
   }
 
@@ -241,7 +243,13 @@ export class UI {
   }
 
   skinOf(type) { return this.skinSrc?.(type)?.chosen | 0; }
-  moveOf(hero) { return this.settings.moves?.[hero] | 0; }
+  techOf(hero) { return this.settings.techs?.[hero] | 0; }
+
+  /** Nom affiché de la touche d'une action, selon le clavier du joueur. */
+  keyName(action) {
+    const code = cleanKeys(this.settings.keys)[action];
+    return this.keyLabels[code] ?? KEY_NAMES[code] ?? code.replace(/^(Key|Digit|Numpad)/, '');
+  }
 
   _heroPicker() {
     const p = new HeroPicker((h) => { this.hero = h; this._syncLoadout(); });
@@ -249,9 +257,9 @@ export class UI {
     return p.root;
   }
 
-  _movePicker(opts) {
-    const p = new MovePicker((hero, variant) => this._pickMove(hero, variant), opts);
-    this.movePickers.push(p);
+  _techPicker(opts) {
+    const p = new TechPicker((hero, variant) => this._pickTech(hero, variant), { ...opts, key: (n) => this.keyName(n) });
+    this.techPickers.push(p);
     return p.root;
   }
 
@@ -272,9 +280,8 @@ export class UI {
     return p;
   }
 
-  _pickMove(hero, variant) {
-    const moves = [0, 1, 2, 3, 4].map((h) => (h === hero ? variant : this.moveOf(h)));
-    this.settings.moves = moves;
+  _pickTech(hero, variant) {
+    this.settings.techs = [0, 1, 2, 3, 4].map((h) => (h === hero ? variant : this.techOf(h)));
     this._syncLoadout();
     // sans gestionnaire dédié dans le jeu, le choix est tout de même enregistré avec les réglages
     if (!this._emit('onSelectMove', hero, variant)) this._emit('onSettings', { ...this.settings });
@@ -282,7 +289,7 @@ export class UI {
 
   _syncLoadout() {
     for (const p of this.heroPickers) p.set(this.hero);
-    for (const p of this.movePickers) p.set(this.hero, this.moveOf(this.hero));
+    for (const p of this.techPickers) p.set(this.hero, this.techOf(this.hero));
   }
 
   _setWeapon(w) {
@@ -367,7 +374,7 @@ export class UI {
     this.soloWeapon = this._weaponPicker();
     this.soloOpts = new OptionsForm();
     r.party.append(this.soloOpts.root);
-    r.party.before(this._heroPicker(), this._movePicker(), this.soloWeapon.root);
+    r.party.before(this._heroPicker(), this._techPicker(), this.soloWeapon.root);
     this._bindName(r.name);
     r.back.addEventListener('click', () => this.showScreen('title'));
     r.range.addEventListener('click', () => {
@@ -403,7 +410,7 @@ export class UI {
     this.onlineWeapon = this._weaponPicker();
     this.onlineOpts = new OptionsForm({ compact: true });
     r.createCard.append(this.onlineOpts.root);
-    r.party.before(this._heroPicker(), this._movePicker(), this.onlineWeapon.root);
+    r.party.before(this._heroPicker(), this._techPicker(), this.onlineWeapon.root);
     this._bindName(r.name);
     r.back.addEventListener('click', () => this.showScreen('title'));
     r.code.addEventListener('input', () => {
@@ -487,7 +494,7 @@ export class UI {
     const r = this.lobbyR = refs(s);
     this.lobbyWeapon = this._weaponPicker((w) => this._emit('onSelectWeapon', w));
     this.lobbyOpts = new OptionsForm({ compact: true, onChange: (v) => this._emit('onLobbyOptions', v) });
-    r.loadout.append(this.lobbyWeapon.root, this._movePicker({ compact: true }));
+    r.loadout.append(this.lobbyWeapon.root, this._techPicker({ compact: true }));
     r.party.prepend(this.lobbyOpts.root);
     r.back.addEventListener('click', () => this._back());
     r.start.addEventListener('click', () => { this._lock(); this._emit('onStartOnline'); });
@@ -616,6 +623,7 @@ export class UI {
     if (!s) return;
     Object.assign(this.settings, s);
     this._fillSettings();
+    this._keysChanged();
     this._syncLoadout();
   }
 
@@ -658,12 +666,12 @@ export class UI {
     });
     this._renderKeyboardRows();
     r.panel1.append(this._keyList([
-      ['Se déplacer', ['Stick gauche']], ['Regarder', ['Stick droit']], ['Tirer', ['RT', 'R2']], ['Mouvement du poulpe', ['LT', 'L2', null, 'B', 'rond']],
-      ['Sauter, puis sauter en l’air', ['A', 'croix']], ['Grappin, maintenu', ['LB', 'L1', null, 'X', 'carré']], ['Scores', ['Affichage', 'Share']], ['Pause', ['Menu', 'Options']],
+      ['Se déplacer', ['Stick gauche']], ['Regarder', ['Stick droit']], ['Tirer', ['RT', 'R2']], ['Surf sur ton eau, maintenu', ['LB', 'L1']], ['Plongée dans ton eau, maintenue', ['B', 'rond']], ['Technique du poulpe', ['X', 'carré', null, 'RB', 'R1']],
+      ['Sauter ; grimper à un mur mouillé, maintenu', ['A', 'croix']], ['Balancier, maintenu', ['LT', 'L2']], ['Scores', ['Affichage', 'Share']], ['Pause', ['Menu', 'Options']],
     ], true));
     r.panel2.append(this._keyList([
-      ['Se déplacer', ['Glisse à gauche']], ['Regarder', ['Glisse à droite']], ['Tirer', ['Tir']], ['Mouvement du poulpe', ['Mouvement']],
-      ['Sauter, puis sauter en l’air', ['Saut']], ['Grappin, maintenu', ['Grappin']], ['Pause', ['Bouton en haut à droite']],
+      ['Se déplacer', ['Glisse à gauche']], ['Regarder', ['Glisse à droite']], ['Tirer', ['Tir']], ['Surf, plongée : un appui pour entrer, un autre pour sortir', ['Surf', null, 'Plongée']],
+      ['Technique du poulpe', ['Disque']], ['Sauter ; grimper à un mur mouillé, maintenu', ['Saut']], ['Balancier, maintenu', ['Corde']], ['Pause', ['Bouton en haut à droite']],
     ]));
     this._selectTab(0, false);
   }
@@ -683,9 +691,51 @@ export class UI {
     const detected = [k.KeyW, k.KeyA, k.KeyS, k.KeyD];
     this.ctrlR.panel0.replaceChildren(this._keyList([
       ['Se déplacer', detected.join('') === 'WASD' ? ['Z', 'Q', 'S', 'D', null, 'W', 'A', 'S', 'D'] : detected],
-      ['Regarder', ['Souris']], ['Tirer', ['Clic gauche']], ['Mouvement du poulpe', ['Maj']], ['Sauter, puis sauter en l’air', ['Espace']],
-      ['Grappin, maintenu', [k.KeyE, null, 'Clic droit']], ['Signaler une position', [k.KeyF]], ['Scores, maintenu', ['Tab']], ['Pause', ['Échap']],
+      ['Regarder', ['Souris']], ['Tirer, et laisser ton eau au sol et aux murs', ['Clic gauche']],
+      ['Surf sur ton eau, maintenu', { action: 'surf' }], ['Plongée dans ton eau, maintenue', { action: 'dive' }],
+      ['Sauter ; grimper à un mur mouillé, maintenu', { action: 'jump' }], ['Balancier, maintenu', ['Clic droit']],
+      ['Technique du poulpe', { action: 'tech' }], ['Signaler une position', { action: 'ping' }], ['Scores, maintenu', ['Tab']], ['Pause', ['Échap']],
     ]));
+    const foot = tpl('<div class="gp-remap"><p role="status">Clique sur une touche en couleur pour la changer.</p><button type="button" class="gp-btn gp-btn--sand">Touches d’origine</button></div>');
+    foot.querySelector('button').addEventListener('click', () => this._setKeys({ ...DEFAULT_KEYS }));
+    this.ctrlR.panel0.append(foot);
+    this.remapNote = foot.querySelector('p');
+  }
+
+  /** Attend la prochaine touche et l'affecte à l'action ; une touche déjà prise est échangée. */
+  _listenKey(action, button) {
+    this._stopListen?.();
+    const was = button.textContent;
+    button.textContent = 'Appuie…';
+    button.classList.add('is-listening');
+    const done = () => { removeEventListener('keydown', on, true); this._stopListen = null; button.textContent = was; button.classList.remove('is-listening'); };
+    const on = (e) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.repeat) return;
+      done();
+      if (e.code === 'Escape') return;
+      if (!e.code || RESERVED_KEYS.includes(e.code)) { this.remapNote.textContent = 'Cette touche est déjà réservée au jeu. Choisis-en une autre.'; return; }
+      const keys = cleanKeys(this.settings.keys), other = Object.keys(keys).find((n) => keys[n] === e.code);
+      if (other) keys[other] = keys[action];
+      keys[action] = e.code;
+      this._setKeys(keys);
+      this.ctrlR.panel0.querySelector(`[data-key="${action}"]`)?.focus({ preventScroll: true });
+    };
+    this._stopListen = done;
+    addEventListener('keydown', on, true);
+  }
+
+  _setKeys(keys) {
+    this.settings.keys = cleanKeys(keys);
+    this._emit('onSettings', { ...this.settings });
+    this._keysChanged();
+  }
+
+  _keysChanged() {
+    if (this.ctrlR) this._renderKeyboardRows();
+    for (const p of this.techPickers) p.labels();
+    this.hud.setKeys?.();
   }
 
   /** rows : [action, touches] ; null = « ou ». pairs : les touches vont par deux, bouton Xbox puis PlayStation. */
@@ -693,6 +743,17 @@ export class UI {
     const list = el('ul', 'gp-klist');
     for (const [label, keys] of rows) {
       const li = el('li'), box = el('span', 'gp-klist__k');
+      if (keys.action) {
+        const b = el('button', 'gp-key gp-key--set', this.keyName(keys.action));
+        b.type = 'button';
+        b.dataset.key = keys.action;
+        b.setAttribute('aria-label', `${label} : ${b.textContent}. Changer la touche`);
+        b.addEventListener('click', () => this._listenKey(keys.action, b));
+        box.append(b);
+        li.append(el('span', null, label), box);
+        list.append(li);
+        continue;
+      }
       for (let i = 0; i < keys.length; i++) {
         if (keys[i] === null) { box.append('ou'); continue; }
         const kb = el('kbd', 'gp-key', keys[i]);
