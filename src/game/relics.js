@@ -210,6 +210,8 @@ export function relic(id){
       }
     }
   };
-  g.userData={ink,muzzle:tip,animate,inkMats:[],grips:[{pos:new V(0,-.09,.025),axis:new V(0,1,-.28).normalize()}]};
+  // Secours si le modèle Blender manque : mêmes repères que fleet.marine().
+  const hold=(name,z,tilt)=>{const o=new T.Object3D();o.name=name;o.position.set(0,-.09,z);o.rotation.x=tilt;g.add(o);return o};
+  g.userData={ink,muzzle:tip,muzzles:[tip],gripRear:hold('gripRear',.025,-.27),gripFront:hold('gripFront',-.24,0),setPressure(){},animate,inkMats:[],grips:[{pos:new V(0,-.09,.025),axis:new V(0,1,-.28).normalize()}]};
   return g;
 }

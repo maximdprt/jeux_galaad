@@ -1,869 +1,419 @@
-import {marine,skin} from './fleet.js';
 import * as THREE from 'three';
-import { enamelTexture } from '../util/textures.js';
-const gunIds=[0,1,2,5,6,7,8,9,10];
+import { marine, skin } from './fleet.js';
 import { WEAPON_MESH_BY_TYPE, fitInstruments, batchWeapon, isArsenal } from './weaponMeshes.js';
-import { addRim } from '../render/shaderMods.js';
-import { tentacleSkinTexture } from '../util/textures.js';
+import { Bras, matieresBras } from './bras.js';
 
 /*
- * First-person viewmodel: the active ink blaster held by the player's right tentacle
- * (two spiral turns around the grip) and a free left tentacle (idle sway, grapple, reload).
- * Everything lives in its own scene / camera; the game renders it in a second pass.
- *
- * Spaces: camera at the origin looking down -Z. `root` (death drop) > `gun` (weapon rig, all the
- * springs) > weapon meshes. Both tentacle tubes are children of `root` and get their rings
- * rewritten every frame from a centre line (curve -> rings), so they follow the rig.
+ * Vue à la première personne : l'arme tenue par deux tentacules, dans sa propre scène (second passage de rendu).
+ * Caméra à l'origine, regard vers -Z. root > corps (chute au KO) > gun (ressorts) > arme ; les tentacules sont
+ * enfants de root et rejoignent chaque image les repères gripRear et gripFront de l'arme.
  */
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-const smooth = (a, b, v) => {
-  const t = clamp((v - a) / (b - a), 0, 1);
-  return t * t * (3 - 2 * t);
-};
+const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const damp = (lambda, dt) => 1 - Math.exp(-lambda * dt);
 
-// ---- layout (camera space, metres-ish) -------------------------------------------------------
-const WEAPON_SCALE = 0.6;
-const GUN_POS = new THREE.Vector3(0.27, -0.185, -0.47);
-const GUN_ROT = new THREE.Vector3(0.03, 0.03, 0.0); // pitch, yaw, roll: muzzle converges on the crosshair
-// per-weapon tweak of the rest pose (long harpoon sits a bit further back, fat bomber a bit lower)
-const GUN_OFFSET = [
-  new THREE.Vector3(0, 0, 0),
-  new THREE.Vector3(0.005, -0.012, 0.02),
-  new THREE.Vector3(-0.005, 0.0, 0.07),
-];
+const TYPES = [0, 1, 2, 5, 6, 7, 8, 9, 10];
+/*
+ * Pose et caractère de chaque arme.
+ * pos/rot/scale : repos, en espace caméra. queue : échelle de la queue ou de la crosse (0 = repliée hors champ).
+ * recul : [course en m, relevé en rad, pulsation, amortissement, coups] ; pic à environ 1/pulsation seconde.
+ */
+const POSES = {
+  0: { pos: [.3, -.247, -.5], rot: [.05, .1, -.05], scale: .55, queue: 0, recul: [.032, .13, 27, .72] },
+  1: { pos: [.33, -.23, -.52], rot: [.05, .13, -.04], scale: .55, queue: 0, recul: [.05, .15, 21, .66] },
+  2: { pos: [.29, -.243, -.5], rot: [.04, .20, 0], scale: .55, queue: 0, recul: [.062, .15, 19, .62] },
+  5: { pos: [.285, -.245, -.5], rot: [.04, .21, 0], scale: .57, queue: 0, recul: [.021, .045, 32, .78] },
+  6: { pos: [.29, -.278, -.52], rot: [.04, .21, 0], scale: .56, queue: 0, recul: [.075, .2, 17, .6] },
+  7: { pos: [.31, -.232, -.52], rot: [.04, .33, 0], scale: .56, queue: 0, recul: [.036, .1, 25, .68] },
+  8: { pos: [.285, -.243, -.5], rot: [.04, .21, 0], scale: .57, queue: 0, recul: [.026, .06, 30, .7] },
+  9: { pos: [.31, -.247, -.53], rot: [.04, .33, 0], scale: .55, queue: 0, recul: [.058, .15, 19, .62] },
+  10: { pos: [.285, -.285, -.51], rot: [.04, .21, 0], scale: .54, queue: 0, recul: [.024, .06, 34, .8, 3] },
+};
+const RAFALE = .075; // écart des trois tirs de l'Hippocampe (game.js)
 
-// Grip helix, in weapon-local units: centre of the grip box, range along its (tilted) axis, half-width.
-const GRIP_TILT = 0.25;
-const GRIPS = [
-  { cy: -0.1, cz: 0.02, h0: -0.105, h1: -0.012, r: 0.034 },
-  { cy: -0.16, cz: 0.0, h0: -0.115, h1: 0.0, r: 0.04 },
-  { cy: -0.12, cz: -0.02, h0: -0.1, h1: 0.012, r: 0.033 },
-];
-// Where the left tentacle "pours" ink during a reload (weapon-local).
-const RELOAD_PT = [
-  new THREE.Vector3(0, 0.235, -0.08),
-  new THREE.Vector3(0, 0.06, -0.53),
-  new THREE.Vector3(0, 0.14, -0.3),
-];
-const KICK = [
-  { z: 0.034, rot: 0.05, y: 0.004, flash: 0.17, light: 2.2, life: 0.06 },
-  { z: 0.085, rot: 0.15, y: 0.012, flash: 0.34, light: 4.0, life: 0.1 },
-  { z: 0.13, rot: 0.21, y: 0.016, flash: 0.26, light: 3.2, life: 0.08 },
-];
+// Ressorts : regard x/y, réception, recul (course, relevé, lacet), recul du pistolet gauche, bras retardé x/y
+const RX = 0, RY = 1, SOL = 2, REC = 3, REL = 4, LAC = 5, REC2 = 6, REL2 = 7, BX = 8, BY = 9, NB = 10;
 
-const HELIX_TURNS = 2.0;
-const HELIX_PHI0 = -0.75;
-const N_ARM = 14;
-const N_HELIX = 34;
-const N_LEFT = 30;
-const RING = 18;
-const SUCKER_V = 0.23; // centre of the sucker band of tentacleSkinTexture (canvas rows 0.68/0.86, flipped by flipY)
-
-const R_BASE = new THREE.Vector3(0.5, -0.6, 0.06);
-const L_IDLE = [
-  new THREE.Vector3(-0.66, -0.66, -0.16),
-  new THREE.Vector3(-0.53, -0.47, -0.4),
-  new THREE.Vector3(-0.45, -0.345, -0.6),
-  new THREE.Vector3(-0.39, -0.262, -0.72),
-  new THREE.Vector3(-0.33, -0.238, -0.75),
-  new THREE.Vector3(-0.305, -0.29, -0.715),
-];
-const GRAPPLE_FR = [0, 0.035, 0.1, 0.26, 0.56, 1];
-const GRAPPLE_LEN = 7;
-
-// spring slots
-const SX = 0, SY = 1, LAND = 2, RZ = 3, RROT = 4, RYAW = 5, GR = 6, N_SPR = 7;
-
-const _v1 = new THREE.Vector3();
-const _v2 = new THREE.Vector3();
-const _v3 = new THREE.Vector3();
-const _v4 = new THREE.Vector3();
-const _col = new THREE.Color();
-
-/** A tube whose rings are rebuilt every frame around a centre line P[i] with radius R[i]. */
-class TentacleTube {
-  constructor(n, ring, material) {
-    this.n = n;
-    this.ring = ring;
-    const row = ring + 1; // duplicated seam vertex so v wraps cleanly
-    const pos = new Float32Array(n * row * 3);
-    const nor = new Float32Array(n * row * 3);
-    const uv = new Float32Array(n * row * 2);
-    const idx = [];
-    for (let i = 0; i < n; i++) {
-      for (let k = 0; k < row; k++) {
-        const vi = i * row + k;
-        uv[vi * 2] = i / (n - 1);
-        uv[vi * 2 + 1] = k / ring;
-        if (i < n - 1 && k < ring) {
-          const a = vi, b = vi + 1, c = vi + row, d = vi + row + 1;
-          idx.push(a, b, c, b, d, c);
-        }
-      }
-    }
-    this.geo = new THREE.BufferGeometry();
-    this.posAttr = new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage);
-    this.norAttr = new THREE.BufferAttribute(nor, 3).setUsage(THREE.DynamicDrawUsage);
-    this.uvAttr = new THREE.BufferAttribute(uv, 2);
-    this.geo.setAttribute('position', this.posAttr);
-    this.geo.setAttribute('normal', this.norAttr);
-    this.geo.setAttribute('uv', this.uvAttr);
-    this.geo.setIndex(idx);
-    this.mesh = new THREE.Mesh(this.geo, material);
-    this.mesh.frustumCulled = false;
-    this.P = [];
-    this.T = [];
-    this.B = []; // "back" of the tentacle (skin side); suckers face -B
-    for (let i = 0; i < n; i++) {
-      this.P.push(new THREE.Vector3());
-      this.T.push(new THREE.Vector3(0, 0, -1));
-      this.B.push(new THREE.Vector3(0, 1, 0));
-    }
-    this.R = new Float32Array(n);
-    this.cs = new Float32Array(row);
-    this.sn = new Float32Array(row);
-    for (let k = 0; k < row; k++) {
-      const a = TAU * (k / ring - SUCKER_V) + Math.PI * 1.5;
-      this.cs[k] = Math.cos(a);
-      this.sn[k] = Math.sin(a);
-    }
-  }
-
-  /** Remap u so that texture detail follows arc position `f(i)` (0..1) instead of the ring index. */
-  setU(fn) {
-    const row = this.ring + 1;
-    const uv = this.uvAttr.array;
-    for (let i = 0; i < this.n; i++) {
-      const u = fn(i);
-      for (let k = 0; k < row; k++) uv[(i * row + k) * 2] = u;
-    }
-    this.uvAttr.needsUpdate = true;
-  }
-
-  computeTangents() {
-    const P = this.P, T = this.T, n = this.n;
-    for (let i = 0; i < n; i++) {
-      const a = P[i > 0 ? i - 1 : 0], b = P[i < n - 1 ? i + 1 : n - 1];
-      T[i].subVectors(b, a);
-      const l = T[i].length();
-      if (l > 1e-7) T[i].multiplyScalar(1 / l);
-      else T[i].set(0, 0, -1);
-    }
-  }
-
-  /** Parallel-transport B from ring `from` to ring `to` (either direction), adding `twist` rad per ring. */
-  transport(from, to, twist) {
-    const step = to > from ? 1 : -1;
-    const B = this.B, T = this.T;
-    const c = Math.cos(twist), s = Math.sin(twist);
-    for (let i = from + step; i !== to + step; i += step) {
-      const b = B[i], t = T[i];
-      b.copy(B[i - step]);
-      b.addScaledVector(t, -b.dot(t));
-      if (b.lengthSq() < 1e-10) b.set(0, 1, 0).addScaledVector(t, -t.y);
-      b.normalize();
-      if (twist !== 0) {
-        // rotate b around t
-        const x = t.y * b.z - t.z * b.y, y = t.z * b.x - t.x * b.z, z = t.x * b.y - t.y * b.x;
-        b.set(b.x * c + x * s, b.y * c + y * s, b.z * c + z * s);
-      }
-    }
-  }
-
-  write() {
-    const pos = this.posAttr.array, nor = this.norAttr.array;
-    const row = this.ring + 1;
-    const cs = this.cs, sn = this.sn;
-    let o = 0;
-    for (let i = 0; i < this.n; i++) {
-      const p = this.P[i], t = this.T[i], b = this.B[i];
-      let bx = b.x, by = b.y, bz = b.z;
-      const d = bx * t.x + by * t.y + bz * t.z;
-      bx -= t.x * d; by -= t.y * d; bz -= t.z * d;
-      let l = Math.sqrt(bx * bx + by * by + bz * bz);
-      if (l < 1e-6) { bx = 0; by = 1; bz = 0; l = 1; }
-      bx /= l; by /= l; bz /= l;
-      // n = b x t
-      const nx = by * t.z - bz * t.y, ny = bz * t.x - bx * t.z, nz = bx * t.y - by * t.x;
-      const r = this.R[i];
-      for (let k = 0; k < row; k++) {
-        const c = cs[k], s = sn[k];
-        const dx = nx * c + bx * s, dy = ny * c + by * s, dz = nz * c + bz * s;
-        pos[o] = p.x + dx * r; pos[o + 1] = p.y + dy * r; pos[o + 2] = p.z + dz * r;
-        nor[o] = dx; nor[o + 1] = dy; nor[o + 2] = dz;
-        o += 3;
-      }
-    }
-    this.posAttr.needsUpdate = true;
-    this.norAttr.needsUpdate = true;
-  }
-
-  dispose() {
-    this.geo.dispose();
-  }
-}
-
-function catmull(c, u, out) {
-  const last = c.length - 1;
-  let k = Math.floor(u);
-  if (k >= last) k = last - 1;
-  const t = u - k;
-  const p0 = c[k > 0 ? k - 1 : 0], p1 = c[k], p2 = c[k + 1], p3 = c[k + 2 <= last ? k + 2 : last];
-  const t2 = t * t, t3 = t2 * t;
-  const a = -0.5 * t3 + t2 - 0.5 * t;
-  const b = 1.5 * t3 - 2.5 * t2 + 1;
-  const d = -1.5 * t3 + 2 * t2 + 0.5 * t;
-  const e = 0.5 * t3 - 0.5 * t2;
-  out.set(
-    p0.x * a + p1.x * b + p2.x * d + p3.x * e,
-    p0.y * a + p1.y * b + p2.y * d + p3.y * e,
-    p0.z * a + p1.z * b + p2.z * d + p3.z * e
-  );
-  return out;
-}
-
-function toHexString(c) {
-  return '#' + _col.set(c).getHexString();
-}
+const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion();
 
 export class Viewmodel {
   constructor() {
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(68, 16 / 9, 0.01, 20);
-    this.camera.position.set(0, 0, 0);
-    this.aspect = 16 / 9;
-    this.ax = 1;
-
-    // ---- lights: cold abyss hemisphere, light warm key, cyan rim from behind
-    this.hemi = new THREE.HemisphereLight(0x86e2ff, 0x16305c, 1.6);
-    this.scene.add(this.hemi);
-    this.key = new THREE.DirectionalLight(0xffe2bd, 2.2);
-    this.key.position.set(-0.55, 1.5, 0.9);
-    this.scene.add(this.key);
-    this.rim = new THREE.DirectionalLight(0x4fe6ff, 2.1);
-    this.rim.position.set(-1.0, 0.55, -1.4);
-    this.scene.add(this.rim);
-    // weak cool fill from the camera side so faces turned toward the player never go black
-    this.fill = new THREE.DirectionalLight(0xa8e0ff, 0.85);
-    this.fill.position.set(-0.3, 0.2, 1);
-    this.scene.add(this.fill);
-    this.scene.environmentIntensity = 0.75;
+    this.camera = new THREE.PerspectiveCamera(68, 16 / 9, .01, 20);
+    this.scene.add(new THREE.HemisphereLight(0xa9e6ff, 0x1b3a66, 1.35));
+    this._lampe(0xfff0d8, 2.7, -.55, 1.5, .9);  // clé chaude
+    this._lampe(0x4fe6ff, 2.2, -1, .55, -1.4);  // contre-jour cyan
+    this._lampe(0xcfeaff, .8, .3, .1, 1);       // débouchage côté joueur
+    this.scene.environmentIntensity = .75;
 
     this.root = new THREE.Group();
-    this.scene.add(this.root);
+    this.corps = new THREE.Group();
     this.gun = new THREE.Group();
-    this.root.add(this.gun);
+    this.scene.add(this.root);
+    this.root.add(this.corps);
+    this.corps.add(this.gun);
 
-    // ---- tentacles
-    this.color = '#ff6b55';
-    this.glowU = { uVmGlow: { value: 0 }, uVmGlowColor: { value: new THREE.Color(0x8ff4ff) } };
-    this.tentMat = this._makeTentacleMaterial(this.color);
-    this.right = new TentacleTube(N_ARM + N_HELIX, RING, this.tentMat);
-    this.left = new TentacleTube(N_LEFT, RING, this.tentMat);
-    // the arm takes the first 42 % of the skin, the coil the rest (suckers shrink toward the tip)
-    this.right.setU((i) => (i < N_ARM ? (i / N_ARM) * 0.42 : 0.42 + ((i - N_ARM) / (N_HELIX - 1)) * 0.58));
-    this.root.add(this.right.mesh, this.left.mesh);
-    this.lc = [];
-    for (let j = 0; j < 6; j++) this.lc.push(new THREE.Vector3());
+    this.color = '#ff7418';
+    this.mat = matieresBras(this.color);
+    this.droit = new Bras(this.mat, 1);
+    this.gauche = new Bras(this.mat, -1);
+    this.root.add(this.droit.groupe, this.gauche.groupe);
+    const prise = () => ({ epaule: new THREE.Vector3(), sortie: new THREE.Vector3(), centre: new THREE.Vector3(), axe: new THREE.Vector3(0, 1, 0),
+      rayon: .03, hauteur: .03, tours: 1.3, serrage: 1, presse: 0, t: 0, gros: .056, moyen: .031, fin: .009 });
+    this.priseD = prise();
+    this.priseG = prise();
+    this.lueur = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), new THREE.MeshBasicMaterial({ color: 0x9ff4ff, transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.lueur.visible = false;
+    this.corps.add(this.lueur);
+
+    // ---- état
+    this.weapons = [];
+    this.weaponIndex = this.shown = 0;
+    this.charge = 0;       // écrit par game.js
+    this.alt = true;       // Dauphins : true = le prochain tir part à droite
+    this.x = new Float32Array(NB);
+    this.v = new Float32Array(NB);
+    this.t = 0;
+    this.phase = 0;        // balancement, avance avec la distance parcourue
+    this.allure = 0;
+    this.auSol = true;
+    this.air = 0;
+    this.mort = 0;
+    this.visee = 0;
+    this.elan = 0;         // mouvement Shift en cours
+    this.elanCote = 0;
+    this.switchT = 1;
+    this.niveau = 1;
+    this.recharge = 0;     // 0 garde-main .. 1 tentacule avant sur la soupape
+    this.aSec = false;
+    this.valve = 0;
+    this.pulse = 0;
+    this.detente = 0;
+    this.rafale = 0;
+    this.rafaleT = 0;
+    this.depuisTir = 9;
+    this.grappin = 'idle';
+    this.tendu = 0;
     this.grDir = new THREE.Vector3(0, 0, -1);
 
-
-    // ---- state
-    this.weapons = [];
-    this.charge = 0;
-    this.weaponIndex = 0; // requested
-    this.shown = 0; // currently displayed
-    this.sp = new Float32Array(N_SPR); // spring positions
-    this.sv = new Float32Array(N_SPR); // spring velocities
-    this.t = 0;
-    this.bobPhase = 0;
-    this.speedS = 0;
-    this.deadK = 0;
-    this.switchT = 1; // 0..1 progress, 1 = done
-    this.reloadT = -1;
-    this.reloadDur = 1;
-    this.inkPulse = 0;
-    this.boltT = 1; // 0 hidden .. 1 seated
-    this.boltDelay = 0;
-    this.grState = 'idle';
-    this.grT = 0;
-    this.tremble = 0;
-    this.glow = 0;
-
-    this._buildWeapons();
-    this.setAspect(this.aspect);
+    this._ensureWeapon(0);
+    this.weapons[0].mesh.visible = true;
+    this.setAspect(16 / 9);
     this.update(0, null);
   }
 
-  // ------------------------------------------------------------------------------------ setup
-  _makeTentacleMaterial(color) {
-    const mat = addRim(
-      new THREE.MeshPhysicalMaterial({
-        map: tentacleSkinTexture(color),
-        roughness: .23,
-        clearcoat: 0.85,
-        clearcoatRoughness: .11,
-        sheen: 0.5,
-        sheenColor: new THREE.Color(color).offsetHSL(0.02, 0, 0.2),
-        envMapIntensity: 1.0,
-      }),
-      new THREE.Color(color).offsetHSL(0.02, 0.1, 0.1),
-      2.4,
-      0.5
-    );
-    // faint bioluminescent suckers (driven by inkFrac)
-    const rimCompile = mat.onBeforeCompile;
-    const glowU = this.glowU;
-    mat.onBeforeCompile = (shader, renderer) => {
-      rimCompile(shader, renderer);
-      shader.uniforms.uVmGlow = glowU.uVmGlow;
-      shader.uniforms.uVmGlowColor = glowU.uVmGlowColor;
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float uVmGlow;\nuniform vec3 uVmGlowColor;')
-        .replace(
-          '#include <emissivemap_fragment>',
-          `#include <emissivemap_fragment>
-          #ifdef USE_MAP
-          {
-            float gv = 1.0 - fract(vMapUv.y);
-            float band = smoothstep(0.58, 0.66, gv) * (1.0 - smoothstep(0.92, 0.99, gv));
-            vec3 sc = sampledDiffuseColor.rgb;
-            float sat = max(sc.r, max(sc.g, sc.b)) - min(sc.r, min(sc.g, sc.b));
-            float cup = smoothstep(0.10, 0.32, sat);
-            totalEmissiveRadiance += uVmGlowColor * band * (0.12 + cup) * uVmGlow;
-          }
-          #endif`
-        );
-    };
-    mat.customProgramCacheKey = () => 'rim-vmglow';
-    return mat;
+  _lampe(color, intensity, x, y, z) {
+    const l = new THREE.DirectionalLight(color, intensity);
+    l.position.set(x, y, z);
+    this.scene.add(l);
   }
 
-  _buildWeapons() {
-    for (const w of this.weapons) {
-      if(!w) continue;
-      this.gun.remove(w.mesh);
-      if(w.mesh.userData.marine)w.ink.geometry.dispose();else w.mesh.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
-      for (const m of w.mats) m.dispose();
-    }
-    this.weapons = new Array(gunIds.length);
-    this._ensureWeapon(this.shown);
-    this._ensureWeapon(this.weaponIndex);
-    this.weapons[this.shown].mesh.visible=true;
-
-  }
-
+  // ------------------------------------------------------------------------------------ armes
   _ensureWeapon(slot) {
-    const old=this.weapons[slot];
-    if(old){
-      if(!old.mesh.userData.marine||old.mesh.userData.skin===skin(gunIds[slot]))return;
-      old.mesh.removeFromParent();old.ink.geometry.dispose();old.mats.forEach(m=>m.dispose());
+    const type = TYPES[slot], n = skin(type), old = this.weapons[slot];
+    if (old) {
+      if (!old.mesh.userData.marine || old.mesh.userData.skin === n) return;
+      this._jeter(old);
     }
-    const i=gunIds[slot], ink=new THREE.Color(this.color);
-      const mesh = marine(i,skin(i),true)||WEAPON_MESH_BY_TYPE[i](ink.clone(), skin(i), { fp: true });
-      if(i<7&&!mesh.userData.marine&&!isArsenal(i))fitInstruments(mesh,i);
+    let mesh = marine(type, n, true);
+    if (!mesh) { // modèle Blender absent, ou ?ancien=1 : arme procédurale, repères déduits de ses prises
+      mesh = WEAPON_MESH_BY_TYPE[type](new THREE.Color(this.color), n, { fp: true });
+      if (type < 7 && !isArsenal(type)) fitInstruments(mesh, type);
       batchWeapon(mesh);
-      mesh.scale.setScalar(WEAPON_SCALE);
-      // private, wetter copies of the shared materials (this scene has its own lights)
-      const map = new Map();
-      mesh.traverse((o) => {
-        if (!o.isMesh) return;
-        let m = map.get(o.material);
-        if (!m) {
-          const src = o.material;
-          if (src.isMeshPhysicalMaterial) {
-            m = src.clone();
-            if (!src.transparent) {
-              m.clearcoat = Math.max(src.clearcoat, 0.9);
-              m.clearcoatRoughness = Math.min(src.clearcoatRoughness, 0.14);
-            }
-          } else if (src.isMeshStandardMaterial) {
-            m = new THREE.MeshPhysicalMaterial({
-              color: src.color, roughness: src.roughness, metalness: src.metalness,
-              emissive:src.emissive,emissiveIntensity:src.emissiveIntensity,
-              transparent:src.transparent,opacity:src.opacity,side:src.side,depthWrite:!src.transparent,
-              clearcoat: 0.6, clearcoatRoughness: 0.2,
-            });
-            if (m.metalness > 0.6) m.metalness = 0.6; // brass keeps its warm tint under the blue IBL
-          } else m = src.clone();
-          // the hull is very dark navy: lift it a touch so the gun reads against deep water
-          if (m.emissive && !m.transparent && m.emissiveIntensity * (m.emissive.r + m.emissive.g + m.emissive.b) < 0.01) m.color.offsetHSL(0, 0, 0.03);
-          if(m.isMeshPhysicalMaterial && !m.transparent && !m.map && m.metalness>.12){
-            m.map=enamelTexture();
-            m.roughness=Math.min(.29,m.roughness);
-            m.clearcoat=.95;
-            m.clearcoatRoughness=.115;
-          }
-          m.envMapIntensity = 1.26;
-          map.set(src, m);
-        }
-        o.material = m;
-        o.castShadow = false;
-        o.receiveShadow = false;
-      });
-      mesh.visible = slot===this.shown;
-      this.gun.add(mesh);
       const ud = mesh.userData;
-      const bolt = ud.bolt || null;
-      this.weapons[slot]={
-        mesh,
-        mats: [...map.values()],
-        muzzle: ud.muzzle,
-        ink: ud.ink,
-        inkY: ud.ink.position.y,
-        inkScale: ud.ink.scale.clone(),
-        inkR: ud.ink.geometry.parameters && ud.ink.geometry.parameters.radius ? ud.ink.geometry.parameters.radius : 0.08,
-        bolt,
-        boltZ: bolt ? bolt.map((b) => b.position.z) : null,
-      };
+      for (const [nom, g] of [['gripRear', ud.grips?.[0]], ['gripFront', ud.grips?.[1]]]) if (g && !ud[nom]) {
+        const o = ud[nom] = new THREE.Object3D();
+        o.position.copy(g.pos); o.quaternion.setFromUnitVectors(_v.set(0, 1, 0), g.axis); o.userData.rayon = .045;
+        mesh.add(o);
+      }
+    }
+    const pose = POSES[type], ud = mesh.userData;
+    mesh.scale.setScalar(pose.scale);
+    mesh.visible = slot === this.shown;
+    if (ud.guns) for (const g of ud.guns) if (g.parts.Queue) { g.parts.Queue.visible = pose.queue > 0; g.parts.Queue.scale.setScalar(pose.queue || 1); }
+    this.gun.add(mesh);
+    const muzzles = ud.muzzles || [ud.muzzle];
+    this.weapons[slot] = { mesh, type, pose, muzzles, muzzle: muzzles[0], ink: ud.ink };
+  }
+
+  _jeter(w) {
+    w.mesh.removeFromParent();
+    const ud = w.mesh.userData;
+    if (ud.marine) for (const m of ud.ownMats) m.dispose(); // géométries partagées avec les autres poulpes
+    else w.mesh.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
   }
 
   setAspect(aspect) {
     this.aspect = aspect > 0 ? aspect : 16 / 9;
     this.camera.aspect = this.aspect;
     this.camera.updateProjectionMatrix();
-    // keep the gun inside the frame on narrow screens
-    this.ax = clamp(this.aspect / (16 / 9), 0.5, 1.12);
+    this.ax = clamp(this.aspect / (16 / 9), .5, 1.12); // garde l'arme dans le cadre des écrans étroits
   }
 
-  setEnvironment(texture) {
-    this.scene.environment = texture || null;
-  }
+  setEnvironment(texture) { this.scene.environment = texture || null; }
 
-  setPilot(color){
-    this.tentMat.map=tentacleSkinTexture(color);
-    this.tentMat.sheenColor.set(color);
-    this.tentMat.userData.rim.uRimColor.value.set(color);
-  }
-  setColor(hex) {
-    const c = toHexString(hex);
-    if (c === this.color && this.weapons.length) return;
-    this.color = c;
-    this.tentMat.map = tentacleSkinTexture(c);
-    this.tentMat.sheenColor.set(c).offsetHSL(0.02, 0, 0.2);
-    this.tentMat.userData.rim.uRimColor.value.set(c).offsetHSL(0.02, 0.1, 0.1);
-    this.tentMat.needsUpdate = true;
-    this._buildWeapons();
-  }
+  /** Couleur du héros : celle des tentacules. */
+  setPilot(color) { this.mat.teindre('#' + new THREE.Color(color).getHexString()); }
+  /** Couleur d'équipe : ne sert qu'aux armes procédurales de repli. */
+  setColor(hex) { this.color = '#' + new THREE.Color(hex).getHexString(); }
 
-  /** Skin (0 A, 1 B, 2 C) de l'arme d'un type ; reconstruit seulement l'arme concernée. */
   /** Skin (0 A, 1 B, 2 C) : _ensureWeapon relit fleet.skin() et reconstruit l'arme si besoin. */
   setSkin(type) {
-    const slot = gunIds.indexOf(type);
-    if (slot < 0 || !this.weapons[slot]) return;
-    const vis = this.weapons[slot].mesh.visible;
+    const slot = TYPES.indexOf(type);
+    if (slot >= 0 && this.weapons[slot]) this._ensureWeapon(slot);
+  }
+
+  setWeapon(type) {
+    const slot = Math.max(0, TYPES.indexOf(type));
     this._ensureWeapon(slot);
-    this.weapons[slot].mesh.visible = vis;
+    if (slot === this.weaponIndex) return;
+    this.weaponIndex = slot;
+    // repart d'où en est l'arme si un changement est déjà en cours
+    if (this.switchT >= 1) this.switchT = 0;
+    else if (this.switchT > .5) this.switchT = 1 - this.switchT;
   }
 
   // ---------------------------------------------------------------------------------- actions
-  setWeapon(index) {
-    index = gunIds.indexOf(index); if (index < 0) index = 0;
-    this._ensureWeapon(index);
-    if (index === this.weaponIndex) return;
-    this.weaponIndex = index;
-    // restart the lower/raise from wherever the gun currently is
-    if (this.switchT >= 1) this.switchT = 0;
-    else if (this.switchT > 0.5) this.switchT = 1 - this.switchT;
-    this.reloadT = -1;
+  fire() {
+    const w = this.weapons[this.shown];
+    this.depuisTir = 0;
+    this.pulse = 1;
+    this.detente = 1;
+    const droite = !w.mesh.userData.pistolets || this.alt;
+    this._impulsion(w.pose.recul, droite);
+    if (w.mesh.userData.pistolets) { this.alt = !this.alt; w.muzzle = w.muzzles[this.alt ? 0 : 1]; }
+    this.rafale = (w.pose.recul[4] || 1) - 1;
+    this.rafaleT = RAFALE;
   }
 
-  fire(index) {
-    const i = index === undefined ? this.shown : clamp(index | 0, 0, this.weapons.length - 1);
-    if (i !== this.shown) return; // mid-swap: nothing in hand to kick
-    const k = KICK[i] || KICK[0];
-    const sp = this.sp, sv = this.sv;
-    sp[RZ] = Math.min(sp[RZ] + k.z, k.z * 1.7);
-    sp[RROT] = Math.min(sp[RROT] + k.rot, k.rot * 1.6);
-    sv[RZ] = k.z * 3;
-    sv[RROT] = k.rot * 2;
-    sv[RYAW] += (Math.random() - 0.5) * k.rot * 9;
-    sv[LAND] -= k.y * 30;
-    this.inkPulse = 1;
-    const w = this.weapons[i];
-    if(i===0&&w.mesh.userData.marine)this.alt=!this.alt;
-    const ud = w.mesh.userData;
-    if (ud.dual && ud.parts) {
-      // arsenal procédural de repli : Dauphins alternent, chaque pistolet recule à son tour
-      this.dualSide = 1 - (this.dualSide || 0);
-      ud.parts[this.dualSide].position.z = 0.07;
-    }
-    if (ud.spin) this.spinV = Math.min(28, (this.spinV || 0) + 9);
-    if (w.bolt) {
-      this.boltT = 0;
-      this.boltDelay = 0.42;
-    }
+  /** Pousse le ressort jusqu'à une course donnée ; un tir suivant remplace l'élan, il ne s'y ajoute pas. */
+  _impulsion([course, releve, w], droite) {
+    const v = this.v, k = w * Math.E * .82, i = droite ? 0 : REC2 - REC;
+    v[REC + i] = Math.max(v[REC + i], course * k);
+    v[REL + i] = Math.max(v[REL + i], releve * k);
+    v[LAC] = (Math.random() - .5) * releve * k * .5;
+    v[BY] += releve * 1.2;
   }
 
-  reload(duration) {
-    this.reloadDur = Math.max(0.15, duration || 1);
-    this.reloadT = 0;
-  }
+  reload() { this.aSec = true; }
 
-  setGrapple(state) {
-    if (state === this.grState) return;
-    if (state === 'shoot') this.grT = 0;
-    this.grState = state;
-  }
+  setGrapple(state) { this.grappin = state; }
+  /** Direction de l'ancre en espace caméra (droit devant par défaut). */
+  setGrappleDir(x, y, z) { this.grDir.set(x, y, Math.min(z, -.2)).normalize(); }
 
-  /** Optional: camera-space direction of the grapple anchor (default straight ahead). */
-  setGrappleDir(x, y, z) {
-    this.grDir.set(x, y, z);
-    if (this.grDir.lengthSq() < 1e-8) this.grDir.set(0, 0, -1);
-    this.grDir.normalize();
-    if (this.grDir.z > -0.2) this.grDir.set(this.grDir.x, this.grDir.y, -0.2).normalize();
+  /**
+   * Bouche du canon en coordonnées monde, ramenée au champ de vision de la caméra de jeu.
+   * main : 0 droite, 1 gauche (Dauphins) ; absent = la bouche du prochain tir.
+   */
+  muzzleWorld(camera, out, main) {
+    const w = this.weapons[this.shown], m = main === undefined ? w.muzzle : w.muzzles[main] || w.muzzle;
+    m.getWorldPosition(out);
+    const k = Math.tan(camera.fov * Math.PI / 360) / Math.tan(this.camera.fov * Math.PI / 360);
+    out.x *= k; out.y *= k;
+    return out.applyQuaternion(camera.quaternion).add(camera.position);
   }
 
   // ----------------------------------------------------------------------------------- update
-  _spring(i, K, C, dt) {
-    const sp = this.sp, sv = this.sv;
-    sv[i] += (-K * sp[i] - C * sv[i]) * dt;
-    sp[i] += sv[i] * dt;
+  /** Ressort amorti résolu exactement : stable et sans dérive à toute cadence d'image. */
+  _ressort(i, w, z, dt, but = 0) {
+    const x = this.x[i] - but, v = this.v[i], wd = w * Math.sqrt(1 - z * z), e = Math.exp(-z * w * dt);
+    const c = Math.cos(wd * dt), s = Math.sin(wd * dt), k = (v + z * w * x) / wd;
+    this.x[i] = but + e * (x * c + k * s);
+    this.v[i] = e * (v * c - (z * w * k + x * wd) * s);
   }
 
+  /**
+   * @param s { lookDX, lookDY, speed 0..1, grounded, landed, dead, pressure 0..1 (sinon inkFrac), aiming, move }
+   */
   update(dt, s) {
-    const cw = this.weapons[this.shown], cud = cw && cw.mesh.userData;
-    if (cud?.parts) for (const p of cud.parts) p.position.z *= Math.exp(-16 * dt);
-    if (cud?.spin) {
-      this.spinV = (this.spinV || 0) * Math.exp(-3 * dt);
-      cud.spin.rotation.z += this.spinV * dt;
-    }
-    dt = dt > 0.05 ? 0.05 : dt > 0 ? dt : 0;
-    const lookDX = s ? s.lookDX || 0 : 0;
-    const lookDY = s ? s.lookDY || 0 : 0;
-    const speed = s ? clamp(s.speed || 0, 0, 1) : 0;
-    const grounded = s ? !!s.grounded : true;
-    const landed = s ? s.landed || 0 : 0;
-    const dead = s ? !!s.dead : false;
-    const ammoFrac = s && s.ammoFrac !== undefined ? clamp(s.ammoFrac, 0, 1) : 1;
-    const inkFrac = s && s.inkFrac !== undefined ? clamp(s.inkFrac, 0, 1) : 0;
-    this.t += dt;
-    const t = this.t;
-    const sp = this.sp, sv = this.sv;
+    dt = dt > .05 ? .05 : dt > 0 ? dt : 0;
+    s ||= REPOS;
+    const { x, v } = this, t = this.t += dt;
+    const sol = !!s.grounded, vitesse = clamp(s.speed || 0, 0, 1);
 
-    // ---- springs: look inertia, landing, recoil
-    sv[SX] -= clamp(lookDX, -120, 120) * 0.0042;
-    sv[SY] += clamp(lookDY, -120, 120) * 0.0042;
-    if (landed > 0) sv[LAND] -= clamp(landed * 0.07, 0.25, 1.3);
-    // two substeps keep the stiff springs stable at low frame rates
-    const h = dt * 0.5;
-    for (let n = 0; n < 2; n++) {
-      this._spring(SX, 95, 13, h);
-      this._spring(SY, 95, 13, h);
-      this._spring(LAND, 170, 13, h);
-      this._spring(RZ, 250, 17, h);
-      this._spring(RROT, 230, 15, h);
-      this._spring(RYAW, 200, 16, h);
-    }
-    sp[SX] = clamp(sp[SX], -0.055, 0.055);
-    sp[SY] = clamp(sp[SY], -0.045, 0.045);
-    sp[LAND] = clamp(sp[LAND], -0.12, 0.05);
+    // ---- regard, sauts, réceptions
+    v[RX] -= clamp(s.lookDX || 0, -90, 90) * .0042;
+    v[RY] += clamp(s.lookDY || 0, -90, 90) * .0042;
+    if (this.auSol && !sol) v[SOL] -= .32;                       // l'arme s'écrase au départ du saut
+    if (s.landed > 0) v[SOL] -= clamp(s.landed * .075, .3, 1.25); // et encaisse la réception
+    this.auSol = sol;
+    this.air += ((sol ? 0 : 1) - this.air) * damp(5, dt);
+    this._ressort(RX, 10.5, .62, dt);
+    this._ressort(RY, 10.5, .62, dt);
+    this._ressort(SOL, 14, .5, dt);
+    x[RX] = clamp(x[RX], -.05, .05);
+    x[RY] = clamp(x[RY], -.035, .03);
+    x[SOL] = clamp(x[SOL], -.085, .03);
 
-    // ---- run bob (lying figure-eight) and breathing
-    this.speedS += ((grounded ? speed : 0) - this.speedS) * damp(9, dt);
-    this.bobPhase += dt * (4.5 + this.speedS * 7.5) * (this.speedS > 0.02 ? 1 : 0);
-    const bp = this.bobPhase;
-    const bobX = Math.sin(bp) * 0.017 * this.speedS;
-    const bobY = Math.sin(bp * 2) * 0.0095 * this.speedS;
-    const breath = Math.sin(t * 1.7);
-    const breath2 = Math.sin(t * 1.1 + 0.8);
-
-    // ---- weapon swap: lower, exchange at mid-course, raise
-    let sw = 0;
+    // ---- changement d'arme : baisse, échange hors champ, remonte
+    let range = 0;
     if (this.switchT < 1) {
-      this.switchT = Math.min(1, this.switchT + dt / 0.35);
-      if (this.switchT >= 0.5 && this.shown !== this.weaponIndex) {
+      this.switchT = Math.min(1, this.switchT + dt / .36);
+      if (this.switchT >= .5 && this.shown !== this.weaponIndex) {
         this.weapons[this.shown].mesh.visible = false;
         this.shown = this.weaponIndex;
         this.weapons[this.shown].mesh.visible = true;
-        this.boltT = 1;
-        sp[RZ] = sp[RROT] = sv[RZ] = sv[RROT] = 0;
+        x[REC] = x[REL] = v[REC] = v[REL] = x[REC2] = x[REL2] = v[REC2] = v[REL2] = 0;
+        this.alt = true;
+        this.weapons[this.shown].muzzle = this.weapons[this.shown].muzzles[0];
+        this.aSec = false;
       }
       const p = this.switchT;
-      sw = p < 0.5 ? smooth(0, 0.5, p) : 1 - smooth(0.5, 1, p);
-      if (p > 0.5) sw -= Math.sin((p - 0.5) * TAU) * 0.06 * (1 - p) * 4; // tiny overshoot on the way up
+      range = p < .5 ? smooth(0, .5, p) : 1 - smooth(.5, .92, p);
+      if (p > .6) range -= Math.sin((p - .6) / .4 * Math.PI) * .05; // léger dépassement à l'arrivée
     }
-    const wi = this.shown;
-    const w = this.weapons[wi];
-    const parts = w.mesh.userData;
-    if(parts.animate)parts.animate(dt,t,this.charge,this.inkPulse);
-    if(parts.needle)parts.needle.rotation.z = 2.23 - 4.46 * ammoFrac;
-    if (parts.drum) parts.drum.rotation.x -= dt * (3 + 15 * speed + 18 * this.inkPulse);
-    if (parts.chargeInk) {
-      parts.chargeInk.scale.y = .05 + .95 * this.charge;
-      parts.glow.visible = this.charge > .12;
-    }
+    const w = this.weapons[this.shown], ud = w.mesh.userData, pose = w.pose, duo = !!ud.pistolets;
 
-    // ---- reload envelope
-    let rl = 0, pump = 0, rp = 0;
-    if (this.reloadT >= 0) {
-      this.reloadT += dt;
-      rp = this.reloadT / this.reloadDur;
-      if (rp >= 1) {
-        this.reloadT = -1;
-        rp = 0;
-        if (w.bolt && this.boltT < 1 && this.boltDelay > 0) this.boltDelay = 0;
-      } else {
-        rl = smooth(0, 0.2, rp) * (1 - smooth(0.8, 1, rp));
-        const pp = (rp - 0.24) / 0.52;
-        if (pp > 0 && pp < 1) {
-          const ph = pp * 3;
-          const f = ph - Math.floor(ph);
-          pump = Math.sin(f * Math.PI);
-          pump *= pump;
-          if (f < 0.5 && f + (dt / this.reloadDur / 0.52) * 3 >= 0.5) this.inkPulse = 0.8;
-        }
-      }
+    // ---- recul
+    if (this.rafale > 0 && (this.rafaleT -= dt) <= 0) {
+      this.rafale--; this.rafaleT += RAFALE; this.pulse = 1;
+      this._impulsion(pose.recul, true);
+    }
+    const [, , rw, rz] = pose.recul;
+    this._ressort(REC, rw, rz, dt); this._ressort(REL, rw * .86, rz, dt); this._ressort(LAC, rw * .8, .8, dt);
+    if (duo) { this._ressort(REC2, rw, rz, dt); this._ressort(REL2, rw * .86, rz, dt); }
+    this.pulse = Math.max(0, this.pulse - dt * 7);
+    this.depuisTir += dt;
+    this.detente += ((this.depuisTir < .09 || this.charge > .02 ? 1 : 0) - this.detente) * damp(this.depuisTir < .09 ? 60 : 16, dt);
+
+    // ---- pression d'eau : niveau, manque, recharge à la soupape
+    const pression = clamp(s.pressure ?? s.inkFrac ?? 1, 0, 1), monte = pression > this.niveau + .0005;
+    this.niveau += (pression - this.niveau) * damp(monte ? 9 : 16, dt);
+    if (pression < .1) this.aSec = true;
+    else if (pression > .72 || (this.depuisTir < .1 && pression > .2)) this.aSec = false;
+    this.recharge += ((this.aSec ? 1 : 0) - this.recharge) * damp(this.aSec ? 7 : 9, dt);
+    const main = this.recharge * (1 - range);
+    this.valve += ((this.aSec ? (monte ? .55 + .45 * Math.sin(t * 17) : 1) : this.pulse * .3) - this.valve) * damp(18, dt);
+    ud.setPressure?.(.03 + this.niveau * .97);
+    ud.animate?.(dt, t, this.charge, this.pulse, -x[RX] * 9 + v[REC] * .25);
+    if (ud.guns) for (const g of ud.guns) {
+      const c = g.parts.Soupape;
+      if (!c) continue;
+      c.position.y = c.userData.pivot[1] + this.valve * .02;
+      c.rotation.y += dt * main * (monte ? 11 : 3);
     }
 
-    // ---- death drop
-    this.deadK += ((dead ? 1 : 0) - this.deadK) * damp(dead ? 3.5 : 8, dt);
-    const dk = this.deadK;
-    this.root.position.set(0, -0.5 * dk, 0.08 * dk);
-    this.root.rotation.set(-0.62 * dk, 0, -0.22 * dk);
-    this.root.visible = dk < 0.985;
+    // ---- balancement, posé sur la distance parcourue (une foulée = 3,7 m)
+    this.allure += ((sol ? vitesse : 0) - this.allure) * damp(9, dt);
+    this.phase += this.allure * 7.8 * dt * TAU / 3.74;
+    const calme = 1 - this.visee * .75, a = this.allure * calme;
+    const bobX = Math.sin(this.phase) * .013 * a, bobY = -Math.abs(Math.cos(this.phase)) * .013 * a + .006 * a;
+    const souffle = Math.sin(t * 1.7) * .0032 * calme, souffle2 = Math.sin(t * 1.1 + .8) * .0018 * calme;
 
-    // ---- gun rig transform
-    const g = this.gun;
-    const off = GUN_OFFSET[wi] || GUN_OFFSET[0];
-    const relicYaw=parts.marine?(wi===0?0:.24):wi>=5?.28:0;
+    // ---- viser (140 ms), mouvement Shift
+    const but = s.aiming ? 1 : 0;
+    this.visee += clamp(but - this.visee, -dt / .14, dt / .14);
+    const vis = this.visee * this.visee * (3 - 2 * this.visee);
+    const m = s.move, actif = m && m.id != null;
+    this.elan += ((actif ? 1 : 0) - this.elan) * damp(actif ? 22 : 9, dt);
+    if (actif) this.elanCote += ((m.side || 0) - this.elanCote) * damp(20, dt);
+    const el = this.elan, tour = actif ? Math.sin(clamp(m.t || 0, 0, 1) * Math.PI) : 0, cote = this.elanCote * el;
+
+    // ---- KO
+    this.mort += ((s.dead ? 1 : 0) - this.mort) * damp(s.dead ? 5 : 8, dt);
+    const k = this.mort;
+    this.corps.position.set(0, -.5 * k, .08 * k);
+    this.corps.rotation.set(-.62 * k, 0, -.22 * k);
+    this.root.visible = k < .985;
+
+    // ---- pose de l'arme
+    const ch = this.charge, trem = ch > .85 ? (ch - .85) * .02 : 0, g = this.gun;
+    const recul = duo ? 0 : x[REC], releve = duo ? 0 : x[REL];
     g.position.set(
-      (GUN_POS.x + off.x + relicYaw*.18) * this.ax + bobX + sp[SX] - rl * 0.075 + breath2 * 0.0016,
-      GUN_POS.y + off.y + bobY + sp[SY] + sp[LAND] + breath * 0.0034 - rl * 0.012 - pump * 0.012 - sw * 0.36,
-      GUN_POS.z + off.z + sp[RZ] + rl * 0.04 + sw * 0.06 - Math.abs(bobX) * 0.3
+      pose.pos[0] * this.ax * (1 - vis * .3) + bobX + x[RX] + souffle2 + cote * .05 + main * .012 + Math.sin(t * 91) * trem,
+      pose.pos[1] + bobY + x[RY] + x[SOL] + souffle + this.air * .008 - range * .36 - el * .035 - tour * .02 - main * .012 + vis * .018 + Math.sin(t * 77) * trem,
+      pose.pos[2] + recul + ch * .035 + vis * .045 + range * .06 + el * .045,
     );
     g.rotation.set(
-      GUN_ROT.x + sp[RROT] + sp[SY] * 1.9 + sp[LAND] * 1.5 + breath * 0.006 + rl * 0.12 - sw * 0.85 + bobY * 1.2,
-      (GUN_ROT.y+relicYaw) * this.ax + sp[RYAW] - sp[SX] * 2.2 + rl * 0.18 - bobX * 1.0 + sw * 0.25,
-      GUN_ROT.z + rl * 0.72 + pump * 0.05 - sp[SX] * 1.6 + bobX * 1.6 + sp[RYAW] * 0.6 - sw * 0.35
+      pose.rot[0] + releve + x[RY] * 1.7 + x[SOL] * 1.3 + this.air * .035 - range * .85 - el * .16 + main * .06 + souffle * 1.6,
+      pose.rot[1] * this.ax * (1 - vis * .3) + x[LAC] - x[RX] * 2.1 - bobX * .9 + range * .25 + main * .1 + el * .12,
+      pose.rot[2] - x[RX] * 1.7 + bobX * 1.7 + x[LAC] * .5 - range * .35 + main * .16 - cote * .55 - tour * .18,
     );
-    if(wi===0&&parts.marine){
-      const other=w.mesh.children[2];
-      other.position.x=-2*g.position.x/WEAPON_SCALE;
-      other.rotation.y=-2*g.rotation.y;
-      other.position.z=this.alt?.064*this.inkPulse:0;
-    }
-    g.updateMatrix();
+    if (duo) this._poserPistolets(w, ud);
+    this.corps.updateMatrixWorld(true);
 
-    // ---- ink tank, bolt, muzzle flash
-    this.inkPulse = Math.max(0, this.inkPulse - dt * 7);
-    const pulse = 1 + this.inkPulse * 0.22;
-    if (wi === 0) {
-      // level drops in the glass tank; a reload pours it back
-      let lvl = ammoFrac;
-      if (rl > 0) lvl += (1 - lvl) * smooth(0.26, 0.76, rp);
-      const k = 0.1 + 0.9 * lvl;
-      const wide = 0.72 + 0.28 * Math.sin(Math.min(1, lvl * 1.3) * Math.PI * 0.5);
-      w.ink.scale.set(w.inkScale.x * wide * pulse, w.inkScale.y * k * pulse, w.inkScale.z * wide * pulse);
-      w.ink.position.y = w.inkY - w.inkR * (1 - k) * 0.95;
-      w.ink.visible = lvl > 0.005 || this.inkPulse > 0;
-    } else if (wi === 1) {
-      const loaded = ammoFrac > 0 || rl > 0 ? 1 : 0;
-      const sc = loaded * pulse * (rl > 0 && ammoFrac <= 0 ? smooth(0.3, 0.7, rp) : 1);
-      w.ink.scale.set(w.inkScale.x * sc, w.inkScale.y * sc, w.inkScale.z * sc);
-      w.ink.visible = sc > 0.01;
-    }
-    if (w.bolt) {
-      if (this.boltT < 1) {
-        if (this.reloadT >= 0) {
-          // the new bolt is seated during the reload
-          this.boltT = Math.max(this.boltT, smooth(0.45, 0.72, rp));
-        } else if (ammoFrac > 0) {
-          this.boltDelay -= dt;
-          if (this.boltDelay <= 0) this.boltT = Math.min(1, this.boltT + dt / 0.16);
-        }
-      }
-      const bk = this.boltT;
-      const e = 1 - (1 - bk) * (1 - bk);
-      for (let i = 0; i < w.bolt.length; i++) {
-        const b = w.bolt[i];
-        b.visible = bk > 0.02;
-        b.position.z = w.boltZ[i] + (1 - e) * 0.34;
-        if (b === w.ink) b.scale.setScalar(bk > 0.02 ? (0.6 + 0.4 * e) * pulse : 1);
-      }
-    }
-    // ---- sucker glow when the ink gauge is full
-    const full = smooth(0.9, 1, inkFrac);
-    this.glow += (full - this.glow) * damp(5, dt);
-    this.glowU.uVmGlow.value = this.glow * (0.55 + 0.2 * Math.sin(t * 3.1)) + this.inkPulse * 0.15;
-
-    this._updateRight(sw, rl);
-    this._updateLeft(dt, rl, pump, bobX, bobY);
-    if(!this.mirrorArm){this.mirrorArm=new THREE.Mesh(this.right.mesh.geometry,this.right.mesh.material);this.mirrorArm.scale.x=-1;this.mirrorArm.frustumCulled=false;this.root.add(this.mirrorArm)}
-    this.mirrorArm.visible=wi===0&&!!parts.marine;
-    this.left.mesh.visible=!this.mirrorArm.visible;
+    this._charge(w, ch);
+    this._prises(ud, dt, main, range, duo);
   }
 
-  /** Right tentacle: arm from the bottom-right corner, then two spiral turns around the grip. */
-  _updateRight(sw, rl) {
-    const tube = this.right;
-    const P = tube.P, R = tube.R, B = tube.B;
-    const grip = GRIPS[this.shown] || GRIPS[0];
-    const m = this.gun.matrix;
-    const ca = Math.cos(GRIP_TILT), sa = Math.sin(GRIP_TILT);
-    const sp = this.sp;
-    // helix: weapon-local -> root space
-    for (let j = 0; j < N_HELIX; j++) {
-      const i = N_ARM + j;
-      const f = j / (N_HELIX - 1);
-      // tube radius (root units): fat where it arrives, thin rounded tip
-      let rad = 0.021 - 0.0145 * Math.pow(f, 0.85);
-      if (f > 0.93) rad *= Math.sqrt(Math.max(0.02, 1 - ((f - 0.93) / 0.07) * ((f - 0.93) / 0.07)));
-      R[i] = rad;
-      const hh = grip.h0 + (grip.h1 - grip.h0) * (f * 0.65 + (1 - (1 - f) * (1 - f)) * 0.35);
-      const phi = HELIX_PHI0 + TAU * HELIX_TURNS * f;
-      // the very tip peels off the grip a little
-      const lift = f > 0.86 ? (f - 0.86) * 0.16 : 0;
-      const rr = grip.r + rad / WEAPON_SCALE * 0.92 + lift;
-      const cx = Math.cos(phi), sx = Math.sin(phi);
-      // axis = (0, ca, sa); e1 = (1,0,0); e2 = (0, sa, -ca)
-      const ay = grip.cy + ca * hh, az = grip.cz + sa * hh;
-      // B = outward + up the grip: the speckled back shows from above, suckers press on the grip
-      _v1.set(0, ay - ca * rr * 0.8, az - sa * rr * 0.8).multiplyScalar(WEAPON_SCALE).applyMatrix4(m);
-      P[i].set(cx * rr, ay + sx * rr * sa, az - sx * rr * ca).multiplyScalar(WEAPON_SCALE).applyMatrix4(m);
-      B[i].subVectors(P[i], _v1);
-    }
-    // arm: cubic Bezier from the off-screen shoulder into the helix start tangent
-    const h0 = P[N_ARM], h1 = P[N_ARM + 1];
-    _v2.subVectors(h1, h0).normalize(); // helix start tangent
-    _v1.set(
-      R_BASE.x * this.ax + sp[SX] * 0.4,
-      R_BASE.y - sw * 0.3 + sp[LAND] * 0.4 + rl * 0.02,
-      R_BASE.z
-    );
-    _v3.set(_v1.x - 0.035, _v1.y + 0.14, _v1.z - 0.2); // leaves the shoulder going forward/up
-    _v4.copy(h0).addScaledVector(_v2, -0.13);
-    _v4.y -= 0.035;
-    for (let i = 0; i < N_ARM; i++) {
-      const u = i / N_ARM, k = 1 - u;
-      const b0 = k * k * k, b1 = 3 * k * k * u, b2 = 3 * k * u * u, b3 = u * u * u;
-      P[i].set(
-        _v1.x * b0 + _v3.x * b1 + _v4.x * b2 + h0.x * b3,
-        _v1.y * b0 + _v3.y * b1 + _v4.y * b2 + h0.y * b3,
-        _v1.z * b0 + _v3.z * b1 + _v4.z * b2 + h0.z * b3
-      );
-      R[i] = 0.056 - (0.056 - 0.021) * Math.pow(u, 0.8);
-    }
-    tube.computeTangents();
-    // along the arm the speckled back turns toward the player; the pale sucker side only shows
-    // on the inner edge and where the coil presses on the grip
-    const bh = B[N_ARM];
-    for (let i = 0; i < N_ARM; i++) {
-      const u = i / N_ARM, k = 1 - u * u;
-      B[i].set(bh.x + (-0.35 - bh.x) * k, bh.y + (0.62 - bh.y) * k, bh.z + (0.7 - bh.z) * k);
-    }
-    tube.write();
+  /** Dauphins : le second pistolet est le miroir du premier, chacun a son recul. */
+  _poserPistolets(w, ud) {
+    const g = this.gun, e = w.pose.scale, [d, q] = ud.pistolets, x = this.x;
+    d.position.set(0, 0, x[REC] / e);
+    d.rotation.x = x[REL];
+    q.position.set(-2 * g.position.x / e * Math.cos(g.rotation.y), 0, x[REC2] / e - 2 * g.position.x / e * Math.sin(g.rotation.y));
+    q.rotation.set(x[REL2], -2 * g.rotation.y, -2 * g.rotation.z);
+    q.position.y = 2 * g.position.x / e * Math.sin(g.rotation.z);
   }
 
-  /** Left tentacle: idle curl, grapple stretch, reload pour. */
-  _updateLeft(dt, rl, pump, bobX, bobY) {
-    const tube = this.left;
-    const c = this.lc;
-    const t = this.t;
-    const sp = this.sp, sv = this.sv;
+  /** Espadon : la pointe du rostre s'illumine et gonfle avec la charge (Éclipse grossit son astre dans animate). */
+  _charge(w, ch) {
+    const l = this.lueur;
+    l.visible = w.type === 2 && ch > .04;
+    if (!l.visible) return;
+    w.muzzle.getWorldPosition(l.position);
+    this.corps.worldToLocal(l.position);
+    l.scale.setScalar(.006 + .016 * ch + (ch >= .99 ? .003 * Math.sin(this.t * 40) : 0));
+    l.material.opacity = .35 + .55 * ch;
+  }
 
-    // grapple extension 0..1 (GR spring is only used for the retract bounce)
-    let gw;
-    const st = this.grState;
-    if (st === 'shoot' || st === 'attached') {
-      this.grT = Math.min(1, this.grT + dt / 0.1);
-      const k = 1 - this.grT;
-      gw = 1 - k * k;
-      sp[GR] = gw;
-      sv[GR] = 0;
-    } else {
-      // 'retract' snaps back with a bounce, 'idle' settles
-      const K = st === 'retract' ? 190 : 150, C = st === 'retract' ? 12 : 22;
-      const h = dt * 0.5;
-      this._spring(GR, K, C, h);
-      this._spring(GR, K, C, h);
-      sp[GR] = clamp(sp[GR], -0.35, 1.05);
-      gw = sp[GR];
-      this.grT = clamp(gw, 0, 1);
-    }
-    const ext = clamp(gw, 0, 1);
-    const bounce = gw < 0 ? -gw : 0;
-    this.tremble += ((st === 'attached' ? 1 : 0) - this.tremble) * damp(12, dt);
-    const trem = this.tremble;
-    const rw = rl * (1 - ext);
-    const calm = 1 - Math.max(ext, rw);
+  _prises(ud, dt, main, range, duo) {
+    const x = this.x, D = this.priseD, G = this.priseG, e = this.weapons[this.shown].pose.scale;
+    // Les épaules suivent avec retard : le bras plie avant d'accompagner l'arme
+    this._ressort(BX, 7, .7, dt, x[RX] * .7);
+    this._ressort(BY, 8, .6, dt, x[SOL] * .5 + x[RY] * .5);
+    const bas = -.5 * this.mort - range * .22, serre = 1 - this.elan * .25 - this.air * .12;
 
-    for (let j = 0; j < 6; j++) {
-      const k = j / 5;
-      const p = c[j].copy(L_IDLE[j]);
-      p.x *= this.ax;
-      // slow underwater sway + drags behind the camera more than the gun does
-      p.x += (Math.sin(t * 1.15 + j * 0.85) * 0.013 + sp[SX] * 1.3 + bobX * -0.8) * k * calm;
-      p.y += (Math.sin(t * 1.6 + j * 1.2 + 1) * 0.012 + sp[SY] * 1.3 + bobY * 1.4) * k * calm + sp[LAND] * 0.8 * k;
-      p.z += Math.sin(t * 0.9 + j * 0.6) * 0.012 * k * calm;
-      // retract bounce: the tip recoils toward the camera and curls
-      p.z += bounce * 0.55 * k * k;
-      p.y -= bounce * 0.22 * k;
-    }
+    D.t = G.t = this.t;
+    this._viser(D, ud.gripRear, e);
+    D.epaule.set(.47 * this.ax + x[BX], -.52 + x[BY] + bas, -.2);
+    D.sortie.set(-.1, .55, -.83);
+    D.tours = 1.32; D.hauteur = .05 * e / .52; D.serrage = serre; D.presse = this.detente;
+    D.gros = .066; D.moyen = .034; D.fin = .011;
+    this.droit.suivre(D);
 
-    if (rw > 0.001) {
-      // pour ink into the tank
-      const w = this.weapons[this.shown];
-      _v1.copy(RELOAD_PT[this.shown] || RELOAD_PT[0]).multiplyScalar(WEAPON_SCALE).applyMatrix4(this.gun.matrix);
-      _v1.y += 0.004 + pump * 0.02;
-      _v2.copy(c[1]);
-      for (let j = 2; j < 6; j++) {
-        const k = (j - 1) / 4;
-        _v3.lerpVectors(_v2, _v1, k);
-        // sag across the bottom of the screen, then come down onto the tank from above
-        _v3.y += (j === 4 ? 0.055 : -0.035 * Math.sin(k * Math.PI));
-        _v3.x -= (j === 4 ? 0.045 : 0);
-        _v3.z += (j === 4 ? 0.02 : 0.05 * Math.sin(k * Math.PI));
-        c[j].lerp(_v3, rw);
-      }
-      if (w.ink && pump > 0.6 && this.inkPulse < 0.3) this.inkPulse = 0.5;
+    const prise = ud.gripFront;
+    this.gauche.groupe.visible = !!prise;
+    if (!prise) return;
+    this._viser(G, prise, e);
+    G.epaule.set((duo ? -.47 : -.2) * this.ax + x[BX] * 1.2, -.52 + x[BY] * 1.2 + bas, duo ? -.2 : -.24);
+    G.sortie.set(duo ? .1 : .12, .5, -.85);
+    G.tours = 1.32; G.hauteur = duo ? D.hauteur : .036; G.serrage = serre * (1 - Math.sin(main * Math.PI) * .7); G.presse = duo ? this.detente : 0;
+    G.gros = .066; G.moyen = duo ? .034 : .032; G.fin = .011;
+    const c = ud.guns?.[0].parts.Soupape;
+    if (!duo && c && main > .002) { // va tourner la soupape
+      c.getWorldPosition(_v);
+      G.centre.lerp(_v, main);
+      G.centre.x -= Math.sin(main * Math.PI) * .07;
+      G.axe.lerp(_w.set(0, 1, 0).applyQuaternion(c.getWorldQuaternion(_q)), main).normalize();
+      G.rayon += (.02 * e - G.rayon) * main;
+      G.hauteur += (.012 - G.hauteur) * main;
+      G.moyen += (.022 - G.moyen) * main;
+      G.tours += (1.05 - G.tours) * main;
     }
+    // Grappin : le tentacule avant lâche l'arme et part vers l'ancre
+    const tire = this.grappin === 'shoot' || this.grappin === 'attached' ? 1 : 0;
+    this.tendu += (tire - this.tendu) * damp(tire ? 26 : 10, dt);
+    if (this.tendu > .002) {
+      G.centre.lerp(_v.copy(this.grDir).multiplyScalar(1.6).add(_w.set(-.25, -.15, 0)), this.tendu);
+      G.serrage *= 1 - this.tendu * .5;
+    }
+    this.gauche.suivre(G);
+  }
 
-    if (ext > 0.001) {
-      // stretch toward the anchor: a taut line leaving the frame forward
-      _v1.copy(this.grDir).multiplyScalar(GRAPPLE_LEN);
-      _v2.copy(c[0]);
-      _v2.x += 0.1; // shoulder slides in a little
-      for (let j = 1; j < 6; j++) {
-        const fr = GRAPPLE_FR[j];
-        _v3.lerpVectors(_v2, _v1, fr);
-        _v3.y += Math.sin(fr * Math.PI) * 0.09 * (1 - trem * 0.45);
-        if (j < 5) {
-          _v3.x += Math.sin(t * 53 + j * 2.1) * 0.006 * trem;
-          _v3.y += Math.sin(t * 47 + j * 1.3) * 0.006 * trem;
-        }
-        c[j].lerp(_v3, ext);
-      }
-    }
-
-    const P = tube.P, R = tube.R;
-    const n = tube.n;
-    for (let i = 0; i < n; i++) {
-      const f = i / (n - 1);
-      catmull(c, f * 5, P[i]);
-      let rad = 0.058 - 0.049 * Math.pow(f, 0.7);
-      rad = rad * (1 - 0.12 * ext) + (0.034 - rad) * ext * Math.min(1, f * 1.6);
-      if (f > 0.93) rad *= Math.sqrt(Math.max(0.02, 1 - ((f - 0.93) / 0.07) * ((f - 0.93) / 0.07)));
-      R[i] = rad;
-    }
-    tube.computeTangents();
-    // skin faces left/down, suckers face up-right (the inside of the curl, toward the camera)
-    tube.B[0].set(-0.75, 0.65, -0.1);
-    tube.transport(0, n - 1, 0);
-    tube.write();
+  /** Lit la position et l'axe d'un repère de poignée. */
+  _viser(p, repere, e) {
+    repere.getWorldPosition(p.centre);
+    p.axe.set(0, 1, 0).applyQuaternion(repere.getWorldQuaternion(_q));
+    p.rayon = (repere.userData.rayon || .045) * e;
   }
 
   dispose() {
-    for (const w of this.weapons) {
-      if(!w) continue;
-      if(w.mesh.userData.marine)w.ink.geometry.dispose();else w.mesh.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
-      for (const m of w.mats) m.dispose();
-    }
-    this.right.dispose();
-    this.left.dispose();
-    this.tentMat.dispose();
+    for (const w of this.weapons) if (w) this._jeter(w);
+    this.droit.dispose(); this.gauche.dispose();
+    this.mat.chair.dispose(); this.mat.ventouse.dispose();
   }
 }
+const REPOS = { grounded: true };

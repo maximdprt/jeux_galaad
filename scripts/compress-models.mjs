@@ -1,16 +1,22 @@
 // Copies web des modèles Blender, compressées meshopt (géométrie quantifiée).
 // Les originaux (atelier/blender, atelier/arsenal, src/models) ne sont jamais modifiés.
-// Usage : node scripts/compress-models.mjs   (relancer après chaque export Blender)
+// Usage : node scripts/compress-models.mjs [lod] [hd] [arsenal]   (sans argument : tout)
+// L'arsenal vient de scripts/blender/arsenal.py : python3 scripts/blender/arsenal.py, puis ce script.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-const SETS = [
-  ['src/models', 'src/models/web/lod'],
-  ['atelier/blender', 'src/models/web/hd'],
-  ['atelier/arsenal', 'src/models/web/arsenal'],
-];
+const SETS = {
+  lod: 'src/models',
+  hd: 'atelier/blender',
+  arsenal: 'scripts/blender/out',
+};
+const asked = process.argv.slice(2);
+const names = asked.length ? asked : Object.keys(SETS);
 let before = 0, after = 0;
-for (const [from, to] of SETS) {
+for (const name of names) {
+  const from = SETS[name], to = join('src/models/web', name);
+  if (!from) throw new Error(`Jeu de modèles inconnu : ${name}`);
+  if (!existsSync(from)) { console.warn(`${name} ignoré : ${from} absent (lancer scripts/blender/arsenal.py)`); continue; }
   mkdirSync(to, { recursive: true });
   for (const f of readdirSync(from).filter((n) => n.endsWith('.glb'))) {
     const src = join(from, f), dst = join(to, f);
