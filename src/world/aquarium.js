@@ -154,7 +154,7 @@ export function aquarium(arena, X, Z, areas) {
       if (!level) { g.computeBoundingBox(); g.boundingBox.getCenter(centre); }
       const mesh = new T.Mesh(g.translate(-centre.x, -centre.y, -centre.z), coral);
       mesh.receiveShadow = true; mesh.name = 'coraux';
-      lod.addLevel(mesh, level * 42, .08);
+      lod.addLevel(mesh, level * 34, .08);
     });
     lod.position.copy(centre);
     root.add(lod);
