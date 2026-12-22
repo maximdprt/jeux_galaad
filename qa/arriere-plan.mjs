@@ -50,7 +50,7 @@ try{
       let n=0;const count=()=>{n++;requestAnimationFrame(count)};requestAnimationFrame(count);
       const t=setTimeout;t(()=>{
         if(document.hidden&&n<2)return done('onglet réellement caché');
-        const raf=window.requestAnimationFrame;window.__show=()=>{window.requestAnimationFrame=raf;window.setTimeout=t;__game.renderer.setAnimationLoop(null);__game.renderer.setAnimationLoop(x=>__game._frame(x))};
+        const raf=window.requestAnimationFrame;Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});window.__show=()=>{delete document.hidden;window.requestAnimationFrame=raf;window.setTimeout=t;__game.renderer.setAnimationLoop(null);__game.renderer.setAnimationLoop(x=>__game._frame(x))};
         window.requestAnimationFrame=()=>0;window.setTimeout=(f,ms,...r)=>t(f,Math.max(1000,ms||0),...r);
         done('caché simulé : images coupées, minuteurs de page à 1 s');
       },1200);
@@ -66,7 +66,7 @@ try{
     const p1=await sample(p),o1=await sample(other);
     const rate=(p1.time-p0.time)/((p1.t-p0.t)/1000);
     console.log(`  ${who} caché : ${p1.frames-p0.frames} image, simulation à ${(100*rate).toFixed(0)} % du temps réel ; l'autre voit ${moved(o0,o1)}/${o1.bots.length} bots bouger, ${o1.players} joueurs`);
-    assert.equal(p1.frames-p0.frames,0,'rendu en arrière-plan');
+    assert.ok(p1.frames-p0.frames<=1,'rendu en arrière-plan'); // une image déjà demandée peut encore passer
     assert.ok(rate>.85,'simulation ralentie '+rate);
     assert.ok(moved(o0,o1)>=5,'match figé chez l’autre');
     assert.equal(o1.players,2);assert.equal(p1.players,2);

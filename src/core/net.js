@@ -1891,10 +1891,13 @@ export class NetSession {
     for (const rec of this._recs.values()) if (rec.valid && !rec.pendingLeave) order.push({ peer: rec.peer, t0: rec.t0 });
     order.sort((a, b) => (a.t0 - b.t0) || (a.peer < b.peer ? -1 : 1));
     const present = new Set(order.map((o) => o.peer));
-    for (const k of [...tm.keys()]) if (!present.has(k)) tm.delete(k);
+    // un joueur qui se fige ou perd la liaison retrouve son équipe en revenant
+    const memo = this._teamMemo ??= new Map();
+    if (m.st === 'lobby') memo.clear();
+    for (const [k, v] of [...tm]) if (!present.has(k)) { memo.set(k, v); tm.delete(k); }
     const count = (team) => { let n = 0; for (const v of tm.values()) if (v === team) n++; return n; };
     for (const o of order) {
-      if (!tm.has(o.peer)) tm.set(o.peer, count(2) < count(1) ? 2 : 1);
+      if (!tm.has(o.peer)) tm.set(o.peer, memo.get(o.peer) || (count(2) < count(1) ? 2 : 1));
     }
     if (m.st === 'lobby' || force) {
       let guard = 8;
@@ -2023,7 +2026,7 @@ export class NetSession {
       c.charging = false; c.charge = 0;
     }
     c.name = rec.name;
-    c.team = this.teamOf(rec.peer);
+    c.team = this.teamOf(rec.peer) || c.team;
     c.weaponType = rec.wp; c.hero = rec.hero; c.variant = rec.variant; c.skin = rec.sk ?? 0;
     c.streak = rec.streak;
     c.kills = rec.kills;

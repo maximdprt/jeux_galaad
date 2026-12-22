@@ -40,7 +40,7 @@ try {
   const host=await a.evaluate(()=>__game.net.isHost)?a:b;
   await host.evaluate(()=>{__game.net.setLobbyOptions({rule:1});__game.net.startMatch()});
   for(const p of [a,b]) {
-    await p.waitForFunction(()=>__game.matchState==='playing' && __game.combatants.length===10);
+    await p.waitForFunction(()=>__game.matchState==='playing' && __game.combatants.length===10 && __game.combatants.filter(c=>!c.isBot&&!c.isNetBot).length===2);
     assert.equal(await p.evaluate(()=>__game.pvp.rule),1);
     const teams=await p.evaluate(()=>[1,2].map(t=>__game.combatants.filter(c=>c.team===t).length));
     assert.deepEqual(teams,[5,5]);

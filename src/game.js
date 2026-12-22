@@ -37,6 +37,7 @@ const DEFAULT_SETTINGS = {
 };
 // arrière-plan : sans image depuis ce délai, le minuteur du worker fait avancer le match
 const HIDDEN_AFTER = 250, HIDDEN_TICK = 33;
+const STALLED_AFTER = 3000; // onglet visible mais lent : ses propres images gardent la main, sinon les touches seraient perdues
 const IDLE_INPUT = Object.freeze({ moveX: 0, moveY: 0 });
 
 const _v = new THREE.Vector3();
@@ -405,6 +406,22 @@ export class Game {
     c.brain = new BotBrain(c, this, difficulty);
     this._spawn(c);
     return c;
+  }
+
+  /** L'hôte décide des équipes : si la nôtre a changé (retour après une coupure), on rejoint la bonne base. */
+  _syncTeam() {
+    const c = this.local;
+    if (!this.online || this.mode !== 'match' || !c || this.matchState === 'results') return;
+    for (const o of this.combatants) if (o.isRemote && o.team && o.color !== this.teamColors[o.team - 1]) {
+      o.color = this.teamColors[o.team - 1];
+      o.model?.setColor(o.color);
+    }
+    const team = this.net.teamOf(c.id);
+    if (!team || team === c.team) return;
+    c.team = team;
+    c.color = this.teamColors[team - 1];
+    c.rope?.setColor?.(c.color);
+    if (c.alive) this._spawn(c);
   }
 
   /** L'hôte garde 5 contre 5 quand un joueur arrive, part ou revient en cours de match. */
@@ -1063,7 +1080,7 @@ export class Game {
 
   _updateNet(dt) {
     if (!this.net) return;
-    try { this.net.update(dt); this._balanceBots(); } catch (e) { this.errors.push('net: ' + e.message); }
+    try { this.net.update(dt); this._syncTeam(); this._balanceBots(); } catch (e) { this.errors.push('net: ' + e.message); }
   }
 
   /**
@@ -1077,7 +1094,7 @@ export class Game {
 
   _hiddenTick() {
     const now = performance.now();
-    if (!this.net || now - this.lastFrameAt < HIDDEN_AFTER) return;
+    if (!this.net || now - this.lastFrameAt < (document.hidden ? HIDDEN_AFTER : STALLED_AFTER)) return;
     const dt = clamp((now - this.last) / 1000, 0, .25);
     this.last = now;
     this.realTime += dt;
