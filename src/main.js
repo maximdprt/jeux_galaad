@@ -1,4 +1,3 @@
-import {prepareFloors} from './world/courtPaint.js';
 import {loadFleet} from './game/fleet.js';
 import fontUrl from '@fontsource-variable/fredoka/files/fredoka-latin-wght-normal.woff2?url';
 import { Game } from './game.js';
@@ -27,7 +26,7 @@ function fatal(err) {
 (async () => {
 
   try {
-    await Promise.all([loadFleet(),prepareFloors(),Promise.race([loadFont(),new Promise(r=>setTimeout(r,1500))])]);
+    await Promise.all([loadFleet(),Promise.race([loadFont(),new Promise(r=>setTimeout(r,1500))])]);
     const game = new Game(document.getElementById('app'));
     await game.init();
     document.getElementById('boot')?.classList.add('gone');
