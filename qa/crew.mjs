@@ -31,7 +31,7 @@ console.log(await p.evaluate(id=>{
  g.qaInput={fireHeld:i<25};
  g._frame(g.last+32);
  }
- return [id,g.local.ink,g.local.paintPoints,g.errors.slice(0,3)]
+ return [id,g.local.pressure,g.errors.slice(0,3)]
 },id));
 await shot(p,tmpdir()+'/arme'+id+'.jpg');
 }
@@ -42,30 +42,44 @@ const report=await p.evaluate(()=>{
  const c=g.local,b=c.body,origin=b.pos.clone().set(0,.55,27),up=b.up.clone();
  const tick=input=>g._simStep(1/120,{moveX:0,moveY:0,...input},true);
  const foes=g.combatants.filter(a=>a.team!==c.team);
- for(const a of g.combatants.slice(1)){a.alive=false;a.respawnT=10;}
+ for(const a of g.combatants.slice(1)){a.alive=false;a.respawnT=1e9;}
  b.placeAt(origin,up);
  tick({});
  c.special=1;
- const ink=c.ink;
- tick({bombPressed:true,specialPressed:true});
+ const pressure=c.pressure;
+ tick({bombPressed:true,specialPressed:true,swimHeld:true,dashPressed:true});
  for(const id of [3,4])g.netRemoteShot(c.id,id,origin,up,0);
- if(c.ink!==ink||g.projectiles.list.length||g.projectiles.wells.length||document.querySelector('.gp-special,.gp-bomb,[data-touch="bomb"],[data-touch="special"]'))throw Error('Retired action still active');
+ if(c.pressure!==pressure||b.vel.length()>.01||b.swimming||'dashTime' in b||g.paint||g.projectiles.list.length||g.projectiles.wells.length||document.querySelector('.gp-special,.gp-bomb,[data-touch="bomb"],[data-touch="special"]'))throw Error('Retired action still active');
  if([...document.querySelectorAll('.gp-lineup img')].some(im=>!im.naturalWidth))throw Error('Missing crew portrait');
 
  c.health=50;c.lastHitT=g.time;
- tick({swimHeld:true});
+ tick();
  if(c.health!==50)throw Error('Healing during damage cooldown');
- c.lastHitT=g.time-1.5;
- tick({swimHeld:true});
- const healed=c.health;
+ const heal=hero=>{c.hero=hero;c.health=50;c.lastHitT=g.time-2.6;tick();return c.health-50};
+ const healed=heal(1),ordinary=heal(0);
  c.hero=2;c.protectT=0;
  g._applyDamage(c,20,null,0);
- const damage=healed-c.health;
+ const damage=50+ordinary-c.health;
  b.hero=3;
  for(let i=0;i<80;i++)tick({jumpHeld:true,jumpPressed:[0,28,58].includes(i)});
  const triple=b.extraUsed;
- c.hero=4;c.ink=.1;c.special=0;g._creditKill(c);
- const reward=c.ink;
+ c.hero=4;c.pressure=.1;c.special=0;g._creditKill(c);
+ const reward=c.pressure;
+ // pression : rien pendant 0,65 s, puis pleine en 1,8 s, et chaque arme tient un temps raisonnable
+ c.hero=1;c.pressure=0;c.pressureT=.65;let full=0;
+ while(c.pressure<1&&full<900){tick();full++;if(full===76&&c.pressure>0)throw Error('Early refill')}
+ const autonomy={};
+ for(const id of [7,8,9,10,0,1,2,5,6]){
+   c.weaponType=id;c.pressure=1;c.pressureT=0;c.charge=0;c.fireCd=0;let n=0,shots=0;const shoot=g._shoot;
+   g._shoot=function(...a){shots++;return shoot.apply(this,a)};
+   while(c.pressure>=.2&&n<3000){tick({fireHeld:!(c.charge>=.999)});n++;g.projectiles.clear()}
+   g._shoot=shoot;autonomy[id]=[+(n/120).toFixed(1),shots];
+ }
+ // séries : badge à 3, 5 et 8, jamais deux fois, remise à zéro au KO
+ const badges=[],hud=g.ui.hud,had=hud.streak;hud.streak=(n,name)=>badges.push(n+name);
+ c.streak=0;for(let i=0;i<9;i++)g._creditKill(c,foes[0]);
+ const run=[...badges];c.alive=true;c.protectT=0;g._kill(c,null,-1);const afterKo=c.streak;g._creditKill(c,foes[0]);const trade=c.streak;
+ hud.streak=had;c.respawnT=.001;tick();c.weaponType=7;for(const a of g.combatants.slice(1)){a.alive=false;a.respawnT=1e9;}
  const pos=origin.clone().setY(.95);
  const aim=origin.clone().set(0,0,1);
  g._launch(c,7,pos.clone().setZ(g.arena.nav.H/2-5),aim.clone().multiplyScalar(43),0); // 5 m avant le mur du fond
@@ -87,11 +101,15 @@ const report=await p.evaluate(()=>{
  foes[0].alive=false;foes[1].renderPos.set(2,.95,20);
  g._launch(c,9,pos,aim.clone().multiplyScalar(-39),1);
  g.projectiles.update(1/60);
- return {healed,damage,triple,reward,bounced,burst,chain,curved:g.projectiles.list[0].vel.x>0,errors:g.errors};
+ return {healed,ordinary,full:full/120,autonomy,run,afterKo,trade,damage,triple,reward,bounced,burst,chain,curved:g.projectiles.list[0].vel.x>0,errors:g.errors};
 });
 console.log(report);
-assert.ok(report.healed>50.4&&Math.abs(report.damage-16.4*.64)<.01&&report.triple&&report.reward>.44);
+assert.ok(Math.abs(report.healed-.3)<.01&&Math.abs(report.ordinary-.15)<.01&&Math.abs(report.damage-16.4*.64)<.01&&report.triple&&report.reward>.44);
 assert.ok(report.bounced&&report.burst===3&&report.chain.every(h=>h<100)&&report.curved);
+assert.ok(Math.abs(report.full-2.45)<.03,'recharge '+report.full);
+for(const [id,[s,shots]] of Object.entries(report.autonomy))assert.ok(s>=3.5&&s<=8.5&&shots>=5,'autonomie arme '+id+' '+s+' s');
+assert.deepEqual(report.run,['3Courant','5Déferlante','8Léviathan']);
+assert.deepEqual([report.afterKo,report.trade],[0,0]);
 assert.deepEqual(report.errors,[]);
 assert.deepEqual(errors,[]);
 }finally{await b.close()}

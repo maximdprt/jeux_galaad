@@ -54,7 +54,7 @@ export class Body {
     this.prevPos.copy(pos);
     this.vel.set(0, 0, 0);
     this.up.copy(up);
-    this.grounded = false;
+    this.grounded = this.contact.grounded = false;
     this.airUsed = this.extraUsed = false;
     this.jumping = this.launched = this.padLock = false;
     this.coyote = this.jumpBuffer = 0;

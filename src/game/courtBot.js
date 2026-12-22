@@ -45,7 +45,7 @@ const SIGHT = [16, 22, 29];
 const REACTION = [1.2, .58, .32]; // s avant le premier tir sur une nouvelle cible
 const BURST = [.9, 1.42, 1.8]; // s de tir par cycle de 2,25 s
 const TURN = [3.2, 4.6, 6.1]; // rad/s
-const WOBBLE = [.27, .14, .07]; // tremblement de visée, rad
+const WOBBLE = [.38, .24, .12]; // tremblement de visée, rad
 const LEAD = [.07, .27, .5]; // part du déplacement adverse anticipée
 const DODGE = [.25, .6, .9]; // chance d'esquiver quand on est touché
 const PACK = 2; // au plus deux bots sur le même joueur tant que d'autres sont en vie
@@ -71,6 +71,8 @@ export class BotBrain {
     this.phase = this.c.botIndex * 1.73;
     this.targetId = null; // ennemi visé
     this.chaseId = null; // ennemi vers lequel on court
+    this.alert = null; // tireur à chercher du regard
+    this.empty = false; // laisse remonter la pression avant de reprendre le tir
     this.lockTime = 0;
     this.goal = null;
     this.next = 0;
@@ -114,6 +116,7 @@ export class BotBrain {
     // ---- qui voit-on, qui poursuit-on ?
     let foesAlive = 0;
     for (const o of g.combatants) if (o.alive && o.team !== c.team) foesAlive++;
+    if (foesAlive !== this.foes) { this.foes = foesAlive; this.next = Math.min(this.next, t); } // on se répartit à nouveau
     let enemy = null, dist = SIGHT[skill];
     for (const o of g.combatants) {
       if (o.team === c.team || !o.alive || o.protectT > 0) continue;
@@ -150,7 +153,9 @@ export class BotBrain {
       if (this.highRoute && p.y > 4) this.highRoute = false;
       if (this.highRoute && Math.abs(p.z) > 32 && Math.abs(p.x) > 20) _goal.set(Math.sign(p.x) * 34, .55, Math.sign(p.z) * 41);
       if (marker && !enemy) _goal.copy(marker.pos);
-      this.goal = center || p.y > 3 ? (this.goal ?? new V()).copy(_goal) : waypoint(g.arena, p, _goal);
+      // une navigation à plusieurs niveaux sait aussi guider depuis les étages
+      const levels = !!g.arena.nav?.waypoint;
+      this.goal = center || (p.y > 3 && !levels) ? new V().copy(_goal) : levels ? g.arena.nav.waypoint(p, _goal) : waypoint(g.arena, p, _goal);
       this.next = t + .27 + Math.random() * .09 + (this.next === 0 ? c.botIndex * .018 : 0);
     }
 

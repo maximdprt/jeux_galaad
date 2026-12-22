@@ -243,16 +243,16 @@ export class Game {
     try{
       for(const {model} of actors){
         show(model.root,true);
-        show(model.tentMesh,false);
-        show(model.head,false);
-        show(model.wake[0].mesh,true);
+        if(model.bubble){show(model.bubble,true);show(model.drops,true);}
+        else{show(model.tentMesh,false);show(model.head,false);show(model.wake[0].mesh,true);}
       }
       for(const shot of this.projectiles.group.children)show(shot,true);
       // Exercise draw paths that otherwise first appear on a hook, hit or KO.
       // Empty effect pools have a zero draw range, so compileAsync alone misses
       // the driver work triggered by the first real draw.
       for(const c of this.combatants)if(c.rope)show(c.rope.mesh,true);
-      for(const pool of this.fx.pools)pool.geo.setDrawRange(0,1);
+      if(this.fx.prime)this.fx.prime(true);
+      else for(const pool of this.fx.pools)pool.geo.setDrawRange(0,1);
       this.scene.traverseVisible(o=>{
         if(o.frustumCulled && (o.isMesh||o.isSprite)){
           culled.push(o);
@@ -268,7 +268,8 @@ export class Game {
       r.getContext().flush();
       this.actorsPrimed=true;
     }finally{
-      for(const pool of this.fx.pools)pool.geo.setDrawRange(0,pool.count);
+      if(this.fx.prime)this.fx.prime(false);
+      else for(const pool of this.fx.pools)pool.geo.setDrawRange(0,pool.count);
       for(const o of culled)o.frustumCulled=true;
       for(const [node,visible] of nodes)node.visible=visible;
       r.setRenderTarget(previous);
@@ -357,6 +358,7 @@ export class Game {
     if (kind !== 'local') {
       c.model = new OctopusModel(color, (team===this.local?.team?"◆ ":"")+name, weaponType, c.skin);
       c.model.setHero(hero);
+      if ('onBurst' in c.model) c.model.onBurst = () => this.fx.ko?.(c.renderPos, c.body.up, c.color);
       this.scene.add(c.model.root);
       c.model.root.visible = false;
     }
@@ -387,10 +389,11 @@ export class Game {
   _addBots(n, difficulty) {
     const fill = this.online ? this.net.botFill() : {1: Math.floor(n / 2), 2: Math.ceil(n / 2)};
     let i = 0;
+    const mix = Math.floor(Math.random() * 3); // d'un match à l'autre, les bots changent de variantes
     for (const team of [1, 2]) {
       for (let k = 0; k < fill[team]; k++, i++) {
         const c = this._makeCombatant({ id: 'bot-' + i, name: BOT_NAMES[i], team,
-          hero:i%5, variant:(i+Math.floor(i/5))%3, weaponType: MAIN_WEAPONS[(i + 1) % MAIN_WEAPONS.length], kind: 'bot' });
+          hero:i%5, variant:(mix+i+2*Math.floor(i/5))%3, weaponType: MAIN_WEAPONS[(i + 1) % MAIN_WEAPONS.length], kind: 'bot' });
         c.botIndex = i;
         c.brain = new BotBrain(c, this, difficulty);
         this._spawn(c);
@@ -503,7 +506,7 @@ export class Game {
     if (spawnBots) this._addBots(opts.bots, opts.difficulty);
     this._spawn(this.local);
     if(this.range)this._setupRange();
-    this.projectiles.prepare(this.teamColors);
+    this.projectiles.prepare?.(this.teamColors);
     this._warmShaders();
     this._primeActors();
     this.timeLeft = TUNE.matchTime;
@@ -525,7 +528,9 @@ export class Game {
   }
 
   _scoreRows() {
+    for (const c of this.combatants) c.bestStreak = Math.max(c.bestStreak || 0, c.streak || 0); // meilleure série, pour l'interface
     return this.combatants.map(c => ({
+      hero:c.hero, bestStreak:c.bestStreak,
       name:c.name, team:c.team, color:c.color, paint:Math.max(0,c.kills-c.deaths), kills:c.kills, deaths:c.deaths,
       weapon:c.weaponType, alive:c.alive, isMe:c.isLocal
     }));
@@ -756,8 +761,9 @@ export class Game {
 
   _deathFx(c) {
     const p = c.renderPos;
-    if (this.fx.ko) this.fx.ko(p, c.body.up, c.color);
-    else this.fx.cloud(p, c.body.up, 0xb3cad7, 6, .45, .36);
+    // le modèle éclate un tiers de seconde après le coup : les gouttes partent à cet instant
+    if (this.fx.ko && !(c.model && 'onBurst' in c.model)) this.fx.ko(p, c.body.up, c.color);
+    else if (!this.fx.ko) this.fx.cloud(p, c.body.up, 0xb3cad7, 6, .45, .36);
     c.model?.die(c.lastHitDir);
     if (!c.isLocal) this._sound('ko', 'death', { position: p, volume: 0.7 });
   }
@@ -834,6 +840,11 @@ export class Game {
 
   _launch(c, weapon, pos, vel, charge) {
     if (!MAIN_WEAPONS.includes(weapon)) return;
+    if (this.projectiles.launch) { // le module des tirs gère buse, son et éclair
+      this.projectiles.launch(c, weapon, pos, vel, charge);
+      c.model?.fire(weapon);
+      return;
+    }
     const w = WEAPONS[weapon];
     const barrel = this._barrelOffset(c, weapon, pos);
     if (weapon === 0) c.barrel ^= 1;
@@ -1177,6 +1188,7 @@ export class Game {
           c.rope.update(dt, _v, g.point, c.alive && this.mode === 'match' ? g.state : 'idle', up);
         } else {
           _v.copy(c.model?.root.position || c.renderPos).addScaledVector(c.body.up, 0.05).addScaledVector(c.look, 0.35);
+          if (g.state !== 'idle') c.model?.ropeOrigin?.(_v, g.point);
           c.rope.update(dt, _v, g.point, c.alive ? g.state : 'idle', c.body.up);
         }
       }
