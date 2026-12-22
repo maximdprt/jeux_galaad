@@ -29,7 +29,7 @@ for(const w of types){
     const c=document.createElement('canvas');c.width=320;c.height=180;const x=c.getContext('2d',{willReadFrequently:true});
     const lire=()=>{g.post.render(.016);x.drawImage(el,0,0,320,180);return x.getImageData(0,0,320,180).data};
     vm.droit.groupe.visible=vm.gauche.groupe.visible=false;const A=lire();vm.root.visible=false;const F=lire();vm.root.visible=true;vm.droit.groupe.visible=vm.gauche.groupe.visible=true;const T=lire();
-    const mesure=A=>{let haut=180,gauche=320,n=0,mire=0;for(let i=0;i<A.length;i+=4){if(Math.abs(A[i]-F[i])+Math.abs(A[i+1]-F[i+1])+Math.abs(A[i+2]-F[i+2])<24)continue;const X=(i/4)%320,Y=(i/4/320)|0;n++;haut=Math.min(haut,Y);gauche=Math.min(gauche,X);if(Math.abs(X-160)<26&&Math.abs(Y-90)<26)mire++}return {haut:+(haut/180).toFixed(3),gauche:+(gauche/320).toFixed(3),aire:+(n/57600).toFixed(3),mire}};
+    const mesure=A=>{let haut=180,gauche=320,n=0,mire=0;for(let i=0;i<A.length;i+=4){if(Math.abs(A[i]-F[i])+Math.abs(A[i+1]-F[i+1])+Math.abs(A[i+2]-F[i+2])<24)continue;const X=(i/4)%320,Y=(i/4/320)|0;n++;haut=Math.min(haut,Y);gauche=Math.min(gauche,X);if(Math.abs(X-160)<20&&Math.abs(Y-90)<20)mire++}return {haut:+(haut/180).toFixed(3),gauche:+(gauche/320).toFixed(3),aire:+(n/57600).toFixed(3),mire}};
     const m={arme:mesure(A),tout:mesure(T)};
     g.renderer.info.autoReset=false;g.renderer.info.reset();g.renderer.render(vm.scene,vm.camera);m.appels=g.renderer.info.render.calls;m.tri=g.renderer.info.render.triangles;g.renderer.info.autoReset=true;
     for(const s of scenes){

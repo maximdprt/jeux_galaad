@@ -21,7 +21,7 @@ function peau(couleur) {
   if (peaux.has(couleur)) return peaux.get(couleur);
   const W = 512, H = 128, c = document.createElement('canvas');
   c.width = W; c.height = H;
-  const g = c.getContext('2d'), t = new THREE.Color(), css = (h, s, l) => '#' + t.set(couleur).offsetHSL(h, s, l).getHexString();
+  const g = c.getContext('2d'), t = new THREE.Color(), css = (h, s, l) => '#' + t.set(couleur).offsetHSL(h, s + .12, l - .13).getHexString();
   const d = g.createLinearGradient(0, 0, 0, H);
   for (const [k, v] of [[0, css(0, .05, -.05)], [.2, css(0, .1, 0)], [.36, css(.012, .05, .05)], [.5, css(.03, 0, .13)], [.64, css(.012, .05, .05)], [.8, css(0, .1, 0)], [1, css(0, .05, -.05)]]) d.addColorStop(k, v);
   g.fillStyle = d; g.fillRect(0, 0, W, H);
@@ -40,15 +40,15 @@ function peau(couleur) {
 
 /** Matières partagées par les deux tentacules. */
 export function matieresBras(couleur) {
-  const verni = { roughness: .3, clearcoat: 1, clearcoatRoughness: .1, envMapIntensity: .8 };
+  const verni = { roughness: .3, clearcoat: 1, clearcoatRoughness: .1, envMapIntensity: .65 };
   const chair = addRim(new THREE.MeshPhysicalMaterial({ ...verni, map: peau(couleur) }), new THREE.Color(couleur), 2.2, .5);
   const ventouse = new THREE.MeshPhysicalMaterial({ ...verni, roughness: .36, vertexColors: true });
   const m = { chair, ventouse, teindre(c) {
     chair.map = peau(c);
-    chair.emissive.set(c); chair.emissiveIntensity = .13; // garde la couleur du héros dans l'ombre bleue de l'arène
+    chair.emissive.set(c); chair.emissiveIntensity = .1; // garde la couleur du héros dans l'ombre bleue de l'arène
     chair.userData.rim.uRimColor.value.set(c).offsetHSL(.02, .05, .12);
-    ventouse.color.set(c).lerp(_blanc.set('#ffd9b8'), .62);
-    ventouse.emissive.copy(ventouse.color); ventouse.emissiveIntensity = .1;
+    ventouse.color.set(c).offsetHSL(.01, .05, -.04).lerp(_blanc.set('#ffc39a'), .5);
+    ventouse.emissive.copy(ventouse.color); ventouse.emissiveIntensity = .06;
   } };
   m.teindre(couleur);
   return m;

@@ -56,10 +56,11 @@ void main(){
     for (int i = 0; i < 2; i++) {
       float t = 4.0 + float(i) * 3.0;
       vec2 q = vec2((axe * .8 + vLocal.x / uRayon) * t + float(i) * 3.1, haut * t - uTemps * (1.1 + uRemous * 4.0 + float(i) * .5));
+      q.x += hasard(vec2(floor(q.y), float(i))) * 1.7;
       vec2 id = floor(q); float h = hasard(id);
-      vec2 d = fract(q) - vec2(.3 + .4 * hasard(id + 3.7), .5);
-      float r = .10 + .16 * h, l = length(d);
-      float b = step(.52 - uRemous * .3, h) * (smoothstep(r, r - .07, l) * .12 + smoothstep(.06, .0, abs(l - r)) * .42);
+      vec2 d = fract(q) - vec2(.3 + .4 * hasard(id + 3.7), .3 + .4 * hasard(id + 9.1));
+      float r = .02 + .26 * h, l = length(d);
+      float b = step(.70 - uRemous * .4, h) * (smoothstep(r, r - .07, l) * .12 + smoothstep(.06, .0, abs(l - r)) * .42);
       c += vec3(.75, .95, 1.0) * b * smoothstep(0.0, .15, sous);
     }
     c = mix(vec3(.70, .95, 1.0), c, smoothstep(.03, .09, sous)); // ménisque
@@ -68,6 +69,8 @@ void main(){
   }
   gl_FragColor = vec4(c, 1.0);
   #include <fog_fragment>
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
 }`;
 
 const VERRE = /* glsl */ `
@@ -81,6 +84,8 @@ void main(){
   float reflet = smoothstep(.93, .97, a) * .85 + smoothstep(.80, .84, a) * smoothstep(.90, .86, a) * .28;
   float b = smoothstep(.965, .985, dot(n, normalize(vec3(.62, -.18, .76)))) * .35;
   gl_FragColor = vec4(mix(vec3(.55, .88, 1.0), vec3(1.0), reflet), clamp(.02 + bord * .42 + reflet + b, 0.0, .92));
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
 }`;
 
 let verre;

@@ -50,10 +50,11 @@ def socle(k,j):
     strand([(0,0,-.132),(.1,0,-.117),(.134,0,-.033)],.011,metal,1)
     strand([(.07,0,-.029),(.05,0,-.069),(.068,0,-.09)],.009,light,3)
     # Berceau sous le réservoir, puis noyau du canon
-    oval(.08,cz-r*.92,.17,.034,.062,dark,1)
+    oval(.08,cz-r*.92,.17,.034,.062,'28304a',1)  # sombre : visible sous l'eau quand le réservoir est vide
     oval(.05,cz-r*1.05,.12,.03,.05,base,0)
     avant=cx+l/2
-    disk((avant+.075,0,.035),X,.064,.19,rubber,1,20)
+    if k!=1:disk((avant+.075,0,.035),X,.064,.19,rubber,1,20)
+    else:ball((avant-.01,0,cz),(.035,r*.8,r*.8),base)
     # Montures : bague avant, bague arrière, sangle centrale boulonnée
     disk((avant-.022,0,cz),X,r*1.07,.05,base,1,34)
     ring((avant-.05,0,cz),X,r*1.03,.007,metal,1,34)
@@ -269,7 +270,7 @@ def build(k,j):
     if k==5:
         barrel(.6,.051,.056,L=.36);poignee(.265,-.03)
         if j!=1:
-            pts=[(.215+i*.0088,.094*sin(i*.36),.053+.091*cos(i*.36)) for i in range(35)]
+            pts=[(.215+i*.0088,.094*sin(i*.26),.053+.091*cos(i*.26)) for i in range(35)]
             tube(pts,.039,base,0,16)
             for side in (-1,1):
                 tube([(x+side*.007,y*1.4,z+(z-.053)*.4) for x,y,z in pts],.0055,light if j==2 else dark,4,6)

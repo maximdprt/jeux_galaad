@@ -21,15 +21,15 @@ const TYPES = [0, 1, 2, 5, 6, 7, 8, 9, 10];
  * recul : [course en m, relevé en rad, pulsation, amortissement, coups] ; pic à environ 1/pulsation seconde.
  */
 const POSES = {
-  0: { pos: [.3, -.235, -.5], rot: [.05, .1, -.05], scale: .55, queue: 0, recul: [.032, .13, 27, .72] },
-  1: { pos: [.29, -.225, -.5], rot: [.05, .2, -.04], scale: .55, queue: 0, recul: [.05, .15, 21, .66] },
-  2: { pos: [.285, -.235, -.5], rot: [.04, .19, 0], scale: .55, queue: 0, recul: [.062, .15, 19, .62] },
-  5: { pos: [.285, -.23, -.5], rot: [.04, .2, 0], scale: .57, queue: 0, recul: [.021, .045, 32, .78] },
-  6: { pos: [.29, -.25, -.52], rot: [.04, .2, 0], scale: .56, queue: 0, recul: [.075, .2, 17, .6] },
-  7: { pos: [.285, -.23, -.5], rot: [.04, .2, 0], scale: .56, queue: 0, recul: [.036, .1, 25, .68] },
-  8: { pos: [.285, -.23, -.5], rot: [.04, .2, 0], scale: .57, queue: 0, recul: [.026, .06, 30, .7] },
-  9: { pos: [.29, -.235, -.52], rot: [.04, .2, 0], scale: .55, queue: 0, recul: [.058, .15, 19, .62] },
-  10: { pos: [.285, -.25, -.51], rot: [.04, .2, 0], scale: .54, queue: 0, recul: [.024, .06, 34, .8, 3] },
+  0: { pos: [.3, -.247, -.5], rot: [.05, .1, -.05], scale: .55, queue: 0, recul: [.032, .13, 27, .72] },
+  1: { pos: [.33, -.23, -.52], rot: [.05, .13, -.04], scale: .55, queue: 0, recul: [.05, .15, 21, .66] },
+  2: { pos: [.29, -.243, -.5], rot: [.04, .20, 0], scale: .55, queue: 0, recul: [.062, .15, 19, .62] },
+  5: { pos: [.285, -.245, -.5], rot: [.04, .21, 0], scale: .57, queue: 0, recul: [.021, .045, 32, .78] },
+  6: { pos: [.29, -.278, -.52], rot: [.04, .21, 0], scale: .56, queue: 0, recul: [.075, .2, 17, .6] },
+  7: { pos: [.31, -.232, -.52], rot: [.04, .33, 0], scale: .56, queue: 0, recul: [.036, .1, 25, .68] },
+  8: { pos: [.285, -.243, -.5], rot: [.04, .21, 0], scale: .57, queue: 0, recul: [.026, .06, 30, .7] },
+  9: { pos: [.31, -.247, -.53], rot: [.04, .33, 0], scale: .55, queue: 0, recul: [.058, .15, 19, .62] },
+  10: { pos: [.285, -.285, -.51], rot: [.04, .21, 0], scale: .54, queue: 0, recul: [.024, .06, 34, .8, 3] },
 };
 const RAFALE = .075; // écart des trois tirs de l'Hippocampe (game.js)
 
