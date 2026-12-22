@@ -1,61 +1,40 @@
-# GAME_BIBLE.md — GRAVIPOULPE : Guerre d'encre
+# GAME_BIBLE.md : GRAVIPOULPE
 
 Tout agent lit ce fichier avant de travailler. On le met à jour à chaque décision.
-(L'ancienne version FPS « Arène d'encre » est archivée dans la branche git `archive/fps-arene`.)
+Brief complet du propriétaire : `Claude-Eau/PROMPT.md`. Maquette validée : `docs/design/`.
 
 ## 1. En une phrase
-GRAVIPOULPE est un jeu de tir en équipe à la 3e personne, façon Splatoon, où deux équipes de quatre poulpes recouvrent d'encre de petites planètes qui ont chacune leur gravité. Au bout de 3 minutes, l'équipe qui a peint le plus de surface gagne. Style : abysses bioluminescentes, toon doux et mouillé, encres néon.
-
-Thème de la jam : **Gravité + Poulpe**.
-- Gravité : chaque planète tire vers son centre, le « bas » bascule quand on change d'astre. Les tirs d'encre retombent sur les planètes, les bombes contournent les astres. La super-attaque crée un trou noir qui aspire les ennemis puis éclabousse tout. Des rampes de lancement propulsent d'une planète à l'autre.
-- Poulpe : on plonge et on nage dans sa propre encre, on lance un tentacule-grappin, on gicle de l'encre.
+FPS d'arène 5 contre 5 où des poulpes se battent au jet d'eau sous pression, au-dessus d'aquariums géants. Thème de la jam : gravité et poulpe.
 
 ## 2. La boucle fun
-- Toutes les 5 à 15 s : **peindre en courant → plonger dans son encre pour filer et recharger → bondir hors de l'encre vers une planète voisine → éclabousser l'ennemi qui peint chez toi**.
-- Satisfaction : la surface qui change de couleur sous tes tirs, la vitesse de nage, le « plouf » en sortant de l'encre, le compteur de chaque planète qui bascule à ta couleur, l'élimination en éclaboussure.
-- Ce qui change de Splatoon (mécaniques à nous) : planètes sphériques à gravité propre (on peut faire le tour d'un astre), tentacule-grappin pour se balancer entre les planètes, rampes de lancement gravitationnelles, super-attaque « Trou noir » qui aspire, compteur de contrôle par planète.
+Repérer → bouger avec son mouvement Maj → tirer juste → s'échapper au grappin ou prendre la hauteur. Une série de 3, 5 ou 8 éliminations (Courant, Déferlante, Léviathan) se voit et s'entend, sans bonus de puissance.
 
 ## 3. Contrôles
-| Touche | Action |
-|---|---|
-| ZQSD / WASD | Se déplacer (en marchant ou en nageant) |
-| Souris | Caméra 3e personne (pointer lock) |
-| Clic gauche | Tirer / rouler / charger selon l'arme |
-| Maj (maintenu) | Plonger et nager dans son encre (recharge l'encre, plus rapide, discret) |
-| Espace | Sauter (depuis l'encre : grand bond) |
-| Clic droit / E (maintenu) | Tentacule-grappin |
-| Q | Bombe d'encre (coûte 55 % du réservoir) |
-| F | Super-attaque Trou noir (quand la jauge est pleine) |
-| Tab | Carte des planètes et scores |
-| Échap | Menu |
+ZQSD ou WASD, souris, clic gauche tirer, Maj mouvement, Espace saut puis double saut, E ou clic droit grappin, F signaler, Tab scores, Échap pause. Pas de nage, pas de peinture, pas de bombe.
 
-## 4. Armes principales (choix avant la partie)
-| Arme | Style | Détails |
-|---|---|---|
-| Gicleur | automatique, polyvalent | 8 tirs/s, gouttes qui retombent, 3 tirs pour éliminer |
-| Rouleau | peindre vite, écraser | Maintenir au sol : roule et peint une large bande, écrase les ennemis touchés. Clic bref : jet d'encre en éventail |
-| Harpon-charge | longue portée | Maintenir pour charger, relâcher : trait d'encre qui peint une ligne au sol ; chargé à fond, élimine d'un coup |
+## 4. Pilotes et mouvements (src/game/moves.js)
+| Pilote | Atout | A | B | C |
+|---|---|---|---|---|
+| Volt | recharge 15 % plus vite | Double vrille | Ricochet | Slalom |
+| Perle | soin double hors combat | Ressac | Cloche | Sillage |
+| Atlas | 18 % de dégâts en moins | Bélier | Ancre | Treuil |
+| Nimbus | troisième saut | Alizé | Ascenseur | Planeur |
+| Raja | 35 % de pression par élimination | Orbite | Pas royal | Paroi |
 
 ## 5. Règles
-- Match « Guerre de territoire » : 4 contre 4 (le joueur et 3 bots alliés contre 4 bots, ou des joueurs en ligne), 3 minutes. Résultat : pourcentage de surface peinte par équipe.
-- Vie 100. Encre ennemie sous les pieds : ralentit et blesse doucement (jusqu'à 40 PV). Régénération rapide en nageant dans son encre.
-- Réapparition à la base de l'équipe après 4 s, protection 2 s. La base a une rampe de lancement.
-- Réservoir d'encre : tirer en consomme, nager dans son encre recharge vite, marcher recharge lentement.
-- Jauge de super-attaque : se remplit en peignant (et en éliminant).
+Survie : 3 vies chacun. Élimination : 100 par équipe. Capture : tenir le centre 100 s cumulées, sans adversaire dedans. Neuf armes ouvertes à tous, skins purement visuels et libres.
 
-## 6. Multijoueur
-- En ligne via la capacité `room` de la page publiée : salons par code. Équipes réparties automatiquement, bots pour compléter à 4 contre 4.
-- Chacun simule tous les tirs (donc la peinture) ; les dégâts sont décidés par la victime ; l'hôte simule les bots et annonce le résultat final.
+## 6. Arènes (src/world/plans.js)
+Quai Azur (jour), Docks Corail (coucher de soleil), Prisme Abyssal (nuit, faible gravité au centre). 96 × 116, symétriques, passerelles à 4 m et balcons à 8 m accessibles à pied, sol vitré sur l'aquarium.
 
-## 7. Hors sujet pour l'instant
-- Modes autres que Guerre de territoire, personnalisation, progression, classement en ligne.
+## 7. Multijoueur
+Salon par code, en ligne (WebRTC) ou en LAN. L'hôte simule les bots et garde toujours 5 contre 5, même quand quelqu'un arrive ou part. Si l'hôte part, un autre joueur reprend.
 
-## 8. Technique
-- three.js, Vite, build en un seul fichier HTML. Assets 100 % procéduraux. Peinture : couleur par sommet sur les planètes (attribut `aPaint`), bords nets par bruit dans le shader.
-- `npm run dev`, `npm run build`, `npm run qa`.
+## 8. Direction artistique
+Panneaux crème, texte marine, orange pour soi, turquoise pour la sélection, cyan pour l'eau. Police Fredoka. Aucun verre flou, dégradé décoratif ni emoji. Rouge réservé à la vie basse.
 
-## 9. Corrections récurrentes
-(vide)
+## 9. Budget
+160 appels de rendu et 750 000 triangles au plus par image. Vérifier avec `qa/revue.mjs`. Suite complète : `sh qa/tout.sh`.
 
 ## 10. Journal des décisions
 | Date | Décision | Pourquoi |
@@ -63,3 +42,4 @@ Thème de la jam : **Gravité + Poulpe**.
 | 2026-12-19 | Refonte façon Splatoon (3e personne, peinture, nage, équipes) | Demande de l'utilisateur |
 | 2026-12-19 | FPS archivé dans `archive/fps-arene` | Ne jamais tout jeter |
 | 2026-12-19 | Peinture par sommet plutôt que textures UV | Pas de distorsion aux pôles, couverture facile à compter |
+- 2026-12-22 : revue complète. Arènes, eau, animations, armes, tirs, interface et mouvements refaits ; 5 contre 5 tenu en ligne ; effets bornés près des yeux.

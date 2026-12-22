@@ -11,3 +11,4 @@ date	phase	decision	pourquoi	preuve	resultat
 2026-12-20T03:11:40Z	reglage	rythme cycle 2 (critique)	Survie trop courte, temps morts	qa/scenarios/rythme-survie.mjs	Survie 74-140 s -> 91-125 s, 0 erreur
 2026-12-20T03:14:17Z	verification	test en ligne final sur gravipoulpe.vercel.app	fin de cycle	2 onglets : salon, match 5v5, skin synchronise, resultats des deux cotes, 0 erreur	OK
 2026-12-20T15:20:43Z	fusion	reprise Codex fusionnee, build web, deploiement	demande utilisateur	courts, crew, pvp, fleet, dynamics, lan, p2p, skins, 8 scenarios, 9 matchs complets ; test en ligne 2 onglets	OK
+2026-12-22T11:08:39Z	revue	7 refontes fusionnées, réseau à 5v5 tenu	demande utilisateur	qa/tout.sh	voir suite

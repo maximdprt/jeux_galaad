@@ -124,6 +124,12 @@ class Batch {
   /** Instance en (x,y,z), axe long selon (dx,dy,dz) unitaire, `roll` autour de cet axe. */
   put(x, y, z, dx, dy, dz, sx, sy, sz, r, g, b, body = 0, accent = 0, thin = 1, roll = 0) {
     if (this.count >= this.max) return;
+    // Collé aux yeux, un effet couvrirait l'écran : sa taille reste bornée par la distance à la caméra.
+    const e = Batch.eye;
+    if (e) {
+      const cap = Math.hypot(x - e.x, y - e.y, z - e.z) * .24 + .015, big = Math.max(sx, sy, sz * .5);
+      if (big > cap) { const f = cap / big; sx *= f; sy *= f; sz *= f; }
+    }
     const i = this.count++, m = this.attrs[0].array, o = i * 16;
     // Base orthonormée autour de l'axe (repère de référence : Y, ou X si l'axe est vertical).
     let ax, ay, az;
@@ -159,6 +165,9 @@ class Batch {
 }
 
 export class Water {
+  /** Œil du joueur (position de caméra, lue à chaque image). */
+  set eye(v) { Batch.eye = v; }
+
   constructor(scene) {
     this.drop = new Batch(scene, dropGeometry(), 220, { TAIL: 1 }, .011);
     this.lance = new Batch(scene, lanceGeometry(), 24, { TAIL: 1 }, .007);

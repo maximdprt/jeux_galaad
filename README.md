@@ -1,10 +1,10 @@
 # GRAVIPOULPE
 
-FPS 5v5 sur trois arènes de 80 × 96 avec deux étages au-dessus du sol. Survie donne trois vies par joueur. Élimination se gagne à 100 éliminations par équipe. Capture exige de tenir le centre 100 secondes cumulées, sans adversaire dans la zone. La glisse et la recharge sont disponibles sur tous les sols. Les projectiles ont une trajectoire propre à chaque arme.
+FPS 5v5 sur trois arènes de 96 × 116 avec deux étages au-dessus du sol. Survie donne trois vies par joueur. Élimination se gagne à 100 éliminations par équipe. Capture exige de tenir le centre 100 secondes cumulées, sans adversaire dans la zone. La pression d’eau remonte seule quand tu ne tires pas. Les projectiles ont une trajectoire propre à chaque arme.
 
 ## Arsenal
 
-Requin, Dauphins, Manta, Espadon, Homard, Anguille et Hippocampe proposent chacun trois finitions. Obtiens 5 puis 15 éliminations avec une même arme pour débloquer B puis C. Clique sur la lettre dans la sélection des armes. Les déblocages restent dans le stockage local du navigateur sur cette adresse. Les skins ne changent aucune statistique.
+Requin, Dauphins, Manta, Espadon, Homard, Anguille et Hippocampe proposent chacun trois finitions. Tout est libre. Clique sur la lettre dans la sélection des armes. Les skins ne changent aucune statistique.
 
 Le fichier atelier/arsenal/Visionneuse.html présente les 21 modèles. Le générateur Blender atelier/arsenal/build.py réutilise les primitives de atelier/blender/equipage.py. Les personnages animés de src/models viennent de atelier/blender/Jeu. Pour régénérer les icônes après modification des GLB, lance node qa/icons.mjs avant la compilation.
 
@@ -60,7 +60,7 @@ Sept familles animales habillent les armes existantes, avec trois skins chacune 
 | Anguille | Méduse | Foudre | Jumelles | Néon |
 | Hippocampe | Naja | Rubis | Dragon perle | Jade |
 
-Le skin A est offert. Chaque match terminé avec une arme lui rapporte 5 points, plus 2 par élimination et 5 en cas de victoire. B se débloque à 25 points, C à 70. Le choix se fait sous les cartes d'armes, la progression est enregistrée dans le navigateur. Le réservoir garde toujours la couleur de l'équipe. Les bots portent un skin fixe selon leur numéro. ?skins=all débloque tout pour les tests, ?ancien=1 réaffiche l'ancien arsenal.
+Tous les skins sont libres. Le choix se fait sous les cartes d'armes, la progression est enregistrée dans le navigateur. Le réservoir garde toujours la couleur de l'équipe. Les bots portent un skin fixe selon leur numéro. ?skins=all débloque tout pour les tests, ?ancien=1 réaffiche l'ancien arsenal.
 
 Les modèles sont construits en three.js dans src/game/arsenal.js. Les vignettes du menu (src/ui/skins) sont des rendus de ces modèles, produits par qa/arsenal-thumbs.html.
 

@@ -153,6 +153,7 @@ export class Game {
 
     this.env = new Environment(this.scene, renderer);
     this.fx = new FX(this.scene);
+    this.fx.water.eye = this.camera.position;
     this.input = new Input(renderer.domElement);
     this.input.onPauseRequest = () => this._onPointerLost();
     // First finger anywhere (menus included) switches the HUD to touch controls, mid-match too.

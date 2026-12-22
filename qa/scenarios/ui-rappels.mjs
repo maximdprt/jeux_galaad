@@ -1,4 +1,4 @@
-// Problème 6 : rappel des commandes en début de match (8 s, masqué en tactile) + ligne « comment gagner des points » sous les skins.
+// Problème 6 : rappel des commandes en début de match (8 s, masqué en tactile) + ligne « finitions libres » sous les skins.
 import {launch,open,match,fns,shot,verdict} from './ui-lib.mjs';
 const MOTS=['tirer','sauter','mouvement','grappin','scores','pause'];
 const b=await launch();const bugs=[];
@@ -52,7 +52,7 @@ for(const view of ['desktop','petit']){
   console.log('[menu] Requin :',t);
   await p.evaluate(()=>document.querySelector('.gp-screen--solo .gp-skins').scrollIntoView({block:'end',behavior:'instant'}));await p.waitForTimeout(200);
   await shot(p,'p6-menu-points');
-  for(const m of ['+5 par match','+2 par élimination','+5 si victoire','B à 25 pts','C à 70 pts'])if(!t.includes(m))bugs.push(`[menu] sous les skins, il manque « ${m} »`);
+  if(!t.includes('Les trois finitions sont libres'))bugs.push('[menu] les skins libres ne sont pas annoncés');
   for(const arme of ['Résonance','Éclipse']){const u=await lire(arme);console.log(`[menu] ${arme} :`,u||'(rien)');
     if(!/Pas de skin pour cette arme/.test(u))bugs.push(`[menu] ${arme} : pas de ligne « Pas de skin pour cette arme »`);
     if(arme==='Résonance')await shot(p,'p6-menu-sans-skin');}
