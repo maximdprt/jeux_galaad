@@ -222,6 +222,7 @@
   .gp-tank__bar { height: 1.125rem; }
   .gp-tank__lab { display: none; }
   .gp-move { gap: .25rem; }
+  .gp-move__key { display: none; }
   .gp-move__disc .gp-ring { --w: .3125rem; }
   .gp-move__pips i { width: 1.125rem; height: .625rem; }
   .gp-hints { left: 50%; bottom: 6rem; width: min(27.5rem, 94vw); transform: translateX(-50%); padding: .4375rem .625rem; gap: .25rem .625rem; font-size: .875rem; border-radius: 1rem; }

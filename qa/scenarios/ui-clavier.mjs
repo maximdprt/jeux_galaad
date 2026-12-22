@@ -4,10 +4,10 @@ import {launch,open,fns,shot,verdict} from './ui-lib.mjs';
 const b=await launch();const bugs=[];
 try{
   const p=await open(b,'desktop');await fns(p);
-  const actif=()=>p.evaluate(()=>{const e=document.activeElement;return {t:(e.textContent||e.getAttribute('aria-label')||e.value||'').trim(),hero:e.dataset.diver,move:e.dataset.move,arme:e.closest('.gp-wcard')?.textContent.trim(),
+  const actif=()=>p.evaluate(()=>{const e=document.activeElement;return {corps:e===document.body,t:(e.textContent||e.getAttribute('aria-label')||e.value||'').trim(),hero:e.dataset.diver,move:e.dataset.move,arme:e.closest('.gp-wcard')?.textContent.trim(),
     cadre:getComputedStyle(e.matches('.gp-sr')?e.closest('label'):e).outlineStyle}});
   // Tab depuis le début de l'écran jusqu'à la condition ; chaque arrêt doit montrer le focus
-  const jusqua=async(test,nom)=>{for(let i=0;i<40;i++){await p.keyboard.press('Tab');const a=await actif();if(a.cadre!=='solid')bugs.push(`focus invisible sur « ${a.t} »`);if(test(a))return;}bugs.push('inatteignable au clavier : '+nom);};
+  const jusqua=async(test,nom)=>{for(let i=0;i<40;i++){await p.keyboard.press('Tab');const a=await actif();if(a.corps)continue;if(a.cadre!=='solid')bugs.push(`focus invisible sur « ${a.t} »`);if(test(a))return;}bugs.push('inatteignable au clavier : '+nom);};
   await jusqua(a=>a.t==='Jouer contre des bots','Jouer');await p.keyboard.press('Enter');
   await p.waitForFunction(()=>__game.ui.currentScreen==='solo');await p.waitForTimeout(300);
   await p.evaluate(()=>document.querySelector('.gp-screen--solo .gp-back').focus());
