@@ -3,44 +3,30 @@
  * back here and into GAME_BIBLE.md §5.
  */
 export const TUNE = {
-  // movement
+  // déplacement (mesures : qa/moves.mjs)
   runSpeed: 7.8,
-  swimSpeed: 12.2,
   groundAccel: 79,
   airAccel: 24,
-  groundFriction: 12,
   airDrag: 0.08,
-  // jump & gravity
+  // saut et gravité
   jumpSpeed: 10.5,
-  inkLaunchMul: 1.4,
+  airJumpSpeed: 9,
+  airJumpRun: 9,
   jumpCut: 0.5,
   coyoteTime: 0.1,
   jumpBuffer: 0.12,
-  defaultGravity: 24,
   maxFallSpeed: 45,
-  // ink tank
-  inkRefillSwim: 0.42,
-  inkRefillIdle: 0.12,
-  inkRefillDelay: 0.6,
-  bombCost: 0.55,
-  // enemy ink
-  enemyInkDps: 9,
-  enemyInkFloor: 40,
-  swimHealRate: 30,
-  // special
-  specialPerArea: 1 / 55, // gauge per u² of newly painted surface
-  specialPerKill: 0.15,
-  // grapple
-  dashDuration: .17,
-  dashSpeed: 18,
-  dashCooldown: 2.15,
+  // pression d'eau
+  pressureDelay: 0.65, // s sans tir avant la recharge
+  pressureFill: 1.8, // s pour une recharge complète
+  // grappin
   grappleRange: 19,
   grapplePull: 26,
   grappleMaxSpeed: 15,
   grappleMaxTime: 1.65,
   grappleCooldown: 1.25,
   grappleShootTime: 0.18,
-  // camera (third person)
+  // caméra (troisième personne)
   fov: 70,
   camDistance: 4.6,
   camHeight: 1.35,

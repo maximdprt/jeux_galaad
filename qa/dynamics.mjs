@@ -1,7 +1,7 @@
 import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
 import {shot} from './shot.mjs';
-const b=await chromium.launch({channel:'chrome',args:['--force_high_performance_gpu','--force-high-performance-gpu','--use-angle=d3d11']});
+const b=await chromium.launch({channel:'chrome',args:process.platform==='win32'?['--force_high_performance_gpu','--force-high-performance-gpu','--use-angle=d3d11']:['--enable-unsafe-swiftshader']});
 try{
  const p=await b.newPage({viewport:{width:1440,height:900}});
  const errors=[];

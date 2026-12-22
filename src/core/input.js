@@ -130,6 +130,7 @@ export class Input {
   /** Touch buttons from the HUD call these. */
   touchButton(name, down) {
     const t = this.touch;
+    if (name === 'swim' || name === 'dash') name = 'move'; // anciens boutons tactiles
     if (down) { t.buttons.add(name); t.pressed.add(name); } else t.buttons.delete(name);
   }
 
@@ -153,16 +154,17 @@ export class Input {
     let lookX = this.lookDX, lookY = this.lookDY;
     let fireHeld = this.mouseButtons.has(0) && (this.locked || this.lockFailed);
     let firePressed = this.mousePressed.has(0) && (this.locked || this.lockFailed);
-    let grappleHeld = this.mouseButtons.has(2);
-    let grapplePressed = this.mousePressed.has(2);
-    let dashPressed = kp('KeyE');
+    let grappleHeld = this.mouseButtons.has(2) || kd('KeyE');
+    let grapplePressed = this.mousePressed.has(2) || kp('KeyE');
+    // front montant : une pression, un mouvement
+    let movePressed = kp('ShiftLeft', 'ShiftRight');
+    let moveHeld = kd('ShiftLeft', 'ShiftRight');
     let jumpHeld = kd('Space');
     let jumpPressed = kp('Space');
-    let swimHeld = kd('ShiftLeft', 'ShiftRight');
     let scoreHeld = kd('Tab');
     let pausePressed = kp('Escape', 'KeyP');
 
-    // gamepad (standard mapping): RT fire, LT swim, A jump, X/LB grapple
+    // gamepad (standard mapping): RT tir, LT ou B mouvement, A saut, X ou LB grappin
     const gp = this._gamepad();
     if (gp) {
       const dz = (v) => (Math.abs(v) < 0.15 ? 0 : (v - Math.sign(v) * 0.15) / 0.85);
@@ -178,12 +180,12 @@ export class Input {
       lookY += ry * Math.abs(ry) * 800 * dt;
       fireHeld ||= b(7);
       firePressed ||= bp(7);
-      swimHeld ||= b(6);
+      moveHeld ||= b(6) || b(1);
       grappleHeld ||= b(2) || b(4);
       grapplePressed ||= bp(2) || bp(4);
       jumpHeld ||= b(0);
       jumpPressed ||= bp(0);
-      dashPressed ||= bp(1);
+      movePressed ||= bp(6) || bp(1);
       scoreHeld ||= b(8);
       pausePressed ||= bp(9);
       this.gpPrev = gp.buttons.map((x) => x.pressed);
@@ -197,12 +199,12 @@ export class Input {
       const tp = (n) => t.pressed.has(n);
       fireHeld ||= tb('fire');
       firePressed ||= tp('fire');
-      swimHeld ||= tb('swim');
+      moveHeld ||= tb('move');
       grappleHeld ||= tb('grapple');
       grapplePressed ||= tp('grapple');
       jumpHeld ||= tb('jump');
       jumpPressed ||= tp('jump');
-      dashPressed ||= tp('dash');
+      movePressed ||= tp('move');
       t.pressed.clear();
     }
 
@@ -214,7 +216,7 @@ export class Input {
       fireHeld, firePressed,
       grappleHeld, grapplePressed,
       jumpHeld, jumpPressed,
-      swimHeld, dashPressed, 
+      movePressed, moveHeld,
       scoreHeld, pausePressed, pingPressed:kp("KeyF"),
     };
     this.pressed.clear();

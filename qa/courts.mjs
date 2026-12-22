@@ -34,19 +34,17 @@ try {
       const grounded=b.grounded;
       for(let i=0;i<100;i++)step({jumpHeld:true,jumpPressed:i===0||i===40});
       const high=b.pos.y;
-      for(let i=0;i<50;i++)step({swimHeld:true});
+      for(let i=0;i<50;i++)step();
       const landed=b.grounded && b.pos.y<.56;
       const floorVersion=g.floor.tex.version;
-      const swimming=b.swimming;
       b.placeAt(origin,b.up);
       c.fwd.set(0,0,-1);
-      for(let i=0;i<21;i++)step({moveX:1,dashPressed:i===0});
+      // le mouvement de chaque arène vient de son pilote (Volt, Perle, Atlas) : 3, 4 et 5 m, arrêtés par un pilier
+      for(let i=0;i<60;i++)step({moveX:i<56&&c.move.id?1:0,movePressed:i===0});
       const dash=b.pos.x;
-      step({dashPressed:true,moveX:-1});
-      if(b.dashTime>0||Math.abs(b.dashCd-((mapIndex===0?1.5:2.15)-21/120))>.001)throw Error('Dash cooldown');
       const [x,z,r]=g.arena.map.towers[0];
       b.placeAt(origin.clone().set(x,.55,z+r+1.5),b.up);
-      for(let i=0;i<24;i++)step({moveY:1,dashPressed:i===0});
+      for(let i=0;i<24;i++)step({moveY:1,movePressed:i===0});
       if(Math.abs(b.pos.z-z-r-b.radius)>.01)throw Error('Round cover');
       const hit=g.arena.raycast(origin.clone().set(x,.8,z+r+1),c.fwd,2);
       if(!hit||Math.abs(hit.t-1)>.01)throw Error('Round cover ray');
@@ -63,13 +61,14 @@ try {
       for(let i=0;i<780;i++)step();
       g._frame(g.last+25);
       const finite=g.combatants.every(x=>Number.isFinite(x.body.pos.length())&&Math.abs(x.body.pos.x)<arena.nav.W/2&&Math.abs(x.body.pos.z)<arena.nav.H/2);
-      return {mapIndex,dash,grounded,high,landed,swimming,launched,finite,floorStable:g.floor.tex.version===floorVersion,errors:g.errors};
+      return {mapIndex,dash,grounded,high,landed,launched,finite,floorStable:g.floor.tex.version===floorVersion,errors:g.errors};
     });
   });
   console.log(results);
   for(const r of results){
-    assert.ok(r.dash>2.9&&r.dash<3.2);
-    assert.ok(r.grounded&&r.high>3.5&&r.landed&&r.swimming&&r.launched&&r.finite);
+    const move=[3,4,5][r.mapIndex];
+    assert.ok(r.dash>move-.1&&r.dash<move+.25,'mouvement '+r.dash);
+    assert.ok(r.grounded&&r.high>3.5&&r.landed&&r.launched&&r.finite);
     assert.ok(r.floorStable);
     assert.deepEqual(r.errors,[]);
   }

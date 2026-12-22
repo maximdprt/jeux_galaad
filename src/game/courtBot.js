@@ -39,108 +39,273 @@ function waypoint(arena,p,target){
   while(steps-->3)best=prev[best];
   return new V(best%W-HALF_X+.5,.55,Math.floor(best/W)-HALF_Z+.5);
 }
+
+// Réglages par difficulté : facile, normal, difficile.
+const SIGHT = [16, 22, 29];
+const REACTION = [1.2, .58, .32]; // s avant le premier tir sur une nouvelle cible
+const BURST = [.9, 1.42, 1.8]; // s de tir par cycle de 2,25 s
+const TURN = [3.2, 4.6, 6.1]; // rad/s
+const WOBBLE = [.38, .24, .12]; // tremblement de visée, rad
+const LEAD = [.07, .27, .5]; // part du déplacement adverse anticipée
+const DODGE = [.25, .6, .9]; // chance d'esquiver quand on est touché
+const PACK = 2; // au plus deux bots sur le même joueur tant que d'autres sont en vie
+const SELF_DEFENSE = 5; // m : on répond toujours à un ennemi collé à soi
+
+const UP = new V(0, 1, 0);
+const _to = new V(), _side = new V(), _right = new V(), _probe = new V(), _goal = new V(), _axis = new V();
+
 export class BotBrain {
-  constructor(self,game,difficulty){
-    this.c=self; this.g=game; this.skill=difficulty;
+  constructor(self, game, difficulty) {
+    this.c = self;
+    this.g = game;
+    this.skill = difficulty;
+    this.input = {
+      moveX: 0, moveY: 1, look: new V(0, 0, -1), fwd: new V(0, 0, -1), fireHeld: false, jumpPressed: false, jumpHeld: true,
+      movePressed: false, moveHeld: false, grapplePressed: false, grappleHeld: false,
+    };
     this.reset();
   }
-  reset(){
-    this.highRoute=this.c.botIndex%3===0;this.targetId=null; this.lockTime=0;
-    this.phase=this.c.botIndex*1.73;
-    this.goal=null; this.next=0; this.dive=false;this.jumpCd=0;
+
+  reset() {
+    this.highRoute = this.c.botIndex % 3 === 0;
+    this.phase = this.c.botIndex * 1.73;
+    this.targetId = null; // ennemi visé
+    this.chaseId = null; // ennemi vers lequel on court
+    this.alert = null; // tireur à chercher du regard
+    this.empty = false; // laisse remonter la pression avant de reprendre le tir
+    this.lockTime = 0;
+    this.goal = null;
+    this.next = 0;
+    this.jumpCd = 0;
+    this.moveCd = 1 + Math.random() * 2;
+    this.dodge = false;
+    this.anchor = null; // position au dernier contrôle de blocage
+    this.stuckT = 0;
+    this.detour = 0;
+    this.detourDir = 1;
+    this.slip = 0; // erreur de visée après une surprise, se résorbe en suivant la cible
   }
-  think(dt){
-    const c=this.c,p=c.renderPos,g=this.g,t=g.time;
-    const input={moveX:0,moveY:1};
-    const marker=g.marker?.team===c.team&&g.marker.until>t&&g.marker.responder===c.id?g.marker:null;
-    let enemy=null,dist=[16,22,29][this.skill];
-    for(const o of g.combatants){
-      if(o.team===c.team||!o.alive||o.protectT>0)continue;
-      const d=p.distanceTo(o.renderPos);
-      // Nearby sounds and a teammate's ping can draw attention behind us.
-      if(d>2.8&&!marker&&o.id!==this.targetId&&
-         c.look.dot(o.renderPos.clone().sub(p))<d*-.22)continue;
-      if(d<dist && g.arena.lineOfSight(c.eye,o.renderPos)){enemy=o;dist=d;}
+
+  /** Touché : se retourne vers le tireur et esquive selon la difficulté. */
+  onDamaged(attackerId) {
+    if (Math.random() < DODGE[this.skill] * .5) this.dodge = true;
+    if (!this.targetId && attackerId) this.alert = attackerId;
+  }
+
+  /** Combien de coéquipiers bots s'occupent déjà de ce joueur ? */
+  _hunters(id) {
+    let n = 0;
+    for (const o of this.g.combatants) {
+      if (o.isBot && o !== this.c && o.alive && o.team === this.c.team && o.brain && (o.brain.chaseId === id || o.brain.targetId === id)) n++;
     }
-    const capture=g.pvp.rule===2;
-    const center=capture&&Math.hypot(p.x,p.z)<4.8;
-    if(!this.goal||t>this.next){
-      const a=this.phase+.27*t;
-      const goal=new V(3.4*Math.cos(a),.55,3.4*Math.sin(a));
-      if(!capture){
-        let near=Infinity;
-        for(const foe of g.combatants){
-          if(!foe.alive||foe.team===c.team)continue;
-          const d=p.distanceToSquared(foe.renderPos);
-          if(d<near){goal.copy(foe.renderPos);near=d;}
+    return n;
+  }
+
+  _crowded(foe, foesAlive) {
+    return foesAlive > 1 && this._hunters(foe.id) >= PACK;
+  }
+
+  think(dt) {
+    const c = this.c, g = this.g, p = c.renderPos, t = g.time, skill = this.skill, input = this.input;
+    const body = c.body;
+    const mark = g.marker;
+    const marker = mark?.team === c.team && mark.until > t && mark.responder === c.id ? mark : null;
+    const capture = g.pvp.rule === 2;
+    const center = capture && p.x * p.x + p.z * p.z < 23;
+
+    // ---- qui voit-on, qui poursuit-on ?
+    let foesAlive = 0;
+    for (const o of g.combatants) if (o.alive && o.team !== c.team) foesAlive++;
+    if (foesAlive !== this.foes) { this.foes = foesAlive; this.next = Math.min(this.next, t); } // on se répartit à nouveau
+    let enemy = null, dist = SIGHT[skill];
+    for (const o of g.combatants) {
+      if (o.team === c.team || !o.alive || o.protectT > 0) continue;
+      const d = p.distanceTo(o.renderPos);
+      if (d >= dist) continue;
+      // on entend de près et un signal d'équipe attire l'attention dans le dos
+      if (d > 2.8 && !marker && o.id !== this.targetId && o.id !== this.alert
+        && c.look.dot(_to.subVectors(o.renderPos, p)) < d * -.22) continue;
+      if (d > SELF_DEFENSE && this._crowded(o, foesAlive)) continue;
+      if (g.arena.lineOfSight(c.eye, o.renderPos)) { enemy = o; dist = d; }
+    }
+    if (this.targetId !== (enemy?.id ?? null)) {
+      this.targetId = enemy?.id ?? null;
+      this.lockTime = 0;
+      this.slip = 1;
+      if (enemy) this.alert = null;
+    }
+    this.lockTime += dt;
+
+    if (!this.goal || t > this.next) {
+      const a = this.phase + .27 * t;
+      _goal.set(3.4 * Math.cos(a), .55, 3.4 * Math.sin(a));
+      this.chaseId = null;
+      if (!capture) {
+        let near = Infinity, prey = null;
+        for (const foe of g.combatants) {
+          if (!foe.alive || foe.team === c.team || this._crowded(foe, foesAlive)) continue;
+          const d = p.distanceToSquared(foe.renderPos);
+          if (d < near) { prey = foe; near = d; }
         }
+        // personne de libre : on tient le terrain, on ne rejoint pas la meute
+        if (prey) { _goal.copy(prey.renderPos); this.chaseId = prey.id; }
       }
-      if(this.highRoute&&p.y>4)this.highRoute=false;
-      if(this.highRoute&&Math.abs(p.z)>32&&Math.abs(p.x)>20){
-        goal.set(Math.sign(p.x)*34,.55,Math.sign(p.z)*41);
-      }
-      if(marker&&!enemy)goal.copy(marker.pos);
-      this.goal=center||p.y>3?goal:waypoint(g.arena,p,goal);
-      this.next=t+.27+Math.random()*.09+(this.next===0?c.botIndex*.018:0);
+      if (this.highRoute && p.y > 4) this.highRoute = false;
+      if (this.highRoute && Math.abs(p.z) > 32 && Math.abs(p.x) > 20) _goal.set(Math.sign(p.x) * 34, .55, Math.sign(p.z) * 41);
+      if (marker && !enemy) _goal.copy(marker.pos);
+      // une navigation à plusieurs niveaux sait aussi guider depuis les étages
+      const levels = !!g.arena.nav?.waypoint;
+      this.goal = center || (p.y > 3 && !levels) ? new V().copy(_goal) : levels ? g.arena.nav.waypoint(p, _goal) : waypoint(g.arena, p, _goal);
+      this.next = t + .27 + Math.random() * .09 + (this.next === 0 ? c.botIndex * .018 : 0);
     }
-    const dir=(this.goal||new V()).clone().sub(p);dir.y=0;dir.normalize();
-    const aim=dir.clone().setY(-.26);
-    if(this.targetId!==enemy?.id){
-      this.targetId=enemy?.id;
-      this.lockTime=0;
-    }
-    this.lockTime+=dt;
-    const ready=this.lockTime>[1.2,.58,.32][this.skill];
-    const burst=(this.lockTime+this.phase)%2.25<[.9,1.42,1.8][this.skill];
-    if(enemy){
-      aim.subVectors(enemy.renderPos,c.eye).addScaledVector(enemy.body.vel,Math.min(.4,dist/(c.weaponType===2?170:48))*[.07,.27,.5][this.skill]);
-      aim.y+=c.weaponType===2?0:Math.min(3,.004*dist*dist);
-      aim.normalize();
-      const drift=[.3,.15,.075][this.skill];
-      aim.applyAxisAngle(c.body.up,Math.sin(t*3+this.phase)*drift);
-      aim.y+=Math.cos(t*2.2+this.phase)*drift*.47;
-      if(dist<15 && !capture){
-        dir.subVectors(enemy.renderPos,p).setY(0).normalize();
-        const side=new V(dir.z,0,-dir.x);
-        dir.multiplyScalar(dist<(c.weaponType===1?3.5:6)?-1:1).addScaledVector(side,Math.sin(t*2+this.phase)).normalize();
+
+    // ---- trajet
+    const dir = input.fwd.subVectors(this.goal, p).setY(0);
+    if (dir.lengthSq() < 1e-6) dir.copy(c.fwd).setY(0);
+    dir.normalize();
+    const aim = input.look.copy(dir).setY(-.26);
+    if (enemy) {
+      this._aim(aim, enemy, dist, dt);
+      if (dist < 15 && !capture) {
+        dir.subVectors(enemy.renderPos, p).setY(0).normalize();
+        _side.set(dir.z, 0, -dir.x);
+        dir.multiplyScalar(dist < (c.weaponType === 1 ? 3.5 : 6) ? -1 : 1).addScaledVector(_side, Math.sin(t * 2 + this.phase)).normalize();
       }
     }
-    if(c.ink<.14)this.dive=true;
-    if(c.ink>.78)this.dive=false;
-    input.swimHeld=!enemy&&(this.dive||(!center&&Math.sin(t*1.8+this.phase)>.36))&&c.body.grounded;
-    input.fireHeld=!!enemy && ready && burst;
-    if((c.weaponType===2||c.weaponType===9)&&c.charge>.82)input.fireHeld=false;
-    this.jumpCd-=dt;
-    if(this.jumpCd<0&&c.body.grounded&&g.arena.raycast(p,dir,2)){
-      input.jumpPressed=true;this.jumpCd=.8;
-    }
-    if(!c.body.grounded && p.y>1.6 && !c.body.airUsed && g.arena.raycast(p,dir,2))input.jumpPressed=true;
-    input.jumpHeld=true;
-    input.dashPressed=!enemy&&!center&&c.body.grounded&&!c.body.dashCd&&Math.random()<dt*.55;
-    input.moveY=center?.48:[.76,.86,.96][this.skill];
-    if(!enemy&&this.highRoute&&!center&&!c.body.grapple.cooldown&&c.body.grapple.state==='idle'){
-      let best=18;
-      for(const {pos} of g.arena.anchors){
-        const d=c.eye.distanceTo(pos);
-        if(d>4&&d<best&&pos.y>p.y+2&&g.arena.lineOfSight(c.eye,pos)){
-          aim.subVectors(pos,c.eye).normalize();best=d;
-          input.grapplePressed=true;
-        }
-      }
-    }
-    input.grappleHeld=input.grapplePressed||c.body.grapple.state==='shoot'||c.body.grapple.state==='attached';
-    if(input.grappleHeld){input.swimHeld=false;input.dashPressed=false}
+    this._unstick(dir, t, dt, center);
+
+    // ---- tir
+    const burst = (this.lockTime + this.phase) % 2.25 < BURST[skill];
+    input.fireHeld = !!enemy && this.lockTime > REACTION[skill] && burst;
+    if ((c.weaponType === 2 || c.weaponType === 9) && c.charge > .82) input.fireHeld = false;
+    if (this.empty ? c.pressure < .45 : c.pressure < .08) { this.empty = true; input.fireHeld = false; } // laisse remonter la pression
+    else this.empty = false;
+
+    // ---- sauts
+    this.jumpCd -= dt;
+    input.jumpPressed = false;
+    input.jumpHeld = true;
+    const blocked = g.arena.raycast(p, dir, 2);
+    if (body.grounded && this.jumpCd < 0 && (blocked || this.detour > .5)) {
+      input.jumpPressed = true;
+      this.jumpCd = .8;
+    } else if (!body.grounded && p.y > 1.6 && !body.airUsed && blocked) input.jumpPressed = true;
+
+    input.moveX = 0;
+    input.moveY = center ? .48 : [.76, .86, .96][skill];
+    input.movePressed = false;
+    input.moveHeld = c.move.id !== null;
+    input.grapplePressed = false;
+    if (!enemy && this.highRoute && !center) this._hook(aim);
+    if (!input.grapplePressed) this._shift(enemy, dist, dir, blocked, center, dt);
+    input.grappleHeld = input.grapplePressed || body.grapple.state === 'shoot' || body.grapple.state === 'attached';
+
+    // ---- la tête tourne à vitesse humaine
     aim.normalize();
-    if(!input.grapplePressed){
-      const turn=c.look.angleTo(aim),limit=dt*[3.2,4.6,6.1][this.skill];
-      if(turn>limit){
-        const axis=new V().crossVectors(c.look,aim);
-        if(axis.lengthSq()<1e-8)axis.set(0,1,0);
-        aim.copy(c.look).applyAxisAngle(axis.normalize(),limit);
-        input.fireHeld=false;
+    if (!input.grapplePressed) {
+      const turn = c.look.angleTo(aim), limit = dt * TURN[skill];
+      if (turn > limit) {
+        _axis.crossVectors(c.look, aim);
+        if (_axis.lengthSq() < 1e-8) _axis.copy(UP);
+        aim.copy(c.look).applyAxisAngle(_axis.normalize(), limit);
+        input.fireHeld = false;
       }
     }
-    input.look=aim;input.fwd=dir;
     return input;
+  }
+
+  /** Visée humaine : retard sur les cibles rapides, sursaut sur une nouvelle cible, tremblement continu. */
+  _aim(aim, enemy, dist, dt) {
+    const c = this.c, skill = this.skill, t = this.g.time;
+    const lag = Math.min(.4, dist / (c.weaponType === 2 ? 170 : 48)) * LEAD[skill];
+    aim.subVectors(enemy.renderPos, c.eye).addScaledVector(enemy.body.vel, lag);
+    aim.y += c.weaponType === 2 ? 0 : Math.min(3, .004 * dist * dist);
+    aim.normalize();
+    if (enemy.move.id) this.slip = Math.min(1, this.slip + dt * 5); // une esquive fait décrocher
+    this.slip = Math.max(0, this.slip - dt * [.7, 1.2, 2][skill]);
+    const speed = Math.min(1, enemy.body.vel.length() / 9);
+    const drift = WOBBLE[skill] * (.65 + .35 * speed + .9 * this.slip);
+    const wave = Math.sin(t * 3 + this.phase) * .7 + Math.sin(t * 7.3 + this.phase * 2.1) * .3;
+    aim.applyAxisAngle(UP, wave * drift);
+    aim.y += (Math.cos(t * 2.2 + this.phase) * .7 + Math.sin(t * 5.9 + this.phase) * .3) * drift * .47;
+  }
+
+  /** Aucun progrès pendant 0,7 s alors qu'on veut avancer : on contourne d'un côté, puis de l'autre. */
+  _unstick(dir, t, dt, center) {
+    const p = this.c.renderPos;
+    this.anchor ??= p.clone();
+    this.stuckT += dt;
+    if (this.stuckT > .7) {
+      if (!center && this.anchor.distanceToSquared(p) < .5) {
+        this.detour = .9;
+        this.detourDir = -this.detourDir;
+        this.next = 0;
+      }
+      this.anchor.copy(p);
+      this.stuckT = 0;
+    }
+    if (this.detour > 0) {
+      this.detour -= dt;
+      _side.set(-dir.z, 0, dir.x).multiplyScalar(this.detourDir);
+      dir.multiplyScalar(-.35).add(_side).normalize();
+    }
+  }
+
+  /** Route haute : s'accroche au plus proche anneau visible au-dessus. */
+  _hook(aim) {
+    const { c, g, input } = this, grapple = c.body.grapple;
+    if (grapple.cooldown || grapple.state !== 'idle' || c.move.id) return;
+    let best = 18;
+    for (const { pos } of g.arena.anchors) {
+      const d = c.eye.distanceTo(pos);
+      if (d > 4 && d < best && pos.y > c.renderPos.y + 2 && g.arena.lineOfSight(c.eye, pos)) {
+        aim.subVectors(pos, c.eye).normalize();
+        best = d;
+        input.grapplePressed = true;
+      }
+    }
+  }
+
+  /**
+   * Mouvement Shift : esquive sous le feu, franchit un obstacle, gagne du terrain à découvert.
+   * Chaque variante n'est demandée que là où elle a un sens.
+   */
+  _shift(enemy, dist, dir, blocked, center, dt) {
+    const { c, input, skill } = this, body = c.body, id = body.mover.def.id;
+    this.moveCd -= dt;
+    const dodge = this.dodge;
+    this.dodge = false;
+    if (!c.moveCharges || c.move.id || body.grapple.state !== 'idle') return;
+    const airborne = !body.grounded;
+    const chained = body.mover.window > 0;
+    let go = false;
+    if (id === 'atlas-c') go = !!blocked && !blocked.anchor && body.mover._findLedge(this.g.arena, dir);
+    else if (id === 'atlas-b') go = airborne && c.renderPos.y > 2.2 && body.vel.y < 2 && (dodge || !enemy);
+    else if (id === 'raja-c') go = !!blocked && blocked.t < 1.3 && !center;
+    else if (id === 'nimbus-b' || id === 'perle-b') go = dodge || (!!blocked && !enemy && this.moveCd < 0);
+    else if (id === 'raja-a') go = dodge || (!!enemy && dist < 9 && this.moveCd < 0);
+    else if (chained) go = id === 'perle-a' ? dodge : dodge || (!enemy && Math.random() < dt * 4);
+    else go = dodge || (!enemy && !center && !blocked && this.moveCd < 0) || (!!enemy && dist > 9 && this.moveCd < 0 && Math.random() < dt * .8);
+    if (!go) return;
+    if (this._cliff(dir)) return;
+    input.movePressed = input.moveHeld = true;
+    this.moveCd = [6, 3.5, 2.2][skill] * (.7 + Math.random() * .6);
+    if (dodge && enemy) {
+      // esquive de côté : l'axe du tir ne passe plus par nous
+      _right.crossVectors(dir, UP).normalize();
+      const sideways = Math.random() < .5 ? -1 : 1;
+      _probe.copy(_right).multiplyScalar(sideways);
+      const wall = this.g.arena.raycast(c.renderPos, _probe, 3);
+      input.moveX = wall ? -sideways : sideways;
+      input.moveY = .25;
+    }
+  }
+
+  /** Pas de charge dans le vide depuis une passerelle, sauf pour en descendre volontairement. */
+  _cliff(dir) {
+    const p = this.c.renderPos;
+    if (p.y < 3 || !this.c.body.grounded) return false;
+    _probe.copy(p).addScaledVector(dir, 3.5);
+    return !this.g.arena.raycast(_probe, _axis.set(0, -1, 0), 2);
   }
 }
