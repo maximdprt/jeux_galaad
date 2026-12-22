@@ -15,8 +15,9 @@ Sur le portable Windows équipé de la RTX, double-clique sur **Jouer-RTX.cmd**.
 Pour jouer sans le lanceur, ouvre dist/index.html dans Chrome ou Edge après compilation. Choisis « Jouer contre des bots », ton arme et la carte, puis « C’est parti ». Les fichiers compilés fonctionnent hors ligne.
 
 - ZQSD ou WASD pour courir, souris pour viser, clic gauche pour tirer
-- Maj pour glisser et recharger, Espace pour bondir, une deuxième fois en vol pour changer de direction. Maintiens Maj pendant la descente pour frapper le sol
-- E pour le dash directionnel (2,15 s de recharge), clic droit maintenu pour le grappin
+- Maj pour le mouvement de ton pilote, dans la direction de tes touches. Chaque pilote a trois variantes au choix dans le menu
+- Espace pour sauter, une deuxième fois en vol pour changer de direction
+- E ou clic droit maintenu pour le grappin
 - F pour signaler une position pendant quatre secondes, Tab pour les scores, Échap pour la pause
 
 Le **Stand de tir** est accessible dans le menu solo après le choix de l’arme. Les trois cibles reviennent après 0,7 s et ne comptent pas pour les skins. Leurs distances de 5, 15 et 30 m sont mesurées depuis la position de départ.
@@ -65,7 +66,7 @@ Les modèles sont construits en three.js dans src/game/arsenal.js. Les vignettes
 
 ## Équipage et arsenal
 
-Chaque poulpe peut utiliser les neuf armes. Volt recharge son dash en 1,5 s. Perle double les soins pendant la glisse. Atlas réduit les dégâts des attaques de 18 %. Nimbus peut sauter trois fois. Raja récupère 35 % du réservoir par élimination.
+Chaque poulpe peut utiliser les neuf armes. Volt recharge ses mouvements 15 % plus vite. Perle se soigne deux fois plus vite hors combat. Atlas réduit les dégâts des attaques de 18 %. Nimbus peut sauter trois fois. Raja récupère 35 % de pression par élimination. La pression d’eau remonte seule après 0,65 s sans tir et se remplit en 1,8 s.
 
 Résonance rebondit une fois. Anguille touche un deuxième adversaire visible à moins de 6,5 unités de la première cible. Maintiens puis relâche le tir pour charger le disque guidé d’Éclipse. Hippocampe tire trois projectiles par rafale.
 
