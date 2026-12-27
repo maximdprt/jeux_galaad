@@ -4,7 +4,7 @@ import { CREW } from '../game/crew.js';
 import { FAMILY_BY_TYPE } from '../game/arsenal.js';
 import { POINTS, UNLOCK_AT } from '../game/skins.js';
 import { WEAPONS, arenaArt, cleanName, el, heroArt, icon, refs, tpl, uid, weaponArt, weaponIndex, weaponInfo } from './dom.js';
-import { TECHS } from '../game/moves.js';
+import { TECHS, atoutOf } from '../game/moves.js';
 import { traceSVG } from './mouvements.js';
 import { STATS, weaponStat } from './stats.js';
 
@@ -89,7 +89,8 @@ export class TechPicker {
 
 export class WeaponPicker {
   /** skins : { info(type), pick(type, skin) } fourni par UI ; info renvoie null pour une arme sans skin. */
-  constructor({ skins, onChange }) {
+  constructor({ skins, onChange, key = (n) => n }) {
+    this.key = key;
     const p = uid('w');
     this.skins = skins;
     this.value = 5;
@@ -98,7 +99,7 @@ export class WeaponPicker {
   <div class="gp-wpick__grid">${WEAPONS.map((w) => `<label class="gp-wcard">
     <input class="gp-sr" type="radio" name="${p}" value="${w.idx}"><img class="gp-wcard__art" src="${weaponArt(w.idx)}" alt=""><span class="gp-wcard__name">${w.name}</span>
   </label>`).join('')}</div>
-  <div class="gp-skins"><div class="gp-skins__txt"><p class="gp-skins__name" data-ref="name"></p><p class="gp-skins__tip" data-ref="tip"></p></div>
+  <div class="gp-skins"><div class="gp-skins__txt"><p class="gp-skins__name" data-ref="name"></p><p class="gp-skins__tip" data-ref="tip"></p><div class="gp-atout"><span class="gp-mcard__trace" data-ref="aTrace"></span><div><p class="gp-atout__nom"><kbd class="gp-key" data-ref="aKey">F</kbd><b data-ref="aNom"></b><small data-ref="aTemps"></small></p><p class="gp-atout__txt" data-ref="aTxt"></p></div></div></div>
   <ul class="gp-stats">${STATS.map(([, label]) => `<li><span>${label}</span><i><b></b></i></li>`).join('')}</ul>
   <div class="gp-skins__row" data-ref="row" role="group" aria-label="Skin de l’arme"></div><p class="gp-skins__how" data-ref="how"></p></div>
 </fieldset>`);
@@ -123,6 +124,7 @@ export class WeaponPicker {
   }
 
   get() { return this.value; }
+  labels() { this.r.aKey.textContent = this.key('atout'); }
 
   /** Relit les skins : image portée sur chaque carte, lettres A/B/C de l'arme choisie. */
   refresh() {
@@ -134,6 +136,12 @@ export class WeaponPicker {
     const w = weaponInfo(this.value);
     this.r.name.textContent = w.name;
     this.r.tip.textContent = w.tip;
+    const a = atoutOf(this.value);
+    this.r.aTrace.innerHTML = traceSVG(a.id);
+    this.r.aNom.textContent = a.name;
+    this.r.aTxt.textContent = unbreak(a.desc);
+    this.r.aTemps.textContent = `${a.charges > 1 ? a.charges + ' charges, ' : ''}${String(a.cooldown).replace('.', ',')}\u00a0s`;
+    this.labels();
     this.bars.forEach((b, i) => { b.style.transform = `scaleX(${weaponStat(this.value, STATS[i][0]).toFixed(3)})`; });
     const info = this.skins.info(this.value);
     if (!info || !FAMILY_BY_TYPE[this.value]) {

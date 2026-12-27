@@ -44,14 +44,14 @@ void main(){
   float sous = niveau - haut;                       // > 0 : dans l'eau
   vec3 n = normalize(vNormale), v = normalize(vVue);
   float face = abs(dot(n, v));
-  vec3 profond = uCouleur * .08, clair = uCouleur * .52 + .012;
+  vec3 profond = uCouleur * .34, clair = uCouleur * .92 + .02; // de la peinture, pas un fond de verre : franche et lisible
   vec3 c;
   if (sous < 0.0) {
     if (uPlein < .5) discard;                       // au-dessus de l'eau : vide (FPS) ou verre pâle (loin)
     c = mix(vec3(.62, .80, .88), vec3(1.0), pow(1.0 - face, 2.0)) * .75;
   } else if (gl_FrontFacing) {
     c = mix(clair, profond, smoothstep(0.0, 1.5, sous));
-    c += uCouleur * .22 * pow(1.0 - face, 2.0);
+    c += uCouleur * .3 * pow(1.0 - face, 2.0);
     // Bulles : trois rangées qui montent, cerclées de clair
     for (int i = 0; i < 2; i++) {
       float t = 4.0 + float(i) * 3.0;
@@ -112,6 +112,7 @@ export function creerReservoir({ rayon, longueur, couleur }, fps) {
   }
   return {
     eau, verre: coque,
+    couleur(c) { u.uCouleur.value.copy(c); },
     niveau(p) { u.uNiveau.value = p < 0 ? 0 : p > 1 ? 1 : p; },
     animer(dt, remous = 0, pente = 0) { u.uTemps.value += dt; u.uRemous.value = remous; u.uPente.value = pente; },
   };

@@ -3,14 +3,14 @@
  * Physical key codes (e.code), so ZQSD on AZERTY and WASD on QWERTY both work.
  * Surf, plongée, saut, technique et signal se remappent (`setKeys`).
  */
-export const DEFAULT_KEYS = { surf: 'ShiftLeft', dive: 'KeyC', jump: 'Space', tech: 'KeyE', ping: 'KeyF' };
+export const DEFAULT_KEYS = { surf: 'ShiftLeft', dive: 'KeyC', jump: 'Space', tech: 'KeyE', atout: 'KeyF', ping: 'KeyV' };
 /** Touches qu'on ne peut pas prendre : déplacement, scores, pause. */
 export const RESERVED_KEYS = ['KeyQ', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'Escape', 'KeyP', 'MetaLeft', 'MetaRight'];
-/** Réglage lu : cinq touches distinctes et permises, sinon celles d'origine. */
+/** Réglage lu : six touches distinctes et permises, sinon celles d'origine. */
 export function cleanKeys(k) {
   const out = { ...DEFAULT_KEYS };
   for (const n of Object.keys(out)) if (typeof k?.[n] === 'string' && /^[A-Za-z0-9]{1,24}$/.test(k[n]) && !RESERVED_KEYS.includes(k[n])) out[n] = k[n];
-  return new Set(Object.values(out)).size === 5 ? out : { ...DEFAULT_KEYS };
+  return new Set(Object.values(out)).size === Object.keys(DEFAULT_KEYS).length ? out : { ...DEFAULT_KEYS };
 }
 export class Input {
   constructor(canvas) {
@@ -183,6 +183,7 @@ export class Input {
     // front montant : une pression, une technique
     let techPressed = kp(K.tech);
     let techHeld = kd(K.tech);
+    let atoutPressed = kp(K.atout), atoutHeld = kd(K.atout);
     let surfHeld = kd(K.surf) || (K.surf === 'ShiftLeft' && kd('ShiftRight'));
     let diveHeld = kd(K.dive);
     let jumpHeld = kd(K.jump);
@@ -190,7 +191,7 @@ export class Input {
     let scoreHeld = kd('Tab');
     let pausePressed = kp('Escape', 'KeyP');
 
-    // gamepad (standard mapping): RT tir, LT balancier, A saut, LB surf, B plongée, X ou RB technique
+    // gamepad (standard mapping): RT tir, LT balancier, A saut, LB surf, B plongée, X technique, RB capacité d'arme
     const gp = this._gamepad();
     if (gp) {
       const dz = (v) => (Math.abs(v) < 0.15 ? 0 : (v - Math.sign(v) * 0.15) / 0.85);
@@ -211,8 +212,10 @@ export class Input {
       if (this.scoped) aimHeld ||= b(6); else { grappleHeld ||= b(6); grapplePressed ||= bp(6); }
       grappleHeld ||= b(3);
       grapplePressed ||= bp(3);
-      techHeld ||= b(2) || b(5);
-      techPressed ||= bp(2) || bp(5);
+      techHeld ||= b(2);
+      techPressed ||= bp(2);
+      atoutHeld ||= b(5);
+      atoutPressed ||= bp(5);
       jumpHeld ||= b(0);
       jumpPressed ||= bp(0);
       scoreHeld ||= b(8);
@@ -229,6 +232,8 @@ export class Input {
       fireHeld ||= tb('fire');
       firePressed ||= tp('fire');
       techHeld ||= tb('tech');
+      atoutHeld ||= tb('atout');
+      atoutPressed ||= tp('atout');
       surfHeld ||= tb('surf');
       diveHeld ||= tb('dive');
       grappleHeld ||= tb('grapple');
@@ -247,7 +252,7 @@ export class Input {
       fireHeld, firePressed,
       grappleHeld, grapplePressed, aimHeld,
       jumpHeld, jumpPressed,
-      techPressed, techHeld,
+      techPressed, techHeld, atoutPressed, atoutHeld,
       surfHeld, diveHeld,
       scoreHeld, pausePressed, pingPressed:kp(K.ping),
     };

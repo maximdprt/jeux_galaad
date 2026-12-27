@@ -7,6 +7,8 @@ import { SHOT_TINT } from '../fx/palette.js';
  * (bombe, super-attaque, Homard, Résonance, Anguille, Éclipse) et restent réservées.
  * `radius` est le rayon de collision ; l'apparence est réglée à part, dans LOOK.
  *
+ * `damage` est ce que perd la cible, sur 100 : aucun autre coefficient. À la tête, il est multiplié par `head`.
+ *
  * Vol d'un tir, en trois temps : `straight` mètres en ligne droite, sans chute ; puis l'eau freine (`brake`, par
  * seconde) jusqu'à `free` m/s ; enfin elle retombe avec toute la gravité. Les dégâts baissent pendant la chute,
  * jusqu'à `weak`. Sans `straight`, le tir suit une parabole simple (`gravity`).
@@ -15,29 +17,29 @@ import { SHOT_TINT } from '../fx/palette.js';
 export const WEAPONS = [
   {
     id: 'squirt', name: 'Dauphins', kind: 'shooter',
-    speed: 75, straight: 17, brake: 7, free: 24, weak: .55, damage: 23, interval: 0.127, inkCost: 0.011,
+    speed: 75, straight: 17, brake: 7, free: 24, weak: .55, damage: 17, head: 1.5, interval: 0.127, inkCost: 0.011,
     spread: 0.036, radius: 0.14, life: 1.6, reach: 24,
-    recoil: 0.01, sound: 'tir-dauphins',
+    recoil: 0.013, sound: 'tir-dauphins',
   },
-  {
+  { // pompe : terrible au contact, plus rien au-delà de `max` mètres (les gouttes se défont)
     id: 'roller', name: 'Manta', kind: 'shooter',
-    speed: 40, straight: 5, brake: 5, free: 13, weak: .6, damage: 20, interval: 0.6, inkCost: 0.08, fan: 7, fanAngle: 0.7,
-    radius: 0.2, life: 1.2, reach: 9,
-    recoil: 0.03, sound: 'tir-manta',
+    speed: 40, straight: 2.6, brake: 8, free: 11, drop: 1.7, max: 7.5, weak: .35, damage: 13, head: 1.4, interval: 0.6, inkCost: 0.08, fan: 7, fanAngle: 0.7,
+    radius: 0.2, life: 1.2, reach: 5.5,
+    recoil: 0.045, sound: 'tir-manta',
   },
-  {
+  { // tension complète : 75 au corps, 150 à la tête. Seule la tête tue d'un coup.
     id: 'charger', name: 'Espadon', kind: 'charger',
-    speed: 170, gravity: 0.05, damage: 40, chargeDamage: 100, chargeTime: 0.9, interval: 0.25,
+    speed: 170, gravity: 0.05, damage: 25, chargeDamage: 50, head: 2, chargeTime: 0.9, interval: 0.25,
     inkCost: 0.05, chargeCost: 0.13, radius: 0.12, reach: 60,
-    rangeMin: 20, rangeMax: 62, recoil: 0.04, sound: 'tir-espadon', scope: .3, // champ de vision dans la lunette
+    rangeMin: 20, rangeMax: 62, recoil: 0.05, sound: 'tir-espadon', scope: .3, // champ de vision dans la lunette
   },
   null,
   null,
-  {
+  { // arrosage : l'eau part fort et retombe très vite, il faut viser au-dessus
     id: 'smg', name: 'Requin', kind: 'shooter',
-    speed: 82, straight: 11, brake: 9, free: 22, weak: .5, damage: 16, interval: 0.084, inkCost: 0.008,
-    spread: 0.11, radius: 0.12, life: 1.4, reach: 17,
-    recoil: 0.006, sound: 'tir-requin',
+    speed: 58, straight: 4.5, brake: 4.5, free: 21, drop: 1.75, weak: .6, damage: 12, head: 1.5, interval: 0.084, inkCost: 0.008,
+    spread: 0.09, radius: 0.16, life: 1.4, reach: 13,
+    recoil: 0.009, sound: 'tir-requin',
   },
   null,
   null,
@@ -45,31 +47,31 @@ export const WEAPONS = [
   null,
   {
     id: 'naja', name: 'Hippocampe', kind: 'shooter',
-    speed: 72, straight: 22, brake: 6, free: 24, weak: .6, damage: 26, interval: .46, inkCost: .038, burst: 3, burstDelay: .075, burstAngle: .025,
-    radius: .14, life: 1.7, reach: 29, recoil: .021, sound: 'tir-hippocampe',
+    speed: 72, straight: 22, brake: 6, free: 24, weak: .6, damage: 18, head: 1.5, interval: .46, inkCost: .038, burst: 3, burstDelay: .075, burstAngle: .025,
+    radius: .14, life: 1.7, reach: 29, recoil: .025, sound: 'tir-hippocampe',
   },
-  { // corps à corps : un coup latéral, une seule cible, rien à distance. Portée totale depuis le pilote, murs compris.
+  { // corps à corps : un coup latéral, une seule cible. L'eau qu'il écrase au sol gicle un peu plus loin (`gicle` :
+    // mètres depuis le pilote, dégâts). Portée depuis le pilote, murs compris.
     id: 'marteau', name: 'Marteau', kind: 'melee',
-    damage: 78, windup: .18, recover: .65, interval: .83, range: 1.5, arc: 1.05, pace: 1.18, inkCost: 0, reach: 1.5, speed: 1, life: 1, radius: .3,
-    recoil: .03, sound: 'tir-marteau',
+    damage: 85, windup: .16, recover: .55, interval: .7, range: 1.9, arc: 1.05, gicle: { r: 3.1, arc: .8, damage: 35 }, pace: 1.25, inkCost: 0, reach: 1.9, speed: 1, life: 1, radius: .3,
+    recoil: .05, sound: 'tir-marteau',
   },
-  { // fronde : une perle par tension, sans aide à la visée. La tension fait la vitesse, donc la portée.
+  { // fronde : une perle par tension. La tension fait la vitesse, donc la portée. Elle peint un fil fin sous elle.
     id: 'huitre', name: 'Huître', kind: 'sling',
-    speed: 64, speedMin: 15, straight: 17, brake: 1.4, free: 40, weak: .8, damage: 28, chargeDamage: 50, chargeTime: .85, interval: .75,
-    head: 1.75, inkCost: .03, chargeCost: .05, radius: .07, life: 3, reach: 34,
-    recoil: .025, sound: 'tir-huitre',
+    speed: 80, speedMin: 22, straight: 24, brake: 1.4, free: 44, weak: .8, damage: 25, chargeDamage: 45, chargeTime: .6, interval: .5,
+    head: 1.4, inkCost: .03, chargeCost: .05, radius: .2, life: 3, reach: 38,
+    recoil: .03, sound: 'tir-huitre',
   },
-  { // lance-méduse : corps à corps. Une seule méduse, lente et lourde : on vise au-dessus. Le contact électrocute
-    // un court instant (shock : secondes, ralentissement, dégâts et nombre de décharges).
+  { // lance-méduse : la méduse file presque droit. Le contact paralyse `time` secondes ; `rest` secondes de répit ensuite.
     id: 'meduse', name: 'Méduse', kind: 'lob',
-    speed: 14.5, gravity: 1.05, lift: .16, damage: 30, interval: .64, inkCost: .062, radius: .4, life: 2.2, reach: 7,
-    shock: { time: .75, slow: .6, damage: 5, ticks: 3 },
-    recoil: .05, sound: 'tir-meduse',
+    speed: 28, gravity: .5, lift: .05, damage: 40, head: 1.4, interval: .68, inkCost: .058, radius: .4, life: 1.6, reach: 16,
+    shock: { time: 1, rest: 2.4, slow: .12 },
+    recoil: .06, sound: 'tir-meduse',
   },
-  { // seau : une grande arche d'eau qui passe par-dessus les obstacles ; la tête va loin, la queue retombe près
-    id: 'nautile', name: 'Nautile', kind: 'lob',
-    speed: 14.5, gravity: .95, lift: .6, damage: 16, interval: .72, inkCost: .072, drops: 9, radius: .3, life: 2.4, reach: 12,
-    recoil: .05, sound: 'tir-nautile',
+  { // seau : un seul trait d'eau, lancé d'un geste. Il passe par-dessus les obstacles ; une cible n'est touchée qu'une fois.
+    id: 'nautile', name: 'Nautile', kind: 'lob', trait: true,
+    speed: 19, gravity: 1.05, lift: .34, damage: 55, head: 1.3, interval: .7, inkCost: .072, drops: 12, radius: .32, life: 2.2, reach: 13,
+    recoil: .06, sound: 'tir-nautile',
   },
 ];
 export const MAIN_WEAPONS = [0, 5, 10, 1, 2, 11, 12, 13, 14];
@@ -79,18 +81,21 @@ const DAUPHINS = 0, ESPADON = 2, MARTEAU = 11, HUITRE = 12, MEDUSE = 13, NAUTILE
 
 /** Apparence : r rayon du ventre, l longueur, streak filet de queue, shed mètres entre deux gouttes perdues. */
 const LOOK = {
-  5: { r: .085, l: 1.15, streak: 2.6, shed: 5 },
+  5: { r: .125, l: .8, streak: 1.2, shed: 3 },
   0: { r: .125, l: 1.15, streak: 2.1, shed: 4.5 },
   1: { r: .15, l: .75, streak: .5, shed: 3 },
   2: { r: .085, l: 1.6, streak: 0, shed: 3.5 },
   10: { r: .135, l: .7, streak: 1.3, shed: 4 },
-  12: { r: .075, l: .2, streak: 0, shed: 99 },
+  12: { r: .15, l: .2, streak: 0, shed: 2.2 },
   13: { r: .34, l: .5, streak: 0, shed: 1.2 },
-  14: { r: .3, l: .6, streak: 0, shed: 1.6 },
+  14: { r: .36, l: .6, streak: 0, shed: 1.6 },
 };
 
 /** Crâne de chaque pilote, mesuré sur les modèles sans bras ni accessoires : [hauteur du centre, rayon]. */
 const HEAD = [[.235, .33], [.24, .33], [.225, .33], [.248, .33], [.222, .33]];
+
+/** La tête : ce crâne, remonté d'une main. Viser le milieu du poulpe reste un tir au corps. */
+export const TETE = { haut: .13, rayon: .23 };
 
 /** Au-delà de cette distance, l'écart entre le canon et l'œil est rattrapé quoi qu'il arrive. */
 const CONVERGE_MAX = 20;
@@ -98,11 +103,11 @@ const CONVERGE_MAX = 20;
 const BARREL = [.55, .2, .14];
 
 /** Traînées de la planche 04-Tirs/B : [longueur, largeur, ondulation, halo]. */
-const STREAK = { 5: [2.4, .05, 0, .5], 0: [2.6, .055, .05, .55], 1: [1.5, .05, 0, .5], 2: [6, .09, 0, .75], 10: [2, .055, .03, .55], 12: [3, .07, 0, 0], 13: [.9, .12, .04, 0], 14: [.6, .1, 0, 0] };
+const STREAK = { 5: [1.2, .06, 0, .45], 0: [2.6, .055, .05, .55], 1: [1.5, .05, 0, .5], 2: [6, .09, 0, .75], 10: [2, .055, .03, .55], 12: [4.2, .11, .02, .7], 13: [.9, .12, .04, 0], 14: [.6, .1, 0, 0] };
 const SHOT = Object.fromEntries(Object.entries(SHOT_TINT).map(([k, h]) => { const c = new THREE.Color(h), m = Math.max(c.r, c.g, c.b); return [k, [c.r, c.g, c.b].map((v) => Math.pow(v / m, 1.7))]; }));
 const V = () => new THREE.Vector3();
 /** Eau laissée par arme : [rayon à l'impact, rayon des gouttes tombées en route, mètres entre deux]. */
-const WETS = { 5: [1, .8, 1.15], 0: [1, .8, 1.2], 1: [1, .7, 1.5], 2: [1.4, 1.05, 1.3], 10: [1, .8, 1.2], 12: [.45, .3, 2.4], 13: [1.35, .7, 1.6], 14: [1.25, .75, 1.5] };
+const WETS = { 5: [1, .8, 1.15], 0: [1, .8, 1.2], 1: [1, .7, 1.5], 2: [1.4, 1.05, 1.3], 10: [1, .8, 1.2], 12: [.85, .42, .7], 13: [1.35, .6, 1.6], 14: [1.35, .85, 1.1] };
 const DOWN = new THREE.Vector3(0, -1, 0), _drip = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 const _v = V(), _d = V(), _n = V(), _aim = V(), _right = V(), _barrel = V(), _muzzle = V(), _look = V(), _pos = V(), _vel = V();
@@ -155,20 +160,21 @@ export class Projectiles {
     c.shotSide = weapon !== DAUPHINS ? 0 : alt !== undefined ? (alt ? 0 : 1) : 1 - (c.shotSide || 0);
     if (w.kind === 'melee') { c.swing = { t: 0, done: false }; if (!this.swings.includes(c)) this.swings.push(c); return; }
     const count = w.burst || w.fan || w.drops || 1;
-    const depart = ++serial;
+    const depart = ++serial, coup = w.trait ? new Set() : null; // un trait ne blesse chacun qu'une fois
     for (let i = 0; i < count; i++) {
       _vel.copy(vel);
       let delay = 0;
       const k = count > 1 ? i / (count - 1) - .5 : 0;
       if (w.kind === 'sling') _vel.normalize().multiplyScalar(w.speedMin + (w.speed - w.speedMin) * charge);
-      else if (w.lift) { // en cloche ; le Nautile verse neuf gouttes liées, de moins en moins rapides
-        if (w.drops) _vel.multiplyScalar(1 - i * .062);
-        _vel.y += w.speed * w.lift * (1 - i * .035); delay = i * .022;
+      else if (w.lift) { // en cloche ; le Nautile verse des gouttes liées, de moins en moins rapides : un seul trait
+        if (w.drops) _vel.multiplyScalar(1 - i * .05);
+        _vel.y += w.speed * w.lift * (1 - i * .03); delay = i * .011;
       } else if (w.burst) { _vel.applyAxisAngle(c.body.up, (i - 1) * w.burstAngle); delay = i * w.burstDelay; }
       else if (w.fan) _vel.applyAxisAngle(c.body.up, k * w.fanAngle);
       const p = this.spawn({ owner: c.id, team: c.team, weapon, pos, vel: _vel, color: c.color, charge, delay });
       p.shooter = c;
       p.salve = depart; // les gouttes d'une même salve forment une arche
+      p.coup = coup;
       p.main = c.shotSide;
       p.lead = i === 0 || !!w.burst; // un souffle et un son par départ, pas par goutte
       if (p.delay <= 0) this._leaveBarrel(p);
@@ -193,7 +199,7 @@ export class Projectiles {
     p.converge = CONVERGE_MAX;
     p.ahead = 0; // distance œil → canon : la traîne ne remonte jamais derrière la buse
     p.wallAt = Infinity;
-    p.shooter = null; p.main = 0; p.lead = false;
+    p.shooter = null; p.coup = null; p.main = 0; p.lead = false;
     p.shedAt = 3;
     p.dripAt = .8; // première goutte aux pieds du tireur : la piste commence sous lui
     p.seed = Math.random() * 6.28;
@@ -306,7 +312,7 @@ export class Projectiles {
       // Collision balayée entre deux pas : le premier contact l'emporte.
       let hitBody = null, hitT = 2;
       for (const c of bodies) {
-        if (!c.alive || c.team === p.team) continue;
+        if (!c.alive || c.team === p.team || p.coup?.has(c.id)) continue;
         const t = segSphere(p.prev, p.pos, c.renderPos, c.body.radius + w.radius + .16);
         if (t >= 0 && t < hitT) { hitT = t; hitBody = c; }
       }
@@ -333,7 +339,7 @@ export class Projectiles {
         p.pos.copy(byBarrel ? p.wallPoint : worldHit.point).addScaledVector(normal, 0.03);
         p.wallAt = Infinity;
         this._impactWorld(p, normal);
-      } else if (p.life > p.maxLife) {
+      } else if (p.life > p.maxLife || (w.max && p.travelled > w.max)) {
         p.alive = false;
         for (let i = 0; i < 3; i++) this.fx.shed(p.pos, p.vel, LOOK[p.weapon].r * .5);
       }
@@ -372,6 +378,7 @@ export class Projectiles {
       hit = o; best = gap;
     }
     this.game.audio.play(w.sound, c.isLocal ? { charge: hit ? 1 : 0, prio: 3 } : { charge: hit ? 1 : 0, position: from, volume: .7 });
+    this._gicle(c, w, look, hit);
     if (!hit) {
       const wall = arena.raycast(from, look, w.range);
       if (wall) this.fx.impact(wall.point, wall.normal, c.color, MARTEAU);
@@ -385,11 +392,32 @@ export class Projectiles {
     this.game.onProjectileHit({ owner: c.id, shooter: c, team: c.team, weapon: MARTEAU, w, pos: _pos, vel: _v }, hit, w.damage, _v);
   }
 
-  /** La perle traverse-t-elle la tête ? Volume du crâne seul : ni bras, ni casque, ni couronne. */
+  /** Le marteau s'écrase : l'eau gicle au sol, juste devant, et mouille ceux que la tête a manqués de peu. */
+  _gicle(c, w, look, hit) {
+    const { arena } = this.game, g = w.gicle, sol = arena.raycast(_pos.copy(c.renderPos).addScaledVector(look, 1.35), DOWN, 2.2);
+    if (!sol) return;
+    const p = sol.point.clone();
+    this.game.wetHit(c.team, p, sol.normal, 1.15);
+    const loin = arena.raycast(_pos.copy(p).addScaledVector(look, .95).setY(p.y + .6), DOWN, 1.4);
+    if (loin) this.game.wetHit(c.team, loin.point, loin.normal, .7);
+    this.fx.gicle(p, look, c.color);
+    for (const o of this.game.combatants) {
+      if (o === hit || !o.alive || o.team === c.team) continue;
+      _d.subVectors(o.renderPos, c.renderPos);
+      const flat = Math.hypot(_d.x, _d.z);
+      if (flat - o.body.radius > g.r || _d.y > 1 || _d.y < -1.3 || (flat > .5 && (_d.x * look.x + _d.z * look.z) / flat < Math.cos(g.arc))) continue;
+      if (!arena.lineOfSight(_aim.copy(c.renderPos).addScaledVector(c.body.up, .2), o.renderPos)) continue;
+      const dir = _d.clone().setY(0).normalize();
+      this.fx.hitBody(o.renderPos, dir, o.color, c.color, .5);
+      this.game.onProjectileHit({ owner: c.id, shooter: c, team: c.team, weapon: MARTEAU, w, pos: p, vel: dir }, o, g.damage, dir);
+    }
+  }
+
+  /** Le tir traverse-t-il la tête ? Volume du crâne, haut du corps : ni bras, ni casque, ni couronne. */
   _inHead(p, c) {
-    const h = HEAD[c.hero] ?? HEAD[0], x = c.renderPos.x - p.prev.x, y = c.renderPos.y + h[0] - p.prev.y, z = c.renderPos.z - p.prev.z;
+    const h = HEAD[c.hero] ?? HEAD[0], x = c.renderPos.x - p.prev.x, y = c.renderPos.y + h[0] + TETE.haut - p.prev.y, z = c.renderPos.z - p.prev.z;
     const l = p.vel.length() || 1, t = (x * p.vel.x + y * p.vel.y + z * p.vel.z) / l;
-    return t > 0 && x * x + y * y + z * z - t * t < (h[1] + p.w.radius) ** 2;
+    return t > 0 && x * x + y * y + z * z - t * t < (TETE.rayon + Math.min(.12, p.w.radius * .5)) ** 2;
   }
 
   /** Gouttes tombées en route : elles dessinent la piste sous le tir, à distances fixes, donc pareil chez tous. */
@@ -413,18 +441,18 @@ export class Projectiles {
     const flat = Math.hypot(p.vel.x, p.vel.z), speed = p.vel.length();
     if (speed > w.free && p.fall < .5) p.vel.multiplyScalar(Math.max(w.free / speed, Math.exp(-w.brake * dt)));
     else if (flat > .1) { p.vel.x *= 1 - .9 * dt; p.vel.z *= 1 - .9 * dt; }
-    p.vel.addScaledVector(_g.acc, Math.min(1.15, .35 + p.fall * 4) * dt);
+    p.vel.addScaledVector(_g.acc, Math.min(1.15, .35 + p.fall * 4) * (w.drop || 1) * dt);
     p.damage = p.full * Math.max(w.weak, 1 - p.fall * 1.6);
   }
 
   _impactBody(p, c) {
     p.alive = false;
+    p.coup?.add(c.id);
     const game = this.game, dir = _look.copy(p.vel).normalize();
     if (p.w.head && this._inHead(p, c)) { p.head = true; p.damage *= p.w.head; this.fx.encre.etoile(p.pos, .8); }
     if (p.w.shock) claque(this.fx, p.pos, dir, p.team === this.game.local?.team ? SHOT[13] : p.tint);
     this.fx.hitBody(p.pos, dir, c.color, p.color, p.w.kind === 'charger' ? 1 + p.charge * .6 : 1);
-    if (c.hero === 2) this.fx.passive(2, c.renderPos, dir);
-    game.onProjectileHit(p, c, p.damage, dir);
+    game.onProjectileHit(p, c, Math.max(1, Math.round(p.damage)), dir);
   }
 
   _impactWorld(p, normal) {
@@ -438,6 +466,7 @@ export class Projectiles {
   /* ------------------------------------------------------------ dessin */
 
   draw(water, fx) {
+    if (this.cache) return; // une revue d'élimination est à l'écran : elle a ses propres tirs
     const myTeam = this.game.local?.team;
     const time = this.game.time;
     arches.clear();
@@ -478,9 +507,12 @@ export class Projectiles {
         continue;
       }
       if (p.weapon === HUITRE) { // la perle : nacre blanche, liseré d'équipe, un filet derrière elle
-        const R = rad / swell * fade * 1.15, q = wob * .4;
+        const R = rad / swell * fade * 1.1, q = wob * .4;
         water.bead.put(x, y, z, Math.sin(q), Math.cos(q), 0, R, R, R, .98, .9, 1, 1);
-        water.ring.put(x, y, z, dx, dy, dz, R * 1.5, R * 1.5, R * 1.5, r, g, b, 1, 0, .7, 0);
+        water.bead.put(x - R * .3, y + R * .55, z, 0, 1, 0, R * .3, R * .3, R * .2, 1.6, 1.6, 1.7, 1); // reflet de nacre
+        for (let i = 0; i < 2; i++) water.ring.put(x, y, z, Math.sin(q + i * 1.57), Math.cos(q + i * 1.57) * .6, Math.cos(q * .7 + i), R * 1.6, R * 1.6, R * 1.6, r, g, b, 1, 0, .75, 0);
+        const n = Math.min(7, out * 2.2) | 0; // le collier : la peinture qu'elle laisse derrière elle
+        for (let i = 1; i <= n; i++) { const e = i * .34, a = wob * .5 + i * .9, k = R * .24 * Math.min(1, i * .5), s = R * (.52 - i * .055); water.bead.put(x - dx * e - dz * Math.sin(a) * k, y - dy * e + Math.cos(a) * k, z - dz * e + dx * Math.sin(a) * k, dx, dy, dz, s, s, s * 1.5, r, g, b, 1); }
         continue;
       }
       if (p.weapon === NAUTILE) { let l = arches.get(p.salve); if (!l) arches.set(p.salve, l = { c: foe ? p.tint : SHOT[14], g: p.seed, pts: [] }); l.pts.push([x, y, z, rad, p.serial]); continue; }

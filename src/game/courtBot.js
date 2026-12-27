@@ -31,7 +31,7 @@ export class BotBrain {
     this.skill = difficulty;
     this.input = {
       moveX: 0, moveY: 1, look: new V(0, 0, -1), fwd: new V(0, 0, -1), fireHeld: false, jumpPressed: false, jumpHeld: true,
-      techPressed: false, techHeld: false, surfHeld: false, diveHeld: false, grapplePressed: false, grappleHeld: false,
+      techPressed: false, techHeld: false, atoutPressed: false, atoutHeld: false, surfHeld: false, diveHeld: false, grapplePressed: false, grappleHeld: false,
     };
     this.reset();
   }
@@ -48,6 +48,8 @@ export class BotBrain {
     this.next = 0;
     this.jumpCd = 0;
     this.techCd = 1 + Math.random() * 2;
+    this.atoutCd = 1.5 + Math.random() * 2.5;
+    this.tete = false; // vise-t-il la tête de cette cible ?
     this.soak = 0; // s de plongée restantes pour refaire le plein
     this.dodge = false;
     this.anchor = null; // position au dernier contrôle de blocage
@@ -60,6 +62,7 @@ export class BotBrain {
   /** Touché : se retourne vers le tireur et esquive selon la difficulté. */
   onDamaged(attackerId) {
     if (Math.random() < DODGE[this.skill] * .5) this.dodge = true;
+    if (Math.random() < DODGE[this.skill]) this.touche = true;
     if (!this.targetId && attackerId) this.alert = attackerId;
   }
 
@@ -104,6 +107,7 @@ export class BotBrain {
       this.targetId = enemy?.id ?? null;
       this.lockTime = 0;
       this.slip = 1;
+      this.tete = Math.random() < [.08, .25, .45][skill];
       if (enemy) this.alert = null;
     }
     this.lockTime += dt;
@@ -151,7 +155,7 @@ export class BotBrain {
     const burst = !!WEAPONS[c.weaponType].chargeTime || (this.lockTime + this.phase) % 2.25 < BURST[skill]; // on ne lâche pas une charge à mi-course
     input.fireHeld = !!enemy && this.lockTime > REACTION[skill] && burst;
     const corps = WEAPONS[c.weaponType].kind === 'melee';
-    if (corps && enemy) input.fireHeld = dist < 2.7 && this.lockTime > REACTION[skill] * .5; // il arme son coup en arrivant
+    if (corps && enemy) input.fireHeld = dist < 3.2 && this.lockTime > REACTION[skill] * .5; // il arme son coup en arrivant
     if (dist > WEAPONS[c.weaponType].reach * 1.15 + (corps ? 1.2 : 0)) input.fireHeld = false; // hors de portée, l'eau retombe avant la cible
     if (WEAPONS[c.weaponType].chargeTime && c.charge > .9 && this._pret) input.fireHeld = false;
     if (this.empty ? c.pressure < .45 : c.pressure < .08) { this.empty = true; input.fireHeld = false; } // laisse remonter la pression
@@ -184,6 +188,7 @@ export class BotBrain {
     // il lâche la corde en haut de l'arc, quand elle le lance vers l'avant
     input.grappleHeld = input.grapplePressed || (hanging && !(body.grapple.t > .55 && body.vel.y > 1 && p.y > body.grapple.point.y - 5.5));
     this._water(enemy, dist, blocked, dt);
+    this._atout(enemy, dist, dir, blocked, aim, dt);
 
     // ---- la tête tourne à vitesse humaine
     aim.normalize();
@@ -206,11 +211,12 @@ export class BotBrain {
     const w = WEAPONS[c.weaponType], lob = w.kind === 'lob', v = w.kind === 'sling' ? w.speed * .85 : w.speed;
     const lag = Math.min(.55, dist / (lob ? v : v * .7)) * (lob ? [.6, .85, .95][skill] : LEAD[skill]); // une cloche se tire devant la cible
     aim.subVectors(enemy.renderPos, c.eye).addScaledVector(enemy.body.vel, lag);
+    if (this.tete) aim.y += .33;
     if (lob) { // hausse exacte de la parabole : tan θ depuis la distance, la chute et l'élan vertical du lancer
       const flat = Math.max(.8, Math.hypot(aim.x, aim.z)), g = 24 * w.gravity, haut = aim.y; let s = 0;
       for (let i = 0; i < 4; i++) { const T = flat / (v * Math.cos(Math.atan(s))); s = Math.min(1.1, Math.max(-1.2, (haut + .5 * g * T * T - w.lift * v * T) / flat)); }
       aim.y = s * flat;
-    } else aim.y += w.straight ? Math.max(0, dist - w.straight) * .09 : w.gravity * 12 * (dist / v) ** 2; // il lève un peu le canon quand le tir va retomber
+    } else aim.y += w.drop && !w.fan ? .5 * 26 * Math.max(0, (dist - w.straight) / 34) ** 2 * 1.3 : w.straight ? Math.max(0, dist - w.straight) * .09 : (w.gravity || 0) * 12 * (dist / v) ** 2; // il lève un peu le canon quand le tir va retomber
     aim.normalize();
     if (enemy.move.id) this.slip = Math.min(1, this.slip + dt * 5); // une esquive fait décrocher
     this.slip = Math.max(0, this.slip - dt * [.7, 1.2, 2][skill]);
@@ -267,6 +273,38 @@ export class BotBrain {
     input.surfHeld = !input.diveHeld && (!enemy || dist > (WEAPONS[c.weaponType].kind === 'melee' ? 2.5 : 7));
     // un mur mouillé devant soi : Espace, déjà tenu, suffit ; le corps y monte tout seul
     if (body.climb) input.moveY = 1;
+  }
+
+  /** Capacité de l'arme : une règle simple par arme, au rythme de la difficulté. */
+  _atout(enemy, dist, dir, blocked, aim, dt) {
+    const { c, input, skill, g } = this, body = c.body, a = body.atout, id = a.def.id;
+    input.atoutPressed = false; input.atoutHeld = false;
+    this.atoutCd -= dt;
+    if (a.active) { input.atoutHeld = id === 'plane'; if (id === 'roulade' || id === 'ruee') input.fireHeld = input.fireHeld && id === 'ruee'; return; }
+    if (!a.charges || body.mover.active || body.dive || this.atoutCd > 0 || c.shockT > 0) return;
+    const vise = enemy && this.lockTime > REACTION[skill];
+    let go = false;
+    if (id === 'roulade') { // esquive de côté, ou relance de la poursuite
+      go = !!enemy && dist < 16 && (this.touche || Math.random() < dt * 1.1);
+      if (go) { input.moveX = Math.random() < .5 ? -1 : 1; input.moveY = dist > 7 ? .4 : -.15; }
+    } else if (id === 'grenade') { go = vise && dist > 4 && dist < 15; if (go) { aim.subVectors(enemy.renderPos, c.eye).addScaledVector(enemy.body.vel, dist / 24); aim.y += dist * dist * .02 - 1.2; aim.normalize(); c.look.lerp(aim, .8).normalize(); } }
+    else if (id === 'houle') go = vise && body.grounded && dist > 2 && dist < 11 && Math.abs(enemy.renderPos.y - c.renderPos.y) < 1.4 && !blocked;
+    else if (id === 'plane') { go = false; if (!body.grounded && body.vel.y < -1.2 && c.renderPos.y > 2.4) input.jumpHeld = true; }
+    else if (id === 'bond') go = body.grounded && ((this.touche && dist < 12) || (enemy && dist < 7) || (blocked && !enemy));
+    else if (id === 'ruee') go = vise && dist > 2.2 && dist < 8.5 && !blocked;
+    else if (id === 'portail') { // il fuit un corps à corps, ou coupe la route vers un adversaire lointain
+      if (body.grounded && ((this.touche && dist < 7) || (!enemy && Math.random() < dt * .25))) {
+        _probe.copy(dir).multiplyScalar(enemy ? -1 : 1).setY(-.13).normalize();
+        const hit = g.arena.raycast(c.eye, _probe, 20);
+        go = !!hit && hit.normal.y > .7 && hit.t > 7;
+        if (go) { aim.copy(_probe); c.look.copy(_probe); }
+      }
+    } else if (id === 'bouclier') go = !!enemy && (this.touche || dist < 9) && c.health < 85;
+    else if (id === 'jet') go = vise && dist < 14 && this._pret;
+    this.touche = false;
+    if (!go) return;
+    input.atoutPressed = input.atoutHeld = true;
+    this.atoutCd = [4, 1.6, .7][skill] * (.7 + Math.random() * .6);
   }
 
   /** Technique de la touche E : chacune n'est demandée que là où elle a un sens. */

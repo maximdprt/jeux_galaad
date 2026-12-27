@@ -36,5 +36,20 @@ try{
     const pris=await b.evaluate(()=>[__pris,__n]);console.log(nom,'vu par le tireur',vu,'reçu par la victime',pris);
     assert.ok(vu[1]>=4,nom+' : trop peu de touches pour juger');assert.equal(pris[1],vu[1],nom+' : touches perdues');assert.ok(Math.abs(pris[0]-vu[0])<vu[1]*.1);
   }
+  // capacités d'arme : mêmes dégâts des deux côtés, et chaque geste se voit chez l'autre
+  await a.evaluate(()=>{const g=__game,L=g.local,V=L.renderPos.constructor;window.__acts=[];const m=g._moveFx;g._moveFx=function(c,i,k){if(c!==L)__acts.push(i+k);return m.call(this,c,i,k)};window.__vus=0;const o=g.onProjectileHit.bind(g);g.onProjectileHit=(p,c,d,r)=>{if(p.owner===L.id&&c.protectT<=0)__vus+=d;o(p,c,d,r)};
+    setInterval(()=>{L.alive=true;L.pressure=1;L.protectT=0;L.body.pos.set(0,.55,33);L.body.vel.set(0,0,0);const c=g.combatants.find(x=>x.isRemote);if(c){const d=c.renderPos.clone().sub(L.updateEye()).normalize();if(L.weaponType===5)d.y+=.1;g.view.fwd.copy(d).setY(0).normalize();g.view.pitch=Math.asin(d.y);}g.qaInput={atoutPressed:!!window.__tape,atoutHeld:!!window.__tape};window.__tape=false;g._frame(performance.now())},16)});
+  for(const [arme,nom,veut] of [[5,'grenade',[25,60]],[10,'houle',[30,30]],[14,'jet',[30,30]]]){
+    await b.evaluate(()=>{const g=__game,L=g.local,V=L.renderPos.constructor;__pris=0;L.body.placeAt(new V(0,.55,26),new V(0,1,0));clearInterval(window.__cours);for(let i=1;i<9999;i++)clearInterval(i);setInterval(()=>{L.protectT=0;L.alive=true;g.qaInput=window.__q||{};g._frame(performance.now())},16);L.body.placeAt(new V(0,.55,26),new V(0,1,0));});
+    await a.waitForTimeout(500);
+    await a.evaluate(arme=>{const L=__game.local;L.weaponType=arme;L.resetForSpawn();__vus=0;__tape=true},arme);await a.waitForTimeout(2600);
+    const vus=await a.evaluate(()=>__vus),pris=await b.evaluate(()=>__pris);console.log(nom,vus,pris);
+    assert.ok(vus===pris&&vus>=veut[0]&&vus<=veut[1],nom+' : '+vus+' vus, '+pris+' pris');
+  }
+  for(const [arme,geste] of [[0,'roulade0'],[11,'ruee0'],[2,'bond0'],[13,'bouclier0'],[12,'portail1']]){
+    await b.evaluate(arme=>{const g=__game,L=g.local,V=L.renderPos.constructor;L.weaponType=arme;L.resetForSpawn();L.body.placeAt(new V(0,.55,20),new V(0,1,0));g.view.fwd.set(0,0,1);g.view.pitch=-.12;window.__q={atoutPressed:true,atoutHeld:true};setTimeout(()=>{__q={}},60)},arme);
+    await a.waitForTimeout(1700);const vu=await a.evaluate(()=>[__acts.splice(0),__game.combatants.find(c=>c.isRemote).shieldT>0,+__game.combatants.find(c=>c.isRemote).renderPos.z.toFixed(1)]);console.log(geste,JSON.stringify(vu));
+    assert.ok(vu[0].includes(geste),geste+' invisible chez l’autre');if(arme===13)assert.ok(vu[1],'bulle invisible chez l’autre');if(arme===12)assert.ok(vu[2]>25,'sortie du portail');
+  }
   console.log('degats OK');code=0;
 }catch(e){console.error('ECHEC',e.message.slice(0,500))}finally{await nav.close();web.close();process.exit(code)}

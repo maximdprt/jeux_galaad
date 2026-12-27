@@ -6,15 +6,15 @@ import { mesurer, RAYON, OEIL } from '../render/plateau.js';
 export const X0 = -30; // le tireur est au zéro de la règle
 const H = RAYON + OEIL;
 const FICHES = {
-  5: ['Requin', 'Rafale très rapide', 'Jet serré de petites dents d’eau. Très fort sous 11 m, puis le jet plonge.'],
-  0: ['Dauphins', 'Deux pistolets', 'Les deux canons tirent chacun leur tour. Une ligne droite propre jusqu’à 17 m.'],
-  10: ['Hippocampe', 'Salve de trois', 'Trois billes roses à la suite, presque au même endroit. L’arme la plus précise des automatiques.'],
-  1: ['Manta', 'Éventail court', 'Sept gouttes larges d’un coup. Énorme de près, plus rien au-delà de 9 m.'],
-  2: ['Espadon', 'Tir chargé', 'Le plus proche d’un hitscan : 170 m/s, presque aucune chute. Une charge pleine élimine d’un coup.'],
-  11: ['Marteau', 'Ton modèle : embuscade', 'Tu sors de ta flaque et tu frappes sur le côté. 1,5 m de portée, une seule cible, aucun effet à distance. Un coup dans le vide te laisse sans défense 0,65 seconde.'],
-  12: ['Huître', 'Ton modèle : fronde', 'Tu tends, la perle vient vers toi, tu lâches. Un tir court tombe tout de suite, un tir à fond file droit puis plonge. En pleine tête, les dégâts montent de 75 %.'],
-  13: ['Méduse', 'Ton modèle : de près', 'La méduse part en cloche et tombe très vite : vise au-dessus. Au contact, elle électrocute trois quarts de seconde : la cible est ralentie et perd 12 points de plus.'],
-  14: ['Nautile', 'Ton modèle : le seau', 'Tu balances le seau et une grande arche d’eau part par-dessus les murets. Neuf gouttes liées : la tête va loin, la queue retombe près de toi.'],
+  5: ['Requin', 'Rafale très rapide', 'Il arrose très vite, mais l’eau retombe fort dès 5 m : vise au-dessus. F : une grenade toutes les 5 s.'],
+  0: ['Dauphins', 'Deux pistolets', 'Les deux canons tirent chacun leur tour. Une ligne droite propre jusqu’à 17 m. F : deux roulades dans la direction où tu vas.'],
+  10: ['Hippocampe', 'Salve de trois', 'Trois billes roses à la suite, presque au même endroit. L’arme la plus précise des automatiques. F : une vague qui pousse et fait 30 dégâts.'],
+  1: ['Manta', 'Éventail court', 'Sept gouttes larges d’un coup. Énorme au contact, les gouttes se défont à 7,5 m. Espace tenu en l’air : elle plane.'],
+  2: ['Espadon', 'Tir chargé', 'Le plus proche d’un hitscan : 170 m/s, presque aucune chute. Une charge pleine élimine d’un coup, à la tête seulement. F : un saut de 9 m.'],
+  11: ['Marteau', 'Ton modèle : embuscade', 'Tu sors de ta flaque et tu frappes sur le côté : 85 dégâts à 1,9 m. L’eau écrasée gicle jusqu’à 3 m, pour 35. F : une ruée de 6 m.'],
+  12: ['Huître', 'Ton modèle : fronde', 'Tu tends, la perle vient vers toi, tu lâches. Un tir court tombe tout de suite, un tir à fond file droit puis plonge. La perle peint un fil sous elle. F : un portail jusqu’à 20 m.'],
+  13: ['Méduse', 'Ton modèle : de près', 'La méduse file presque droit jusqu’à 16 m. Au contact, elle paralyse une seconde, puis laisse 2,4 s de répit. F : une bulle qui absorbe 50 dégâts.'],
+  14: ['Nautile', 'Ton modèle : le seau', 'Tu balances le seau et un seul grand trait d’eau part par-dessus les murets. Chacun n’est touché qu’une fois par trait. F : un jet droit de 16 m.'],
 };
 const cache = new Map();
 /** Trajectoire d'un tir à plat, à hauteur d'œil ; sert au graphique et aux chiffres. */
@@ -32,7 +32,7 @@ export function chiffres(type) {
   const w = WEAPONS[type], p = vol(type), a = (x) => p.find((q) => q[0] >= x), fin = p[p.length - 1];
   const pleine = w.damage + (w.chargeDamage || 0), jets = w.fan || w.burst || w.drops || 1;
   const mode = type === 2 ? 'Presque hitscan' : w.kind === 'melee' ? 'Corps à corps' : w.kind === 'lob' ? 'Projectile en cloche' : 'Projectile avec chute';
-  if (w.kind === 'melee') return { mode, lignes: [['Portée totale', '1,5 m'], ['Départ visible', '0,18 s'], ['Récupération', '0,65 s'], ['Dégâts', `${w.damage}`], ['Cibles par coup', '1'], ['À travers un mur', 'non']] };
+  if (w.kind === 'melee') return { mode, lignes: [['Portée totale', `${lis(w.range, 1)} m`], ['Départ visible', `${lis(w.windup, 2)} s`], ['Récupération', `${lis(w.recover, 2)} s`], ['Dégâts', `${w.damage}, puis ${w.gicle.damage} par l’éclaboussure`], ['Cibles par coup', '1'], ['À travers un mur', 'non']] };
   const d = Math.min(20, Math.floor(w.reach * .8 / 5) * 5 || 5), q = a(d);
   return {
     mode,
@@ -42,7 +42,7 @@ export function chiffres(type) {
       [`Chute à ${d} m`, q ? (H - q[1] > 0 ? `${lis(Math.max(0, H - q[1]) * 100)} cm` : 'encore au-dessus de la mire') : 'déjà au sol'],
       ['Touche le sol à', fin[1] > .1 ? `plus de ${lis(fin[0])} m` : `${lis(fin[0])} m`],
       ...(w.head ? [['En pleine tête', `${lis(pleine * w.head)}`]] : []),
-      ['Dégâts', `${pleine}${jets > 1 ? ` × ${jets}` : ''}${w.weak ? `, puis ${lis(pleine * w.weak)} en bout de course` : ''}`],
+      ['Dégâts', `${pleine}${jets > 1 && !w.trait ? ` × ${jets}` : ''}${w.weak ? `, puis ${lis(pleine * w.weak)} en bout de course` : ''}`],
       ['Cadence', w.chargeTime ? `charge de ${lis(w.chargeTime, 1)} s` : `${lis(1 / w.interval, 1)} tirs/s`],
     ],
   };

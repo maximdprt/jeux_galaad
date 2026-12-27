@@ -3,7 +3,7 @@ import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 export const CREW=[
   ['Volt','#ff7418','Survolté','Sa technique se recharge 15 % plus vite.'],
   ['Perle','#4df8b7','Soin marin','Hors combat, ses soins remontent deux fois plus vite.'],
-  ['Atlas','#396aff','Carapace','Les tirs et les explosions lui infligent 18 % de dégâts en moins.'],
+  ['Atlas','#396aff','Carapace','Rien ne le bouscule : ni les vagues, ni les jets, ni les explosions.'],
   ['Nimbus','#bb9cff','Apesanteur','Un troisième saut change de direction en plein vol.'],
   ['Raja','#ff699b','Siphon','Chaque élimination lui rend 35 % de pression.']
 ];

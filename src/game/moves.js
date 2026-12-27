@@ -29,13 +29,30 @@ export const TECHS = [
   ],
 ];
 
-const LIST = TECHS.flat();
+/**
+ * Atouts : une capacité par arme, sur sa propre touche (F), exécutée par un second `Mover`. Même table que les
+ * techniques : `charges` emplacements qui reviennent un par un, `aim` pour viser où regarde le joueur.
+ */
+export const ATOUTS = {
+  0: T('roulade', 'Double roulade', 'Deux roulades d’affilée, dans la direction où tu vas. Tu peux tirer juste après.', 3.2, .34, { charges: 2, speed: 13.5 }),
+  5: T('grenade', 'Grenade à eau', 'Lance une grenade qui rebondit une fois puis éclate : jusqu’à 60 dégâts sur 3 m.', 5, .24, { aim: true }),
+  10: T('houle', 'Houle', 'Une vague part devant toi sur 12 m. Elle pousse et fait 30 dégâts.', 9, .3, { aim: true, distance: 12, speed: 12.5, damage: 30, push: 9 }),
+  1: T('plane', 'Vol plané', 'En l’air, garde Espace : tes ailes s’ouvrent et tu planes jusqu’à 3 s.', 3, 3, { hold: true, fall: 1.7, speed: 9.4 }),
+  2: T('bond', 'Bond de l’Espadon', 'Un saut énorme, à 9 m de haut, vers où tu vas.', 7, .3, { jump: 20.6, run: 9 }),
+  11: T('ruee', 'Ruée', 'Fonce de 6 m droit devant. Enchaîne avec un coup.', 4, .26, { speed: 23 }),
+  12: T('portail', 'Portail', 'Vise le sol à 20 m au plus : un portail s’ouvre sous toi et te ressort là-bas.', 12, 1.1, { aim: true, distance: 20 }),
+  13: T('bouclier', 'Bulle bouclier', 'Une bulle absorbe 50 dégâts pendant 4 s.', 12, .3, { shield: 50, time: 4 }),
+  14: T('jet', 'Jet droit', 'Un jet d’eau tout droit sur 16 m : 30 dégâts à tout ce qu’il traverse.', 7, .42, { aim: true, reach: 16, damage: 30, width: .45 }),
+};
+export const atoutOf = (weapon) => ATOUTS[weapon] ?? ATOUTS[5];
+
+const LIST = [...TECHS.flat(), ...[0, 5, 10, 1, 2, 11, 12, 13, 14].map((w) => ATOUTS[w])]; // l'ordre est celui du réseau
 /** Technique d'un pilote ; un choix inconnu donne celle par défaut. */
 export function techOf(hero, choice = 0) {
   const list = TECHS[hero] ?? TECHS[0];
   return list[choice] ?? list[0];
 }
-/** Numéro réseau d'une technique : 1 à 8, 0 hors technique. */
+/** Numéro réseau d'une technique (1 à 8) ou d'un atout (9 à 17), 0 sinon. */
 export const techNumber = (id) => LIST.findIndex((m) => m.id === id) + 1;
 export const techByNumber = (n) => LIST[n - 1] ?? null;
 export const techById = (id) => LIST.find((m) => m.id === id) ?? null;
@@ -47,8 +64,9 @@ const _a = new Vector3();
 const _b = new Vector3();
 
 export class Mover {
-  constructor(body) {
+  constructor(body, atout = false) {
     this.body = body;
+    this.atout = atout;
     this.def = TECHS[0][0];
     /** Lu par les modèles, l'interface et le réseau. */
     this.state = { id: null, t: 0, dir: new Vector3(0, 0, -1), side: 0, phase: 0, chute: 0 };
@@ -66,15 +84,15 @@ export class Mover {
 
   reset() {
     this._stop();
-    this.charges = 1;
+    this.charges = this.max;
     this.cd = 0;
     this.buffer = 0;
   }
 
   get active() { return this.state.id !== null; }
-  get max() { return 1; }
+  get max() { return this.def?.charges ?? 1; }
   get cdMax() { return this.def.cooldown; }
-  get allowsJump() { return !this.active || this.def.id === 'propulsion'; }
+  get allowsJump() { return !this.active || this.def.id === 'propulsion' || this.def.id === 'plane'; }
 
   _stop() {
     const s = this.state;
@@ -98,8 +116,8 @@ export class Mover {
   _finish(spent = true) {
     if (!this.active) return;
     this._stop();
-    if (spent) this.cd = this.def.cooldown;
-    else this.charges = 1;
+    if (!spent) this.charges = Math.min(this.max, this.charges + 1);
+    else if (this.cd <= 0) this.cd = this.def.cooldown;
     this.body.events.push({ type: 'moveEnd', id: this.def.id });
   }
 
@@ -111,11 +129,13 @@ export class Mover {
     if (inp.pressed) this.buffer = TECH_BUFFER + dt;
     this.buffer = Math.max(0, this.buffer - dt);
     if (this.cd > 0) this.cd = Math.max(0, this.cd - dt * this.rate);
-    if (!this.charges && this.cd <= 0 && !this.active) {
-      this.charges = 1;
-      body.events.push({ type: 'moveReady' });
+    if (this.charges < this.max && this.cd <= 0 && !this.active) {
+      this.charges++;
+      if (this.charges < this.max) this.cd = this.def.cooldown;
+      body.events.push({ type: 'moveReady', atout: this.atout });
     }
-    if (this.buffer > 0 && !this.active && this.charges > 0) {
+    const autre = this.atout ? body.mover : body.atout;
+    if (this.buffer > 0 && !this.active && !autre?.active && this.charges > 0) {
       this.buffer = 0;
       this._begin(inp, arena);
     }
@@ -130,12 +150,12 @@ export class Mover {
     state.dir.copy(inp.wishLen > .1 ? inp.wish : inp.fwd).setY(0).normalize();
     this.length = def.duration;
     if (!this['_' + def.id](inp, arena, def, state.dir)) return;
-    this.charges = 0;
+    this.charges--;
     this.elapsed = 0;
     state.id = def.id;
     state.t = 0;
     body.climb = false;
-    if (def.id !== 'tunnel') body.releaseGrapple();
+    if (def.id !== 'tunnel' && def.id !== 'grenade' && def.id !== 'jet' && def.id !== 'bouclier') body.releaseGrapple();
     body.events.push({ type: 'move', id: def.id, phase: 0 });
   }
 
@@ -219,6 +239,85 @@ export class Mover {
     return true;
   }
 
+  /* ---- atouts d'arme */
+
+  _roulade(inp, arena, def, dir) {
+    if (this.body.dive) return false;
+    // de côté par rapport au regard : la roulade penche vers sa droite ou sa gauche
+    this.state.side = dir.x * -inp.fwd.z + dir.z * inp.fwd.x > .3 ? 1 : dir.x * -inp.fwd.z + dir.z * inp.fwd.x < -.3 ? -1 : 0;
+    this.ownsXZ = true;
+    this.body.vel.y = this.body.grounded ? 2.6 : Math.max(this.body.vel.y, 1.5);
+    this.body.leaveGround();
+    return true;
+  }
+
+  _vise(inp, dir) { dir.copy(inp.look).normalize(); return true; }
+  _grenade(inp, arena, def, dir) { return this._vise(inp, dir); }
+  _jet(inp, arena, def, dir) { return this._vise(inp, dir); }
+  _bouclier() { return true; }
+
+  _houle(inp, arena, def, dir) {
+    if (!this.body.grounded && !arena.raycast(this.body.pos, DOWN, 2.4)) return this._deny('Houle : trop haut, rapproche-toi du sol');
+    dir.copy(inp.look).setY(0);
+    if (dir.lengthSq() < 1e-4) dir.copy(inp.fwd);
+    dir.normalize();
+    return true;
+  }
+
+  _plane() {
+    const { body } = this;
+    if (body.grounded || body.climb || body.grapple.state === 'attached') return false;
+    return true;
+  }
+
+  _bond(inp, arena, def, dir) {
+    const { body } = this;
+    body.vel.y = def.jump;
+    if (inp.wishLen > .1) { body.vel.x = inp.wish.x * def.run; body.vel.z = inp.wish.z * def.run; }
+    body.leaveGround();
+    body.launched = true; // ni écourté, ni freiné par le relâchement d'Espace
+    body.airUsed = body.extraUsed = false;
+    dir.set(inp.wishLen > .1 ? inp.wish.x : inp.fwd.x, 0, inp.wishLen > .1 ? inp.wish.z : inp.fwd.z).normalize();
+    return true;
+  }
+
+  _ruee() {
+    if (this.body.dive) return false;
+    this.ownsXZ = true;
+    this.body.vel.y = Math.max(this.body.vel.y, 0);
+    return true;
+  }
+
+  _portail(inp, arena, def, dir) {
+    const { body } = this, hit = arena.raycast(inp.eye, inp.look, def.distance);
+    if (!hit) return this._deny('Portail : vise le sol, à 20 m au plus');
+    this.goal.copy(hit.point);
+    if (hit.normal.y < .7) { // un mur : on redescend au pied, juste devant
+      _a.copy(hit.point).addScaledVector(hit.normal, .9);
+      const sol = arena.raycast(_a, DOWN, 12);
+      if (!sol || sol.normal.y < .7) return this._deny('Portail : pas de sol à cet endroit');
+      this.goal.copy(sol.point);
+    }
+    for (let i = 0; !this._place(arena); i++) { // trop près d'un mur ou de quelqu'un : la sortie recule vers lui, trois mètres au plus
+      _b.subVectors(body.pos, this.goal).setY(0).normalize();
+      const sol = i < 6 && arena.raycast(_a.copy(this.goal).addScaledVector(_b, .5).addScaledVector(UP, 1), DOWN, 4);
+      if (!sol || sol.normal.y < .7) return this._deny('Portail : pas la place de ressortir ici');
+      this.goal.copy(sol.point);
+    }
+    if (this.goal.distanceTo(body.pos) < 2) return this._deny('Portail : vise plus loin');
+    dir.subVectors(this.goal, body.pos).setY(0).normalize();
+    this.ownsXZ = this.ownsY = true;
+    body.grapple.state = 'idle';
+    body.grapple.point.copy(this.goal); // la sortie voyage sur le réseau avec ce point, libre à cet instant
+    return true;
+  }
+
+  /** Un corps debout tient-il au point visé, hors de la base adverse ? */
+  _place(arena) {
+    const g = this.goal;
+    return !arena.volumes.blocked(g.x, g.y + .6, g.z, .5) && (this.body.team === 1 ? g.z > -33 : g.z < 33) && !arena.occupied?.(g, this.body);
+  }
+
   /* ---- déroulé */
 
   _drive(inp, arena, dt) {
@@ -270,6 +369,22 @@ export class Mover {
         body.vel.lerp(_b.copy(_a).multiplyScalar(def.speed), 1 - Math.exp(-4.5 * dt));
         break;
       }
+      case 'roulade': want.copy(state.dir).multiplyScalar(def.speed * (1.18 - .5 * u) * dt); break;
+      case 'ruee': want.copy(state.dir).multiplyScalar(def.speed * dt); break;
+      case 'plane':
+        if (!inp.held || body.grounded || body.climb) return this._finish();
+        body.vel.y = Math.max(body.vel.y, -def.fall);
+        if (inp.wishLen > .1) { const k = 1 - Math.exp(-3 * dt); body.vel.x += (inp.wish.x * def.speed - body.vel.x) * k; body.vel.z += (inp.wish.z * def.speed - body.vel.z) * k; state.dir.copy(inp.wish); }
+        break;
+      case 'portail':
+        if (!state.phase && u >= .5) {
+          if (!this._place(arena)) { this._finish(false); this._deny('Portail : la sortie s’est bouchée'); return; }
+          body.pos.copy(this.goal).addScaledVector(UP, body.radius + .02);
+          body.prevPos.copy(body.pos);
+          body.vel.set(0, 0, 0);
+          this._phase(1);
+        }
+        break;
       case 'ventouses':
         if (!inp.held) return this._finish();
         want.subVectors(this.goal, body.pos);
@@ -315,6 +430,11 @@ export class Mover {
     if (def.id === 'demitour') {
       const flat = Math.hypot(want.x, want.z);
       if (flat > .004 && Math.hypot(body.pos.x - from.x, body.pos.z - from.z) < flat * .4) return this._finish();
+    }
+    if (def.id === 'roulade' && done) { body.vel.x = state.dir.x * 8; body.vel.z = state.dir.z * 8; }
+    if (def.id === 'ruee') {
+      const flat = Math.hypot(want.x, want.z);
+      if (done || (flat > .004 && Math.hypot(body.pos.x - from.x, body.pos.z - from.z) < flat * .4)) { body.vel.x = state.dir.x * 9; body.vel.z = state.dir.z * 9; return this._finish(); }
     }
     if (done) this._finish();
   }

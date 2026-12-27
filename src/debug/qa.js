@@ -1,3 +1,4 @@
+import { WEAPONS } from '../game/weapons.js';
 import { TUNE, DEBUG, URLP } from '../config.js';
 import { HALF_X, HALF_Z } from '../world/courts.js';
 
@@ -5,6 +6,7 @@ import { HALF_X, HALF_Z } from '../world/courts.js';
 export function installQA(g) {
   if (!(URLP.has('qa') || DEBUG)) return;
   window.__game = g;
+  window.__WEAPONS__ = WEAPONS;
   const r2 = (v) => Math.round(v * 100) / 100;
   window.__QA__ = {
     state() {

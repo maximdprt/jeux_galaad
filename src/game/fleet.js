@@ -73,6 +73,13 @@ function finishMap(){
  return finishes;
 }
 const weaponMats={};
+/** Peinture qui gicle sur l'arme tenue en vue FPS : elle se tache à force de tirer, puis sèche. */
+export const PEINTURE={uTache:{value:0},uPeinture:{value:new T.Color('#ff6a1f')}};
+const TACHES=`{ // taches rondes, cerclées, plus nombreuses vers la bouche
+   vec3 q=vPeint*17.;float a=bruitP(q)*.62+bruitP(q*2.3+4.)*.38-vPeint.z*.12,s=mix(.96,.6,uTache);
+   float k=smoothstep(s,s+.025,a),b=k*(1.-smoothstep(s+.03,s+.09,a));
+   diffuseColor.rgb=mix(diffuseColor.rgb,uPeinture*(1.+b*.5),k);}
+`;
 function weaponMaterial(fps){
  const key=fps?'fps':'loin';
  if(weaponMats[key])return weaponMats[key];
@@ -81,14 +88,25 @@ function weaponMaterial(fps){
  if(fps){m.clearcoat=1;m.clearcoatMap=map;m.clearcoatRoughness=.12;m.envMapIntensity=1.15}
  m.name='Arme '+key;
  m.onBeforeCompile=shader=>{
+   if(fps){
+     Object.assign(shader.uniforms,PEINTURE);
+     shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vPeint;').replace('#include <begin_vertex>','#include <begin_vertex>\nvPeint=position;');
+     shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
+varying vec3 vPeint;uniform float uTache;uniform vec3 uPeinture;
+float hP(vec3 p){return fract(sin(dot(p,vec3(12.98,78.23,37.7)))*43758.5);}
+float bruitP(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+ return mix(mix(mix(hP(i),hP(i+vec3(1,0,0)),f.x),mix(hP(i+vec3(0,1,0)),hP(i+vec3(1,1,0)),f.x),f.y),mix(mix(hP(i+vec3(0,0,1)),hP(i+vec3(1,0,1)),f.x),mix(hP(i+vec3(0,1,1)),hP(i+1.),f.x),f.y),f.z);}`)
+       .replace('#include <roughnessmap_fragment>',TACHES+'#include <roughnessmap_fragment>');
+   }
    shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
      {
        float lueur=texture2D(roughnessMap,vRoughnessMapUv).a;
        float bord=pow(1.0-saturate(dot(normal,normalize(vViewPosition))),3.0);
        totalEmissiveRadiance+=diffuseColor.rgb*(lueur*1.35+.16)+vec3(.10,.42,.55)*bord*.45;
+       ${fps?'float eclat=dot(normalize(normal),normalize(vec3(-.32,.82,.46)));totalEmissiveRadiance+=vec3(.3)*smoothstep(.972,.982,eclat);':''}
      }`);
  };
- m.customProgramCacheKey=()=>'arme-'+key;
+ m.customProgramCacheKey=()=>'arme-peinte-'+key;
  return weaponMats[key]=m;
 }
 /** Gelée des pièces translucides (Méduse) : on devine l'intérieur, les bords restent denses et clairs. */
@@ -200,6 +218,8 @@ export function marine(id,n=0,fps=false){
  pistolets:twin?guns.map(w=>w.g):null,guns,parts:main.parts,tanks:guns.map(w=>w.tank),
  ink:water,inkMats:[],ownMats:guns.map(w=>w.tank.eau.material),
  grips:[{pos:main.gripRear.position.clone(),axis:UP.clone().applyQuaternion(main.gripRear.quaternion)}],
+ /** Couleur d'équipe : la peinture du réservoir. */
+ setCouleur(hex){const c=new T.Color(hex);for(const w of guns)w.tank.couleur(c)},
  setPressure(p){
    if(Math.abs(p-level)>.0005)sloshing=Math.min(1,sloshing+Math.abs(p-level)*4);
    level=etat.niveau=p;for(const w of guns)w.tank.niveau(p);

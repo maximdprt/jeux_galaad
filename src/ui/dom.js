@@ -51,15 +51,15 @@ export function weaponArt(type, skin = 0) {
 
 /** Ordre et textes de la planche. idx = identifiant de l'arme dans le jeu. */
 export const WEAPONS = [
-  { idx: 0, id: 'dauphins', name: 'Dauphins', tip: 'Deux jets alternés, à l’aise partout.' },
-  { idx: 5, id: 'requin', name: 'Requin', tip: 'Rafale très rapide, courte portée.' },
-  { idx: 10, id: 'hippocampe', name: 'Hippocampe', tip: 'Trois perles à chaque pression.' },
-  { idx: 1, id: 'manta', name: 'Manta', tip: 'Éventail de sept gouttes, redoutable de près.' },
-  { idx: 2, id: 'espadon', name: 'Espadon', tip: 'Charge, puis lance à longue portée.' },
-  { idx: 11, id: 'marteau', name: 'Marteau', tip: 'Sors de ta flaque et frappe. 1,5 m, pas plus.' },
-  { idx: 12, id: 'huitre', name: 'Huître', tip: 'Fronde : tends, vise la tête, lâche.' },
-  { idx: 13, id: 'meduse', name: 'Méduse', tip: 'De près, en cloche. Électrocute.' },
-  { idx: 14, id: 'nautile', name: 'Nautile', tip: 'Seau : une arche d’eau par-dessus les murs.' },
+  { idx: 0, id: 'dauphins', name: 'Dauphins', tip: 'Deux jets alternés, et deux roulades pour ne jamais être là où on tire.' },
+  { idx: 5, id: 'requin', name: 'Requin', tip: 'Arrose très vite. L’eau retombe fort : vise au-dessus.' },
+  { idx: 10, id: 'hippocampe', name: 'Hippocampe', tip: 'Trois perles à chaque pression, et une vague qui balaie tout devant.' },
+  { idx: 1, id: 'manta', name: 'Manta', tip: 'Pompe : énorme au contact, plus rien à 8 m.' },
+  { idx: 2, id: 'espadon', name: 'Espadon', tip: 'Charge à fond et vise la tête : c’est la seule arme qui tue d’un tir.' },
+  { idx: 11, id: 'marteau', name: 'Marteau', tip: 'Fonce et frappe. Le sol gicle juste devant.' },
+  { idx: 12, id: 'huitre', name: 'Huître', tip: 'Fronde : tends, vise, lâche. La perle peint sa route.' },
+  { idx: 13, id: 'meduse', name: 'Méduse', tip: 'La méduse file droit et paralyse une seconde.' },
+  { idx: 14, id: 'nautile', name: 'Nautile', tip: 'Seau : un grand trait d’eau par-dessus les murs.' },
 ];
 const BY_IDX = new Map(WEAPONS.map((w) => [w.idx, w]));
 const BY_NAME = new Map(WEAPONS.map((w) => [w.name.toLowerCase(), w]));

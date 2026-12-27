@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { OctopusModel } from '../game/octopusModel.js';
 import { CREW } from '../game/crew.js';
-import { techById } from '../game/moves.js';
+import { techById, techNumber } from '../game/moves.js';
 import { FX } from '../fx/particles.js';
+import { depart } from '../fx/atouts.js';
 import { EAU_ALLIEE } from './plateau.js';
 import { GLOBAL_UNIFORMS } from './shaderMods.js';
 
@@ -116,6 +117,10 @@ export class Vestiaire {
   _effet(phase) {
     const d = this.demo, p = this.qui.renderPos.set(this.turn.position.x, this.pos.y, 0), dir = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     if (d.id === 'vague') { this.vague = { pos: new THREE.Vector3(p.x, SOL, 0).addScaledVector(dir, .5), dir, age: 0, fade: 1, dead: false, team: 1 }; }
+    if (techNumber(d.id) > 8) { // capacité d'arme
+      depart(this.fx, d.id, phase, this.montre ??= { color: '#' + new THREE.Color(EAU_ALLIEE).getHexString(), isRemote: true, renderPos: p }, p.clone(), dir, SOL);
+      return;
+    }
     this.fx.move(d.id, phase, p.clone(), dir, EAU_ALLIEE, p, SOL, d.id === 'tunnel' ? p.clone().setY(SOL) : null);
   }
 

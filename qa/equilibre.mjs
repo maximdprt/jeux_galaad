@@ -13,7 +13,7 @@ const lots=await Promise.all([0,1,2].map(async map=>{
       g.matchState='playing';const R={map,score:null,duree:0,kills:0,ttk:[],premier:null,armes:{},heros:{},equipes:[0,0],contact:0,pas:0,series:[]};
       const st=(k,o)=>R[k][o]??={k:0,d:0,dg:0,tirs:0,t:0};const debut=new Map();
       const A=g._applyDamage,K=g._kill,S=g._shoot;
-      g._applyDamage=function(c,d,who,w,dir){const a=g.combatants.find(x=>x.id===who);if(a&&c.alive&&c.protectT<=0){st('armes',a.weaponType).dg+=Math.min(c.health,this._scaledDamage(c,d));if(g.time-c.lastHitT>2.5)debut.set(c.id,g.time);}return A.call(this,c,d,who,w,dir)};
+      g._applyDamage=function(c,d,who,w,dir){const a=g.combatants.find(x=>x.id===who);if(a&&c.alive&&c.protectT<=0){st('armes',a.weaponType).dg+=Math.min(c.health,d);if(g.time-c.lastHitT>2.5)debut.set(c.id,g.time);}return A.call(this,c,d,who,w,dir)};
       g._kill=function(v,who,w){const al=v.alive;const a=g.combatants.find(x=>x.id===who);if(al){R.kills++;R.premier??=R.duree;st('armes',v.weaponType).d++;st('heros',v.hero).d++;if(a&&a!==v){st('armes',a.weaponType).k++;st('heros',a.hero).k++;R.equipes[a.team-1]++;R.ttk.push(g.time-(debut.get(v.id)??g.time));}}return K.call(this,v,who,w)};
       g._shoot=function(c,...k){st('armes',c.weaponType).tirs++;return S.call(this,c,...k)};
       const dt=1/60;let f=0;

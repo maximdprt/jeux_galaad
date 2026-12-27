@@ -179,6 +179,7 @@ export class OctopusModel {
       w.visible = false;
       w.traverse(o => { o.castShadow = false; });
       this.body.add(w);
+      w.userData.setCouleur?.(this.color);
       this.weaponByType[type] = w;
       this.weapons.push(w);
     }
@@ -199,7 +200,7 @@ export class OctopusModel {
     if (c === this.color) return;
     this.color = c;
     this.teamRing.material.color.set(c);
-    for (const w of this.weapons) setWeaponInk(w, c);
+    for (const w of this.weapons) { setWeaponInk(w, c); w.userData.setCouleur?.(c); }
     if (this.tag) {
       drawNameTag(this.tagCanvas, this.name, c, 1);
       this.tagTex.needsUpdate = true;

@@ -89,7 +89,7 @@ const report=await p.evaluate(()=>{
  return {healed,ordinary,full:full/120,autonomy,run,afterKo,trade,damage,triple,reward,burst,errors:g.errors};
 });
 console.log(report);
-assert.ok(Math.abs(report.healed-.3)<.01&&Math.abs(report.ordinary-.15)<.01&&Math.abs(report.damage-16.4*.64)<.01&&report.triple&&report.reward>.44);
+assert.ok(Math.abs(report.healed-.3)<.01&&Math.abs(report.ordinary-.15)<.01&&report.damage===20&&report.triple&&report.reward>.44);
 assert.ok(report.burst===3);
 assert.ok(Math.abs(report.full-2.45)<.03,'recharge '+report.full);
 for(const [id,[s,shots]] of Object.entries(report.autonomy))assert.ok(s>=3.5&&(s<=8.5||id==='11'||id==='12')&&shots>=5, /* marteau et fronde : cadence lente imposée par leurs délais */'autonomie arme '+id+' '+s+' s');

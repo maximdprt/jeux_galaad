@@ -34,15 +34,15 @@ const FRONT_ANGLE = .36;
 
 // Tenue par arme : position de l'arme, recul (m).
 const HOLD = {
-  0: {x: .473, y: -.12, z: -.50, kick: .032},
-  1: {x: .47, y: -.08, z: -.50, kick: .07},
-  2: {x: .45, y: -.05, z: -.46, kick: .07},
-  5: {x: .36, y: -.09, z: -.52, kick: .024},
+  0: {x: .473, y: -.12, z: -.50, kick: .06},
+  1: {x: .47, y: -.08, z: -.50, kick: .14},
+  2: {x: .45, y: -.05, z: -.46, kick: .15},
+  5: {x: .36, y: -.09, z: -.52, kick: .042},
   11: {x: .56, y: -.1, z: -.4, kick: .001},
-  12: {x: .38, y: .16, z: -.66, kick: .03},
-  13: {x: .39, y: -.09, z: -.50, kick: .06},
-  14: {x: .36, y: -.09, z: -.50, kick: .04},
-  10: {x: .37, y: -.09, z: -.50, kick: .03},
+  12: {x: .38, y: .16, z: -.66, kick: .06},
+  13: {x: .39, y: -.09, z: -.50, kick: .1},
+  14: {x: .36, y: -.09, z: -.50, kick: .1},
+  10: {x: .37, y: -.09, z: -.50, kick: .055},
 };
 const HOLD_DEFAULT = {x: .37, y: -.07, z: -.46, kick: .04};
 
@@ -95,6 +95,15 @@ const POSES = {
   climb: track([0, {paroi: 1, stretch: .84}], [1, {paroi: 1, stretch: .84}]),
   // Mouvements proposés dans l'atelier (atelier-vfx.html).
   roulade: track([0, {stretch: .8, ball: .6}], [.15, {ball: 1, stretch: .78, spin: .12, lift: -.1}], [.85, {ball: 1, stretch: .78, spin: .95, lift: -.1}], [1, {spin: 1, stretch: .9}]),
+  // Capacités d'arme.
+  bond: track([0, {stretch: .62, open: .5}], [.16, {stretch: 1.5, trail: 1, haut: .5}], [.6, {stretch: 1.34, trail: 1}], [1, {stretch: 1.1, trail: .7, spin: 0}]),
+  plane: track([0, {stretch: .9, open: .4}], [.05, {stretch: .7, open: 1, lean: .5, trail: .25}], [1, {stretch: .7, open: 1, lean: .5, trail: .25}]),
+  portail: track([0, {stretch: .72, open: .5}], [.12, {stretch: 1.3, haut: 1, lift: .2}], [.42, {stretch: 1.25, haut: 1, lift: -1.15}], [1, {stretch: 1, haut: 1, lift: -1.3}]),
+  'portail:1': track([0, {stretch: 1.2, haut: 1, lift: -1.3}], [.5, {stretch: 1.3, haut: 1, lift: -1.2}], [.72, {stretch: 1.42, trail: 1, lift: .55}], [.86, {stretch: 1.05, open: 1, lift: .3}], [1, {stretch: .8, open: .6}]),
+  grenade: track([0, {avance: .5, stretch: .86}], [.4, {avance: -.75, stretch: 1.16, reach: 1}], [1, {avance: -.2, reach: .4}]),
+  houle: track([0, {stretch: .7, avance: .4, haut: .3}], [.35, {stretch: 1.28, haut: 1}], [.7, {stretch: .82, avance: -.7, reach: 1}], [1, {reach: .4}]),
+  bouclier: track([0, {stretch: .72, ball: .8}], [.5, {stretch: 1.2, open: 1, lift: .1}], [1, {stretch: 1}]),
+  jet: track([0, {avance: .45, stretch: .84}], [.2, {avance: .7, stretch: .92}], [.8, {avance: .6, stretch: .95}], [1, {avance: .1}]),
   salto: track([0, {stretch: .7}], [.18, {stretch: 1.25, trail: .6}], [.4, {ball: 1, spin: .25}], [.85, {ball: 1, spin: 1}], [1, {spin: 1, open: .8}]),
   ruee: track([0, {stretch: .7, lean: -.3}], [.2, {lean: 1.1, trail: 1, stretch: 1.25}], [1, {lean: 1, trail: 1, stretch: 1.1}]),
   charge: track([0, {stretch: .95}], [1, {stretch: .52, ball: .7, lift: -.12}]),
@@ -149,10 +158,63 @@ export function relativeMatrix(o, top, out) {
   return out;
 }
 
+/* ------------------------------------------------------------ tête */
+
+const COU = [.72, 1.28]; // hauteur du cou dans le rig : en dessous, la peau suit le corps ; au-dessus, la tête
+/**
+ * Le squelette Blender n'a qu'un os pour le corps et la tête. On ajoute ici l'os « Tete », au niveau du cou, et on lui
+ * confie la peau, le visage et les accessoires du haut : la tête bouge alors toute seule, avec un fondu au cou.
+ */
+function poserTete(scene, detail) {
+  if (scene.userData.tete) return;
+  scene.userData.tete = true;
+  scene.updateMatrixWorld(true);
+  let corps = null; const regards = [], peaux = [];
+  scene.traverse(o => { if (o.isBone && o.name === 'Corps') corps = o; else if (o.isBone && o.name.startsWith('Regard')) regards.push(o); else if (o.isSkinnedMesh) peaux.push(o); });
+  if (!corps || !peaux.length) return;
+  const tete = new T.Bone(); tete.name = 'Tete';
+  const cou = corps.worldToLocal(new T.Vector3(0, (COU[0] + COU[1]) / 2, 0).applyMatrix4(scene.matrixWorld));
+  corps.add(tete); tete.position.copy(cou); tete.updateMatrixWorld(true);
+  for (const r of regards) tete.attach(r);
+  const squelettes = new Map();
+  const etend = (sk) => {
+    if (squelettes.has(sk)) return squelettes.get(sk);
+    const i = sk.bones.indexOf(corps), inverse = tete.matrixWorld.clone().invert().multiply(corps.matrixWorld).multiply(sk.boneInverses[i]);
+    const neuf = new T.Skeleton([...sk.bones, tete], [...sk.boneInverses.map(m => m.clone()), inverse]);
+    squelettes.set(sk, neuf);
+    return neuf;
+  };
+  const inv = scene.matrixWorld.clone().invert(), M = new T.Matrix4(), v = new T.Vector3();
+  const repeint = (o, sk) => { // part de l'os « Corps » confiée à la tête, selon la hauteur
+    const g = o.geometry; if (g.userData.tete) return; g.userData.tete = true;
+    const P = g.attributes.position, J = g.attributes.skinIndex, W = g.attributes.skinWeight, c = sk.bones.findIndex(b => b.name === 'Corps'), n = sk.bones.length;
+    const j = new Uint16Array(P.count * 4), w = new Float32Array(P.count * 4);
+    M.copy(inv).multiply(sk.bones[c].matrixWorld).multiply(sk.boneInverses[c]).multiply(o.bindMatrix);
+    for (let i = 0; i < P.count; i++) {
+      const at = [J.getX(i), J.getY(i), J.getZ(i), J.getW(i)], p = [W.getX(i), W.getY(i), W.getZ(i), W.getW(i)];
+      const k = smoothstep(COU[0], COU[1], v.fromBufferAttribute(P, i).applyMatrix4(M).y);
+      for (let s = 0; s < 4; s++) if (at[s] === c && p[s] > 0 && k > 0) {
+        const part = p[s] * k; p[s] -= part;
+        let libre = -1; for (let q = 0; q < 4; q++) if (q !== s && (libre < 0 || p[q] < p[libre])) libre = q;
+        if (p[s] < p[libre]) { p[libre] += 0; libre = s; }
+        at[libre] = n; p[libre] = part + (libre === s ? p[s] : 0);
+        break;
+      }
+      const t = p[0] + p[1] + p[2] + p[3] || 1;
+      for (let s = 0; s < 4; s++) { j[i * 4 + s] = at[s]; w[i * 4 + s] = p[s] / t; }
+    }
+    g.setAttribute('skinIndex', new T.BufferAttribute(j, 4)); g.setAttribute('skinWeight', new T.BufferAttribute(w, 4));
+  };
+  detail?.updateMatrixWorld(true);
+  detail?.traverse(o => { if (o.isSkinnedMesh) repeint(o, o.skeleton); });
+  for (const o of peaux) { const sk = o.skeleton; repeint(o, sk); o.bind(etend(sk), o.bindMatrix); }
+}
+
 /* ------------------------------------------------------------ poulpe */
 
 export function swimmer(id) {
   const model = assets.get(NAMES[id]);
+  if (model) poserTete(model.scene, assets.get('HD' + NAMES[id])?.scene);
   return model ? new Poulpe(id, model.scene, assets.get('HD' + NAMES[id])?.scene) : null;
 }
 
@@ -213,6 +275,7 @@ class Poulpe {
     this.root.traverse(b => {
       if (!b.isBone) return;
       if (b.name === 'Corps') corps = b;
+      if (b.name === 'Tete') { this.tete = b; this.cou = b.position.clone(); }
       if (b.name.startsWith('Regard')) this.eyes.push({bone: b, base: b.scale.clone()});
       const m = b.name.match(/^Bras\.?([LR])(\d)\.?(\d)$/);
       if (!m) return;
@@ -267,6 +330,8 @@ class Poulpe {
     this.kick = 0; this.kickV = 0; this.absorb = 0;
     this.shot = 0;
     this.flinch = 0;
+    this.th = new Float32Array(10); // tête : tangage, lacet, roulis, hauteur, taille, puis leurs vitesses
+    this.yaw = null; this.oeillade = 0; this.oeilladeT = 1.5 + this.id * .7;
     this.hook = 0; this.aim = 0; this.charge = 0;
     this.blinkIn = 1 + this.id * .6;
     this.grounded = true;
@@ -293,7 +358,7 @@ class Poulpe {
     this.kickV = Math.max(this.kickV, a * 63 * (1 - .6 * clamp(this.kick / a, 0, 1)));
     this.shot = 1;
   }
-  hit() { this.flinch = 1; this.squashV -= 1.6; }
+  hit() { this.flinch = 1; this.squashV -= 1.6; this.th[5] -= 7; this.th[7] += (this.time * 13 % 2 > 1 ? 1 : -1) * 6; }
 
   /** Pose de présentation (galerie, icônes) : repos, sans arme. */
   animate(dt) {
@@ -313,6 +378,7 @@ class Poulpe {
     this._place(e);
     this._legs(dt, e);
     this._hands(dt, e);
+    this._tete(dt, e);
     this._face(dt);
     this.fresh = false;
   }
@@ -780,6 +846,34 @@ class Poulpe {
     b[3].position.copy(c.rest[3]).multiplyScalar(s);
     b[4].position.copy(c.rest[4]).multiplyScalar(hookScale);
     b[4].scale.set(tipWide, tipLong, tipWide);
+  }
+
+  /* ---------------------------------------------------------- tête */
+
+  /** La tête a sa propre inertie : elle traîne au démarrage, plonge à la réception, encaisse le recul, regarde avant de tourner. */
+  _tete(dt, e) {
+    const o = this.tete; if (!o) return;
+    const {th, cur, velS, velSlow} = this, ax = velS.x - velSlow.x, az = velS.z - velSlow.z;
+    _t.set(0, 0, -1).applyQuaternion(e.quat);
+    const yaw = Math.atan2(_t.x, _t.z); let tour = this.yaw === null ? 0 : yaw - this.yaw;
+    tour = Math.atan2(Math.sin(tour), Math.cos(tour)) / Math.max(dt, .004); this.yaw = yaw;
+    if ((this.oeilladeT -= dt) < 0) { const f = frac(Math.sin(this.time * 47.3) * 913); this.oeilladeT = .9 + f * 2.6; this.oeillade = this.oeillade ? 0 : (f - .5) * 1.1; } // un coup d'œil de côté, au repos
+    const calme = (1 - this.aim) * (1 - this.run) * (e.grounded ? 1 : 0), pas = this.phase * TAU * 2, roule = cur[BALL];
+    // le rig regarde +Z : tangage positif = la tête s'incline vers l'avant
+    const but = [
+      clamp(-e.pitch * .34 - az * -.05 + this.run * .1 - this.shot * .1 - this.kick * 5.2 + roule * .55 + cur[LEAN] * .16 - (e.grounded ? 0 : clamp(e.vel.y * .035, -.32, .3)) + this.flinch * -.35, -.75, .75),
+      clamp(tour * .055, -.5, .5) + this.oeillade * calme,
+      clamp(ax * .05, -.3, .3) + Math.sin(this.phase * TAU - .9) * .11 * this.run + Math.sin(this.time * 1.3) * .03 * calme - cur[BANK] * .25,
+      (this.squash - 1) * .55 + Math.sin(pas - 1.1) * .055 * this.run + Math.sin(this.time * 2.1 - .8) * .018,
+      this.charge * .05 - this.shot * .05,
+    ];
+    const raide = [210, 150, 190, 260, 420], frein = [15, 15, 13, 13, 24], n = Math.max(1, Math.ceil(dt * 160)), h = dt / n;
+    for (let s = 0; s < n; s++) for (let i = 0; i < 5; i++) { th[5 + i] += ((but[i] - th[i]) * raide[i] - th[5 + i] * frein[i]) * h; th[i] += th[5 + i] * h; }
+    if (this.koT >= 0) th[0] = lerp(th[0], -.7, smoothstep(0, .1, this.koT));
+    o.quaternion.setFromEuler(_e.set(clamp(th[0], -.8, .8), clamp(th[1], -.7, .7), clamp(th[2], -.5, .5), 'YXZ'));
+    o.position.set(this.cou.x, this.cou.y + clamp(th[3], -.22, .3), this.cou.z);
+    const k = 1 + clamp(th[4], -.1, .12), y = 1 + clamp(th[3] * .5, -.12, .16);
+    o.scale.set(k / Math.sqrt(y), k * y, k / Math.sqrt(y));
   }
 
   /* ---------------------------------------------------------- visage */

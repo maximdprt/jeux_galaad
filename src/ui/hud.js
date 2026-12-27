@@ -31,7 +31,7 @@ const KF_STREAK = [{ opacity: 0, transform: 'rotate(-7deg) scale(.7)' }, { opaci
 const KF_ROW = [{ opacity: 0, transform: 'translateX(24px)' }, { opacity: 1, transform: 'none' }];
 const KF_NUM = [{ opacity: 1, transform: 'translateY(0) scale(1.15)' }, { opacity: 1, transform: 'translateY(-14px)', offset: 0.55 }, { opacity: 0, transform: 'translateY(-26px)' }];
 
-const TOUCH_BTNS = [['fire', 'Tir'], ['jump', 'Saut'], ['tech', 'Technique'], ['grapple', 'Corde'], ['surf', 'Surf'], ['dive', 'Plongée']];
+const TOUCH_BTNS = [['fire', 'Tir'], ['jump', 'Saut'], ['tech', 'Technique'], ['atout', 'Capacité'], ['grapple', 'Corde'], ['surf', 'Surf'], ['dive', 'Plongée']];
 const TABLE = `<table class="gp-table"><thead><tr><th scope="col" class="gp-c-name"></th><th scope="col" class="gp-c-num">Élim<span class="gp-long">inations</span><span class="gp-short">.</span></th><th scope="col" class="gp-c-num">Morts</th><th scope="col" class="gp-c-num">Meilleure série</th><th scope="col" class="gp-c-num gp-c-ping">Ping</th></tr></thead><tbody></tbody></table>`;
 
 const HTML = `<div class="gp-hud">
@@ -81,17 +81,17 @@ const HTML = `<div class="gp-hud">
     <img class="gp-portrait" data-ref="portrait" alt="">
     <div class="gp-hp">
       <div class="gp-hp__top"><span class="gp-hp__name" data-ref="heroName"></span><b class="gp-hp__num" data-ref="hpNum">100</b></div>
-      <div class="gp-hp__bar"><i class="gp-hp__ghost" data-ref="hpGhost"></i><i class="gp-hp__fill" data-ref="hpFill"></i></div>
+      <div class="gp-hp__bar"><i class="gp-hp__ghost" data-ref="hpGhost"></i><i class="gp-hp__fill" data-ref="hpFill"></i><i class="gp-hp__bulle" data-ref="hpBulle"></i></div>
     </div>
   </div>
 
   <ul class="gp-hints" data-ref="hints" aria-label="Rappel des commandes">
-    <li><kbd class="gp-key">Clic</kbd>tirer</li><li><kbd class="gp-key" data-k="surf"></kbd>surfer sur ton eau</li><li><kbd class="gp-key" data-k="dive"></kbd>plonger dedans</li><li><kbd class="gp-key" data-k="jump"></kbd>sauter, grimper</li><li><kbd class="gp-key">Clic droit</kbd><span data-ref="droit">se balancer</span></li><li><kbd class="gp-key" data-k="tech"></kbd>technique</li><li><kbd class="gp-key">Tab</kbd>scores</li><li><kbd class="gp-key">Échap</kbd>pause</li>
+    <li><kbd class="gp-key">Clic</kbd>tirer</li><li><kbd class="gp-key" data-k="surf"></kbd>surfer sur ton eau</li><li><kbd class="gp-key" data-k="dive"></kbd>plonger dedans</li><li><kbd class="gp-key" data-k="jump"></kbd>sauter, grimper</li><li><kbd class="gp-key">Clic droit</kbd><span data-ref="droit">se balancer</span></li><li><kbd class="gp-key" data-k="tech"></kbd>technique</li><li><kbd class="gp-key" data-k="atout"></kbd>capacité de l’arme</li><li><kbd class="gp-key">Tab</kbd>scores</li><li><kbd class="gp-key">Échap</kbd>pause</li>
   </ul>
 
   <div class="gp-touch">
     <div class="gp-joy" aria-hidden="true"><i></i></div>
-    ${TOUCH_BTNS.map(([n, lab]) => `<button type="button" tabindex="-1" class="gp-tb gp-tb--${n}" data-touch="${n}" aria-label="${lab}">${n === 'tech' ? '' : `${icon(n)}<span>${lab}</span>`}</button>`).join('')}
+    ${TOUCH_BTNS.map(([n, lab]) => `<button type="button" tabindex="-1" class="gp-tb gp-tb--${n}" data-touch="${n}" aria-label="${lab}">${n === 'tech' || n === 'atout' ? '' : `${icon(n)}<span>${lab}</span>`}</button>`).join('')}
     <button type="button" class="gp-tb gp-tb--pause" data-ref="pauseBtn" aria-label="Pause">${icon('pause')}</button>
   </div>
 
@@ -102,6 +102,11 @@ const HTML = `<div class="gp-hud">
       <div class="gp-move__disc">${ringHTML()}<span class="gp-move__cuve"><i data-ref="cuve"><svg viewBox="0 0 240 120" aria-hidden="true"><path d="M0 8q15-9 30 0t30 0 30 0 30 0 30 0 30 0 30 0 30 0v112H0z"/></svg></i></span><span class="gp-move__ic" data-ref="moveIc"></span></div>
       <div class="gp-move__pips" data-ref="pips"><i></i><i></i><i></i></div>
       <p class="gp-move__nom"><kbd class="gp-key gp-move__key" data-k="tech"></kbd><span data-ref="moveNom"></span></p>
+    </div>
+    <div class="gp-move gp-move--atout" data-ref="atout">
+      <div class="gp-move__disc">${ringHTML()}<span class="gp-move__cuve"><i data-ref="cuveA"><svg viewBox="0 0 240 120" aria-hidden="true"><path d="M0 8q15-9 30 0t30 0 30 0 30 0 30 0 30 0 30 0 30 0v112H0z"/></svg></i></span><span class="gp-move__ic" data-ref="atoutIc"></span></div>
+      <div class="gp-move__pips" data-ref="pipsA"><i></i><i></i><i></i></div>
+      <p class="gp-move__nom"><kbd class="gp-key gp-move__key" data-k="atout"></kbd><span data-ref="atoutNom"></span></p>
     </div>
     <div class="gp-tank" data-ref="tank">
       <div class="gp-tank__top"><span data-ref="wpnName"></span><img data-ref="wpnImg" alt=""></div>
@@ -117,8 +122,9 @@ const HTML = `<div class="gp-hud">
   </div>
 
   <div class="gp-line gp-line--kills"><div class="gp-kills" data-ref="kills" aria-live="polite"></div></div>
+  <div class="gp-cam" aria-hidden="true"><i></i><i></i><p>Revue de l’action</p></div>
   <div class="gp-line gp-line--death"><div class="gp-death" data-ref="death" role="status">
-    <img class="gp-death__w" data-ref="dImg" alt="">
+    <img class="gp-death__face" data-ref="dFace" alt="" hidden><img class="gp-death__w" data-ref="dImg" alt="">
     <div class="gp-death__txt"><p class="gp-death__title" data-ref="dTitle"></p><p class="gp-death__by" data-ref="dBy"></p></div>
     <div class="gp-death__count" data-ref="dCount">${ringHTML()}<b data-ref="dSec"></b></div>
   </div></div>
@@ -142,8 +148,10 @@ export class Hud {
     this.numIdx = 0;
     this.anims = Object.create(null); // une animation en cours par élément éphémère
     this.heads = [r.squadMy, r.squadEn].map((s) => [...s.children].map((e) => ({ e, img: e.firstElementChild, k: -2, n: null, h: null })));
-    this.pips = [...r.pips.children];
-    this.moveRing = ringParts(r.move);
+    this.disques = [
+      { box: r.move, ic: r.moveIc, nom: r.moveNom, cuve: r.cuve, pips: [...r.pips.children], ring: ringParts(r.move), k: {} },
+      { box: r.atout, ic: r.atoutIc, nom: r.atoutNom, cuve: r.cuveA, pips: [...r.pipsA.children], ring: ringParts(r.atout), k: {} },
+    ];
     this.chargeRing = ringParts(r.charge);
     this.deathRing = ringParts(r.dCount);
     this.tables = { my: this._table(r.sbMy, 'Ton équipe'), en: this._table(r.sbEn, 'Équipe adverse') };
@@ -172,7 +180,7 @@ export class Hud {
     layer.classList.add('gp-hud--prime');
     this.root.after(layer);
     const move = { ...NO_MOVE, name: ' ', id: 'volt-a', max: 2, cd: 1, cdMax: 3 };
-    const state = { pressure: 0.65, health: 84, weaponIndex: 5, hero: 0, spread: 0.2, move };
+    const state = { pressure: 0.65, health: 84, weaponIndex: 5, hero: 0, spread: 0.2, move, atout: { ...move, id: 'roulade' } };
     sample.update(state);
     sample.damageNumber(18);
     sample.hitmarker(false);
@@ -239,6 +247,9 @@ export class Hud {
       r.hpFill.style.transform = x;
       r.hpGhost.style.transform = x;
     }
+    const bulle = Math.round(clamp01((s.shield || 0) / (s.shieldMax || 50)) * 100);
+    if (bulle !== c.bulle) { c.bulle = bulle; r.hpBulle.style.transform = 'translateX(' + (bulle - 100) + '%)'; }
+    this._flag('stun', !!s.stun, 'is-stun');
     this._flag('low', !!s.lowHealth, 'is-low');
     this._flag('prot', !!s.protect, 'is-protect');
     const hero = s.hero ?? 0;
@@ -263,7 +274,8 @@ export class Hud {
     if (dry !== c.dry) { c.dry = dry; r.tank.classList.toggle('is-dry', dry); r.arc.classList.toggle('is-dry', dry); r.tankLab.textContent = dry ? 'Pression basse' : 'Pression d’eau'; }
 
     this._water(s);
-    this._move(s, hero);
+    this._disque(this.disques[0], s.move || { ...NO_MOVE, ...techOf(hero, this.ui.techOf(hero)) });
+    if (s.atout) this._disque(this.disques[1], s.atout);
 
     // Viseur
     const spr = Math.round(clamp01(s.spread || 0) * 40);
@@ -332,27 +344,26 @@ export class Hud {
     if (t) this.r.waterT.textContent = t;
   }
 
-  /** Disque de technique : tracé, charges, recharge de la prochaine charge. */
-  _move(s, hero) {
-    const c = this.c, r = this.r, m = s.move || NO_MOVE;
-    const def = techOf(hero, this.ui.techOf(hero));
-    const id = m.id || def.id;
-    if (id !== c.mId) {
-      c.mId = id;
-      r.moveIc.innerHTML = traceSVG(id);
-      r.move.title = r.moveNom.textContent = m.name || def.name;
+  /** Un disque : tracé, charges, recharge de la prochaine charge. `d` : technique du poulpe ou capacité de l'arme. */
+  _disque(d, m) {
+    const c = d.k;
+    if (m.id !== c.id) {
+      c.id = m.id;
+      d.ic.innerHTML = traceSVG(m.id);
+      d.box.title = d.nom.textContent = m.name;
     }
     const max = Math.min(3, m.max || 1);
     const n = Math.min(max, m.charges | 0);
-    if (max !== c.mMax || n !== c.mN) {
-      if (n > c.mN && !this.reduced) this._play('ready', r.moveIc, KF_POP, 260);
-      c.mMax = max; c.mN = n;
-      for (let i = 0; i < 3; i++) { const cl = this.pips[i].classList; cl.toggle('is-on', i < n); cl.toggle('is-off', i >= max); }
-      r.move.classList.toggle('is-empty', n === 0);
+    if (max !== c.max || n !== c.n) {
+      if (n > c.n && !this.reduced) this._play('ready' + (d.box === this.r.atout), d.ic, KF_POP, 260);
+      c.max = max; c.n = n;
+      for (let i = 0; i < 3; i++) { const cl = d.pips[i].classList; cl.toggle('is-on', i < n); cl.toggle('is-off', i >= max); }
+      d.box.classList.toggle('is-empty', n === 0);
+      d.box.classList.toggle('has-pips', max > 1);
     }
-    const plein = n >= max ? 1 : 1 - m.cd / (m.cdMax || 1), haut = Math.round((1 - plein) * 200);
-    if (haut !== c.cuve) { c.cuve = haut; r.cuve.style.transform = 'translateY(' + haut / 2 + '%)'; }
-    setRing(this.moveRing, plein);
+    const plein = n >= max ? 1 : 1 - m.cd / (m.cdMax || 1), haut = n > 0 ? 0 : Math.round((1 - plein) * 200);
+    if (haut !== c.cuve) { c.cuve = haut; d.cuve.style.transform = 'translateY(' + haut / 2 + '%)'; }
+    setRing(d.ring, plein);
   }
 
   _flag(key, v, cls) {
@@ -386,17 +397,19 @@ export class Hud {
     return (this.anims[key] = node.animate(frames, { duration, easing }));
   }
 
-  damageNumber(value) {
+  damageNumber(value, tete = false, bulle = false) {
     const i = this.numIdx;
     this.numIdx = (i + 1) % this.nums.length;
     const n = this.nums[i];
     n.textContent = Math.round(value);
+    n.className = bulle ? 'is-bulle' : tete ? 'is-tete' : '';
     this.numAnims[i]?.cancel();
     this.numAnims[i] = n.animate(this.reduced ? KF_FADE : KF_NUM, { duration: 540, easing: 'ease-out' });
   }
 
-  hitmarker(kill) {
+  hitmarker(kill, tete = false) {
     const k = !!kill;
+    if (tete !== this.c.hitTete) { this.c.hitTete = tete; this.r.hit.classList.toggle('is-tete', tete); }
     if (k !== this.c.hitKill) { this.c.hitKill = k; this.r.hit.classList.toggle('is-kill', k); }
     this._play('hit', this.r.hit, k ? KF_HIT_KILL : KF_HIT, k ? 460 : 190);
     if (k && !this.reduced) this._play('squeeze', this.r.xh, KF_SQUEEZE, 90, 'ease-out');
@@ -542,7 +555,7 @@ export class Hud {
       if (!this.deathOn) return;
       this.deathOn = false;
       r.death.classList.remove('is-on');
-      this.root.classList.remove('is-dead');
+      this.root.classList.remove('is-dead', 'is-cam');
       c.dKey = c.dSec = null;
       return;
     }
@@ -555,6 +568,7 @@ export class Hud {
       this._play('death', r.death, this.reduced ? KF_IN : KF_POP, 260);
     }
     const out = !!info.eliminated;
+    this.root.classList.toggle('is-cam', !!info.cam);
     const key = info.killerName + '|' + info.weaponName + '|' + out;
     if (key !== c.dKey) {
       c.dKey = key;
@@ -562,8 +576,11 @@ export class Hud {
       r.dImg.hidden = !w;
       if (w) r.dImg.src = weaponArt(w.idx);
       r.dTitle.textContent = out ? 'Plus de vies' : info.killerName ? 'Éclaboussé' : 'Tombé dans le vide';
+      r.dFace.hidden = !info.killerName;
+      if (info.killerName) r.dFace.src = heroArt(info.hero ?? 0);
+      const recu = info.recu ? `${Math.round(info.recu.total)} dégâts en ${info.recu.n} touche${info.recu.n > 1 ? 's' : ''}. Il lui restait ${info.reste} PV.` : '';
       const by = info.killerName ? 'par ' + cleanName(info.killerName, 18) + (w ? ', ' + w.name : '') : '';
-      r.dBy.textContent = out ? (by ? 'Éclaboussé ' + by + '. ' : '') + 'Tu suis ton équipe.' : by || 'Retour à la base.';
+      r.dBy.textContent = out ? (by ? 'Éclaboussé ' + by + '. ' : '') + 'Tu suis ton équipe.' : by ? by.charAt(0).toUpperCase() + by.slice(1) + '. ' + recu : 'Retour à la base.';
       r.dCount.hidden = out;
     }
     if (out) return;

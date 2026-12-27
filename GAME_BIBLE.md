@@ -17,7 +17,7 @@ ZQSD ou WASD, souris, clic gauche tirer, Maj surf, C plongée, Espace saut, doub
 |---|---|---|---|---|
 | Volt | recharge 15 % plus vite | Double vrille | Ricochet | Slalom |
 | Perle | soin double hors combat | Ressac | Cloche | Sillage |
-| Atlas | 18 % de dégâts en moins | Bélier | Ancre | Treuil |
+| Atlas | insensible aux poussées | Bélier | Ancre | Treuil |
 | Nimbus | troisième saut | Alizé | Ascenseur | Planeur |
 | Raja | 35 % de pression par élimination | Orbite | Pas royal | Paroi |
 
@@ -38,6 +38,8 @@ Mobilité (validée par Maxim le 22/12, brief « Gravipoulpe — Mobilité »)
 - Zones mouillées : `src/world/wet.js`, un champ 3D (une case tous les 50 cm, un canal par équipe) lu à la fois par le jeu et par les matériaux (`src/render/wet.js`). Ce qu'on voit est ce sur quoi on glisse. La dernière eau gagne, 8 s, puis elle sèche. L'eau ne fait pas de dégâts et ne compte pas au score
 - Gestes de tous, dans `src/game/body.js` : surf +40 % avec 0,25 s de grâce, plongée (corps de 30 cm, x1,2, recharge x3, le tir fait émerger d'abord), ascension 6,4 m/s et passage du rebord, balancier (corde tendue, 4 s au plus). L'eau adverse coupe le surf et ralentit de 28 %
 - Techniques E, dans `src/game/moves.js` : Volt Demi-tour 3 s ou Tornade 8 s, Perle Déferlante 16 s (10 m à 10,5 m/s, ni dégât ni passager) ou Tunnel d'eau 12 s, Atlas Plongeon météore 8 s ou Rebond hydraulique 6 s, Nimbus Propulsion dorsale 6 s, Raja Ventouses 5 s. Une technique impossible est refusée avec la raison et garde sa charge
+- Capacités d'arme (F), même fichier (`ATOUTS`), jouées par un second `Mover` (`body.atout`) ; leurs effets dans le monde sont dans `src/game/atouts.js`, leur dessin dans `src/fx/atouts.js`
+- Saut mural pour tous : `Body._sautMural`, trois de suite au plus, puis il faut toucher le sol
 - Tunnel : sortie dans son eau, à 10 m au plus, un étage d'écart au plus, dégagée, jamais dans la base adverse
 - Réseau : protocole 3. L'eau n'est pas envoyée, chacun la recalcule depuis les mêmes tirs ; elle sèche en 8 s, donc un écart ne dure pas
 - Les anciennes variantes de Maj ne se jouent plus, le choix enregistré (`settings.moves`) est conservé à part de `settings.techs`
@@ -56,5 +58,8 @@ Effets : chaque arme a sa couleur (src/fx/palette.js), départ et impact viennen
 - 2026-12-22 : revue complète. Arènes, eau, animations, armes, tirs, interface et mouvements refaits ; 5 contre 5 tenu en ligne ; effets bornés près des yeux.
 - 2026-12-27 : Éclipse, Résonance, Anguille et Homard retirés ; Marteau, Huître, Méduse et Nautile les remplacent. Armes à l'échelle réelle, lunette sur l'Espadon, minicarte.
 - 2026-12-27 : en ligne, le tireur décide de ses touches et les envoie (`ht`, protocole 6). Avant, la machine de la victime rejouait le tir : 7 touches sur 74 passaient avec 40 à 90 ms de latence. Contrôle : `node qa/degats.mjs`.
+- 2026-12-27 : dégâts exacts. Les coefficients cachés (×0,64 ou ×0,81 selon le mode, −18 % pour Atlas) ont disparu : 100 PV pour tous, tête et corps séparés (`TETE`), l'Espadon ne tue d'un coup qu'à la tête. Contrôle : `qa/tirs-regles.mjs`, 60 cas.
+- 2026-12-27 : une capacité par arme, saut mural, kill cam (`src/game/killcam.js` rejoue les deux dernières secondes vues par le tueur), une élimination par arme (`KO_STYLE`), tête du poulpe animée à part (os `Tete` ajouté au chargement), peinture d'équipe dans les réservoirs et sur l'arme. Protocole 7.
+- 2026-12-27 : la plongée reste en place tant que Maxim n'a pas choisi ce qui la remplace.
 - 2026-12-27 : lot A des prises Match. Déferlante, Tunnel, Plongée, Tornade et Météore dessinés par des nappes d'eau continues (`NAPPE` dans `src/fx/eau.js`, un seul appel de rendu), à la couleur de l'équipe. Le lot B attend le choix de Maxim. Contrôle : `node qa/techniques.mjs`.
 - 2026-12-22 : « Atlas visuel » du propriétaire appliqué (dômes sous-marins, faune, tirs, sillages, passifs, attitudes). Collisions, trajets et réglages d'armes inchangés.

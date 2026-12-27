@@ -439,3 +439,49 @@
   .is-touch .gp-mode { background: none; padding: 0; text-shadow: 0 1px 0 var(--navy), 0 0 .375rem var(--navy); }
   .gp-title nav .gp-row .gp-mode-c { padding: .75rem .75rem; } .gp-title nav .gp-row .gp-mode-c b { font-size: 1.0625rem; }
 }
+
+/* ---------- capacités d'arme, bulle, revue de l'action ---------- */
+.gp-move--atout .gp-move__cuve i { background-image: linear-gradient(#18C7BE, #18C7BE); }
+.gp-move--atout .gp-move__cuve svg { fill: #18C7BE; }
+.gp-move--atout:not(.is-empty) .gp-move__disc { box-shadow: 0 0 0 .25rem var(--navy), 0 0 0 .5rem #18C7BE; }
+.gp-move.has-pips .gp-move__pips { display: flex; position: absolute; top: calc(var(--disc) - .5rem); }
+.gp-move { position: relative; }
+.gp-move.has-pips .gp-move__pips i { width: 1.125rem; height: .625rem; border-color: var(--navy); background: #1B3283; }
+.gp-move.has-pips .gp-move__pips i.is-on { background: var(--sun); }
+.gp-hp__bulle { background: linear-gradient(#9FF1FF, #4FC6F5); transform: translateX(-100%); transition: transform .18s; height: 45%; }
+.is-stun .gp-frame--dmg { opacity: .55 !important; box-shadow: inset 0 0 9rem 2rem #C9F7FF; }
+.gp-nums b.is-tete { color: var(--sun); font-size: 2.375rem; }
+.gp-nums b.is-bulle { color: #8FE6FF; }
+.gp-hit.is-tete i { background: var(--sun); height: 1.25rem; }
+.gp-atout { display: grid; grid-template-columns: 5.5rem 1fr; align-items: center; gap: .875rem; margin-top: 1rem; padding: .75rem 1.125rem .75rem .75rem; border-radius: 1.75rem; background: var(--navy); color: #fff; }
+.gp-atout .gp-mcard__trace { display: grid; place-items: center; height: 4rem; border-radius: 1.25rem; background: #18C7BE; }
+.gp-atout .gp-trace { width: 4.25rem; height: 3rem; } .gp-atout .gp-trace path { stroke: var(--navy); } .gp-atout .gp-trace circle { fill: #fff; }
+.gp-atout__nom { display: flex; align-items: center; gap: .5rem; font-size: 1.25rem; } .gp-atout__nom small { margin-left: auto; color: #C9D6FF; font-size: .9375rem; font-weight: 500; white-space: nowrap; }
+.gp-atout .gp-key { background: #fff; color: var(--navy); }
+.gp-atout__txt { margin-top: .25rem; font-size: 1rem; font-weight: 500; line-height: 1.3; }
+.gp-death__face { width: 4.5rem; height: 4.5rem; border-radius: 1.5rem; object-fit: cover; background: #1B3283; }
+.gp-cam { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.gp-cam i { position: absolute; left: 0; right: 0; height: 11vh; background: var(--navy); transform: translateY(-100%); transition: transform .28s cubic-bezier(.2,.8,.3,1); }
+.gp-cam i:first-child { top: 0; } .gp-cam i:nth-child(2) { bottom: 0; transform: translateY(100%); }
+.gp-cam p { position: absolute; left: 1.75rem; top: 3.2vh; display: flex; align-items: center; gap: .625rem; color: #fff; font-size: 1.375rem; font-weight: 700; opacity: 0; transition: opacity .2s; }
+.gp-cam p::before { content: ""; width: .875rem; height: .875rem; border-radius: 50%; background: #FF5A4D; animation: gp-rec 1s steps(2) infinite; }
+@keyframes gp-rec { 50% { opacity: .25; } }
+.is-cam .gp-cam i { transform: none; } .is-cam .gp-cam p { opacity: 1; }
+.is-cam :is(.gp-map, .gp-top, .gp-tl) { opacity: 0; }
+.gp-tb--atout { --s: 4rem; --x: 12rem; --y: 10.875rem; }
+.is-touch .gp-move--atout { --disc: 4rem; right: 12rem; bottom: 10.875rem; }
+@media (max-width: 30rem) { .gp-tb--atout { --x: 6.875rem; --y: 17rem; } .is-touch .gp-move--atout { right: 6.875rem; bottom: 17rem; } }
+@media (max-width: 1099px), (max-height: 519px) {
+  .gp-atout { grid-template-columns: 3.5rem 1fr; margin-top: .625rem; padding: .5rem .875rem .5rem .5rem; border-radius: 1.25rem; }
+  .gp-atout .gp-mcard__trace { height: 2.75rem; border-radius: .875rem; } .gp-atout .gp-trace { width: 2.75rem; height: 2rem; }
+  .gp-atout__nom { font-size: 1rem; } .gp-atout__txt { font-size: .875rem; } .gp-death__face { width: 3rem; height: 3rem; border-radius: 1rem; }
+  .gp-cam p { font-size: 1rem; left: 1rem; top: 2.4vh; }
+}
+@media (prefers-reduced-motion: reduce) { .gp-cam p::before { animation: none; } .gp-cam i { transition: none; } }
+.is-dead .gp-hints { visibility: hidden; }
+@media (min-width: 1100px) and (min-height: 520px) { .gp-hints { left: 1.5rem; bottom: 9.25rem; flex-direction: column; align-items: flex-start; gap: .4375rem; width: auto; font-size: .9375rem; } }
+@media (min-width: 1100px) and (min-height: 520px) {
+  .gp-page--prep .gp-skins__txt { bottom: 10.25rem; display: flex; flex-direction: column; }
+  .gp-page--prep .gp-atout { margin-top: auto; }
+}
+.is-touch .gp-move.has-pips .gp-move__pips { top: auto; }

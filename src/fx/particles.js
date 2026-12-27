@@ -4,7 +4,7 @@ import { Sprites } from './sprites.js';
 import { Eau, NAPPE } from './eau.js';
 import { SHOT_TINT } from './palette.js';
 import { Arche } from './arche.js';
-import { Encre, rgb } from './encre.js';
+import { BLANC, Encre, rgb } from './encre.js';
 import { ELIMINATIONS } from './eliminations.js';
 import { TECHNIQUES } from './techniques.js';
 
@@ -168,6 +168,17 @@ export class FX {
   }
 
   /** Langue d'eau inclinée de `lift` par rapport au plan de normale `n`, à l'angle `a`. */
+  /** Coup de marteau au sol : une petite lame d'eau s'ouvre en éventail juste devant. `p` au sol. */
+  gicle(p, look, color) {
+    const c = rgb(color), E = this.encre;
+    E.couronne(_t1.copy(p).setY(p.y + .02), .25, 1.25, .75, .28, c);
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 8 - .5) * 1.7, x = look.x * Math.cos(a) - look.z * Math.sin(a), z = look.x * Math.sin(a) + look.z * Math.cos(a), v = 4.4 + rnd() * 2;
+      E.jet(p, x * v, 2.6 + rnd() * 1.6, z * v, .1 + rnd() * .05, .7, c, p.y, 17, .05);
+    }
+    E.anneau(_t1.copy(p).setY(p.y + .05), .2, 1.5, .26, BLANC);
+  }
+
   _radial(pos, n, a, lift, life, r, len, c, body, speed) {
     if (Math.abs(n.y) < .9) _t1.set(n.z, 0, -n.x); else _t1.set(0, -n.z, n.y);
     _t1.normalize();

@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { marine, skin } from './fleet.js';
+import { marine, skin, PEINTURE } from './fleet.js';
 import { WEAPON_MESH_BY_TYPE, fitInstruments, batchWeapon, isArsenal } from './weaponMeshes.js';
 import { gesteMarteau } from './poissons.js';
 import { Bras, matieresBras } from './bras.js';
+import { WEAPONS } from './weapons.js';
 
 /*
  * Vue à la première personne : l'arme tenue par deux tentacules, dans sa propre scène (second passage de rendu).
@@ -22,13 +23,13 @@ const TYPES = [0, 1, 2, 5, 10, 11, 12, 13, 14];
  * recul : [course en m, relevé en rad, pulsation, amortissement, coups] ; pic à environ 1/pulsation seconde.
  */
 const POSES = {
-  0: { pos: [.29, -.232, -.5], rot: [.05, .1, -.05], scale: .47, queue: 0, recul: [.032, .13, 27, .72] },
-  1: { pos: [.38, -.3, -.62], rot: [.06, .15, -.05], scale: .76, queue: 0, recul: [.085, .2, 17, .6] },
-  2: { pos: [.35, -.3, -.6], rot: [.045, .17, 0], scale: .8, queue: 0, recul: [.095, .16, 15, .6] },
-  5: { pos: [.3, -.255, -.52], rot: [.04, .21, 0], scale: .64, queue: 0, recul: [.021, .045, 32, .78] },
-  10: { pos: [.3, -.295, -.53], rot: [.04, .21, 0], scale: .6, queue: 0, recul: [.024, .06, 34, .8, 3] },
+  0: { pos: [.29, -.232, -.5], rot: [.05, .1, -.05], scale: .47, queue: 0, recul: [.06, .24, 27, .66] },
+  1: { pos: [.38, -.3, -.62], rot: [.06, .15, -.05], scale: .76, queue: 0, recul: [.15, .36, 17, .56] },
+  2: { pos: [.35, -.3, -.6], rot: [.045, .17, 0], scale: .8, queue: 0, recul: [.17, .3, 15, .56] },
+  5: { pos: [.3, -.255, -.52], rot: [.04, .21, 0], scale: .64, queue: 0, recul: [.038, .08, 32, .74] },
+  10: { pos: [.3, -.295, -.53], rot: [.04, .21, 0], scale: .6, queue: 0, recul: [.045, .11, 34, .74, 3] },
   11: { pos: [.42, -.56, -.84], rot: [-.42, .12, -.16], scale: 1.3, queue: 0, recul: [0, 0, 20, .8] },
-  12: { pos: [.25, -.215, -.62], rot: [.02, .06, 0], scale: 1.02, queue: 0, recul: [.03, .1, 24, .5] },
+  12: { pos: [.25, -.215, -.62], rot: [.02, .06, 0], scale: 1.02, queue: 0, recul: [.055, .2, 24, .5] },
   13: { pos: [.33, -.28, -.55], rot: [.02, .22, 0], scale: .7, queue: 0, recul: [-.09, .34, 12, .55] },
   14: { pos: [.16, -.1, -.74], rot: [.14, .55, 0], scale: .74, queue: 0, recul: [-.16, -.85, 9, .6] },
 };
@@ -131,6 +132,7 @@ export class Viewmodel {
       }
     }
     const pose = POSES[type], ud = mesh.userData;
+    ud.setCouleur?.(this.color);
     mesh.scale.setScalar(pose.scale);
     mesh.visible = slot === this.shown;
     if (ud.guns) for (const g of ud.guns) if (g.parts.Queue) { g.parts.Queue.visible = pose.queue > 0; g.parts.Queue.scale.setScalar(pose.queue || 1); }
@@ -157,8 +159,13 @@ export class Viewmodel {
 
   /** Couleur du héros : celle des tentacules. */
   setPilot(color) { this.mat.teindre('#' + new THREE.Color(color).getHexString()); }
-  /** Couleur d'équipe : ne sert qu'aux armes procédurales de repli. */
-  setColor(hex) { this.color = '#' + new THREE.Color(hex).getHexString(); }
+  /** Couleur d'équipe : la peinture du réservoir et les taches qui viennent en tirant. */
+  setColor(hex) {
+    this.color = '#' + new THREE.Color(hex).getHexString();
+    PEINTURE.uPeinture.value.set(hex);
+    PEINTURE.uTache.value = 0;
+    for (const w of this.weapons) w?.mesh.userData.setCouleur?.(hex);
+  }
 
   /** Skin (0 A, 1 B, 2 C) : _ensureWeapon relit fleet.skin() et reconstruit l'arme si besoin. */
   setSkin(type) {
@@ -180,6 +187,7 @@ export class Viewmodel {
   fire() {
     const w = this.weapons[this.shown];
     this.depuisTir = 0;
+    PEINTURE.uTache.value = Math.min(.82, PEINTURE.uTache.value + (WEAPONS[w.type]?.interval || .4) * .4);
     this.pulse = 1;
     this.detente = 1;
     const droite = !w.mesh.userData.pistolets || this.alt;
@@ -277,6 +285,7 @@ export class Viewmodel {
     if (duo) { this._ressort(REC2, rw, rz, dt); this._ressort(REL2, rw * .86, rz, dt); }
     this.pulse = Math.max(0, this.pulse - dt * 7);
     this.depuisTir += dt;
+    PEINTURE.uTache.value = Math.max(0, PEINTURE.uTache.value - dt * .035);
     this.detente += ((this.depuisTir < .09 || this.charge > .02 ? 1 : 0) - this.detente) * damp(this.depuisTir < .09 ? 60 : 16, dt);
 
     // ---- pression d'eau : niveau, manque, recharge à la soupape

@@ -56,6 +56,8 @@ export class Body {
     };
     this.events = [];
     this.mover = new Mover(this);
+    this.atout = new Mover(this, true); // capacité de l'arme (F)
+    this.wallJumps = 0;
     this._move = { wish: _wish, wishLen: 0, fwd: _fwd, right: _right, look: null, eye: null, held: false, pressed: false, jumpPressed: false };
     this._resetGlide();
   }
@@ -86,7 +88,17 @@ export class Body {
     this.grapple.cooldown = 0;
     this._resetGlide();
     this.mover.reset();
+    this.atout.reset();
+    this.wallJumps = 0;
   }
+
+  /** Une technique ou un atout en cours impose-t-il la vitesse ? */
+  get ownsXZ() { return this.mover.ownsXZ || this.atout.ownsXZ; }
+  get ownsY() { return this.mover.ownsY || this.atout.ownsY; }
+  get occupe() { return this.mover.active || this.atout.active; }
+  /** Geste en cours, pour les modèles et le réseau. */
+  get geste() { return this.atout.active ? this.atout.state : this.mover.state; }
+  interrompre() { this.mover.cancel(); this.atout.cancel(); }
 
   leaveGround() {
     this.grounded = false;
@@ -175,7 +187,7 @@ export class Body {
 
     this._climb(input, arena, wishLen, dt);
     const held = this.climb; // un geste impose déjà toute la vitesse
-    if (!mover.ownsXZ && !held) {
+    if (!this.ownsXZ && !held) {
       if (this.grounded && g.state !== 'attached') {
         const dx = _wish.x * cap * wishLen - vel.x, dz = _wish.z * cap * wishLen - vel.z;
         const gap = Math.hypot(dx, dz);
@@ -209,11 +221,16 @@ export class Body {
     m.pressed = !!input.techPressed;
     m.jumpPressed = !!input.jumpPressed;
     mover.before(m, arena, dt);
+    // Manta : Espace tenu en retombant ouvre les ailes, sans autre touche
+    const plane = this.atout.def.id === 'plane', ailes = plane && input.jumpHeld && !this.grounded && vel.y < -1.2 && this.airT > .18 && !this.climb;
+    m.held = !!input.atoutHeld || (plane && input.jumpHeld);
+    m.pressed = !!input.atoutPressed || (ailes && !this.atout.active && this.atout.charges > 0);
+    this.atout.before(m, arena, dt);
 
     this._grapple(input, arena, wishLen, dt);
 
     // au sol, une fraction de gravité garde le contact
-    if (!mover.ownsY && !this.climb) vel.addScaledVector(grav.acc, (this.grounded ? .25 : 1) * dt);
+    if (!this.ownsY && !this.climb) vel.addScaledVector(grav.acc, (this.grounded ? .25 : 1) * dt);
     if (g.state === 'attached') this._swing(dt);
     if (vel.y < -TUNE.maxFallSpeed) vel.y = -TUNE.maxFallSpeed;
 
@@ -231,6 +248,7 @@ export class Body {
     }
     this.grounded = grounded;
     mover.after(_from, arena, dt);
+    this.atout.after(_from, arena, dt);
     if (grounded && !wasGrounded) this.events.push({ type: 'land', impact, airT: this.airT });
     if (grounded) {
       this.jumping = this.launched = false;
@@ -247,14 +265,17 @@ export class Body {
     if (this.grounded) {
       this.coyote = TUNE.coyoteTime;
       this.airUsed = this.extraUsed = false;
+      this.wallJumps = 0;
     } else this.coyote = Math.max(0, this.coyote - dt);
-    if (!this.mover.allowsJump || this.dive) return;
+    if (!this.mover.allowsJump || !this.atout.allowsJump || this.dive) return;
     if (this.jumpBuffer > 0 && (this.grounded || this.coyote > 0) && g.state !== 'attached') {
       vel.y = Math.max(vel.y, TUNE.jumpSpeed);
       this.leaveGround();
       this.jumpBuffer = 0;
       this.jumping = true;
       this.events.push({ type: 'jump' });
+    } else if (!wasGrounded && this.jumpBuffer > 0 && input.jumpPressed && g.state === 'idle' && this._sautMural(arena, wishLen)) {
+      this.jumpBuffer = 0;
     } else if (!wasGrounded && this.jumpBuffer > 0 && g.state === 'idle'
       && (!this.airUsed || (this.hero === 3 && !this.extraUsed)) && !this._landsSoon(arena)) {
       // un saut en vol redirige l'élan
@@ -277,6 +298,31 @@ export class Body {
     }
   }
 
+  /** Saut mural : en l'air, contre n'importe quel mur, Espace repousse loin de lui. Trois de suite, puis il faut toucher le sol. */
+  _sautMural(arena, wishLen) {
+    if (this.wallJumps >= 3 || this.airT < .1) return false;
+    let best = null, d = TUNE.radius + .42;
+    for (let i = 0; i < 8; i++) { // huit directions autour du corps, la plus proche gagne
+      const a = i * Math.PI / 4;
+      _to.set(Math.cos(a), 0, Math.sin(a));
+      const hit = arena.raycast(this.pos, _to, d);
+      if (hit && Math.abs(hit.normal.y) < .35 && hit.t < d) { d = hit.t; best = hit; }
+    }
+    if (!best) return false;
+    _n.copy(best.normal).setY(0).normalize();
+    // on part du mur, en gardant la part de la direction voulue qui le longe
+    let x = _n.x * 8.6, z = _n.z * 8.6;
+    if (wishLen > .1) { const long = _wish.x * -_n.z + _wish.z * _n.x; x += -_n.z * long * 6.4; z += _n.x * long * 6.4; }
+    this.vel.set(x, 10.4, z);
+    this.wallN.copy(_n);
+    this.wallJumps++;
+    this.airUsed = false; // le saut en vol revient
+    this.jumping = false;
+    this.climbLock = .28;
+    this.events.push({ type: 'wallJump', n: _n.clone() });
+    return true;
+  }
+
   /** Le sol arrive avant la fin du tampon : la pression attend un vrai saut au lieu de brûler le saut en vol. */
   _landsSoon(arena) {
     if (this.vel.y > -3) return false;
@@ -293,7 +339,7 @@ export class Body {
     const near = this.grounded || this.airT < .12;
     this.under = wet && near ? wet.at(pos.x, pos.y - this.radius + .05, pos.z) : 0;
     const ally = team > 0 && this.under === team, enemy = this.under > 0 && !ally;
-    const free = !this.mover.active && !this.climb && this.grapple.state !== 'attached';
+    const free = !this.occupe && !this.climb && this.grapple.state !== 'attached';
 
     // plongée : C l'emporte sur Maj ; tirer fait émerger d'abord
     const want = !!input.diveHeld && !input.fireHeld;
@@ -309,7 +355,7 @@ export class Body {
     if (this.surf && !was) this.events.push({ type: 'surf' });
     this.pace = this.dive ? (ally ? TUNE.diveBoost : .55) : this.surf ? TUNE.surfBoost : enemy && this.grounded ? TUNE.enemyWater : 1;
 
-    const off = this.dive ? -.12 : this.mover.state.id === 'ventouses' ? -.42 : 0;
+    const off = this.dive ? -.12 : this.mover.state.id === 'ventouses' ? -.42 : this.atout.state.id === 'roulade' ? -.34 : this.atout.state.id === 'portail' ? -.9 * Math.sin(Math.min(1, this.atout.state.t) * Math.PI) : 0;
     this.eyeOff += (off - this.eyeOff) * damp(this.dive ? 12 : 14, dt);
   }
 
@@ -333,7 +379,7 @@ export class Body {
     this.climb = false;
     const { wet } = arena;
     if (was && !input.jumpHeld) this.vel.y = Math.min(this.vel.y, 1); // relâcher décroche tout de suite
-    if (!wet || !input.jumpHeld || this.climbLock > 0 || this.dive || this.mover.active || this.grapple.state === 'attached' || !this.team) return;
+    if (!wet || !input.jumpHeld || this.climbLock > 0 || this.dive || this.occupe || this.grapple.state === 'attached' || !this.team) return;
     if (was) _to.copy(this.wallN).negate(); else _to.copy(wishLen > .1 ? _wish : _fwd);
     const { pos, vel } = this, hit = arena.raycast(pos, _to, TUNE.radius + (was ? .6 : .4));
     if (!hit || Math.abs(hit.normal.y) > .4) {
@@ -366,7 +412,7 @@ export class Body {
 
   _grapple(input, arena, wishLen, dt) {
     const g = this.grapple, vel = this.vel;
-    if (input.grapplePressed && g.state === 'idle' && !this.mover.ownsXZ && !this.dive && !this.climb) this.tryGrapple(arena, input.eye, input.look);
+    if (input.grapplePressed && g.state === 'idle' && !this.ownsXZ && !this.dive && !this.climb) this.tryGrapple(arena, input.eye, input.look);
     if (g.state === 'shoot' || g.state === 'attached') {
       if (g.anchor) g.point.copy(g.anchor.pos);
       if (!input.grappleHeld) this.releaseGrapple();

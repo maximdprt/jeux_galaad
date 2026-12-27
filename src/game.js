@@ -14,16 +14,18 @@ import { FX } from './fx/particles.js';
 import { Input, cleanKeys } from './core/input.js';
 import { AudioEngine } from './core/audio.js';
 import { detectRoom, NetSession, setGlide } from './core/net.js';
-import { rgb } from './fx/encre.js';
+import { BLANC, rgb } from './fx/encre.js';
 import { electrise } from './fx/meduse.js';
 import { UI } from './ui/ui.js';
 import { Vestiaire } from './render/vestiaire.js';
 import { Viewmodel } from './game/viewmodel.js';
 import { BotBrain, prepareNavigation } from './game/courtBot.js';
 import { Combatant } from './game/combatant.js';
-import { TECHS, techById } from './game/moves.js';
+import { ATOUTS, TECHS, techById } from './game/moves.js';
 import { compter } from './game/rang.js';
 import { Waves } from './game/waves.js';
+import { Atouts } from './game/atouts.js';
+import { KillCam } from './game/killcam.js';
 import { uploadWet } from './render/wet.js';
 import { pressureCost, refillPressure } from './game/pressure.js';
 import { addKill } from './game/streak.js';
@@ -35,6 +37,9 @@ import { Rope } from './game/rope.js';
 import { loadSkins, equippedSkin, chooseSkin, awardMatch, skinInfo } from './game/skins.js';
 
 const STEP = 1 / 120;
+const ATOUT_IDS = new Set(Object.values(ATOUTS).map((a) => a.id));
+/** Élimination propre à chaque arme : numéro dans fx/eliminations.js. */
+const KO_STYLE = { 0: 6, 1: 8, 2: 4, 5: 0, 10: 5, 11: 9, 12: 3, 13: 7, 14: 1 };
 const SETTINGS_KEY = 'gravipoulpe.settings.v1';
 const DEFAULT_SETTINGS = {
   sensitivity: 1, invertY: false, fov: 90, master: 0.8, music: 0.55, sfx: 0.9,
@@ -180,6 +185,8 @@ export class Game {
     this.input.onTouchActive = () => this.ui.setTouchMode?.(true);
     this.audio = new AudioEngine();
     this.projectiles = new Projectiles(this.scene, this.fx, this);
+    this.atouts = new Atouts(this.fx, this);
+    this.killcam = new KillCam(this);
     this.viewmodel = new Viewmodel();
     this.viewmodel.setAspect(innerWidth / innerHeight);
     this.viewmodel.setEnvironment?.(this.scene.environment);
@@ -357,6 +364,7 @@ export class Game {
   _loadArena(index) {
     if (this.arena) {
       this.projectiles.clear();
+    this.atouts?.clear(); this.killcam?.clear();
       this.fx.clear();
       this.arena.dispose();
     }
@@ -365,7 +373,12 @@ export class Game {
     this.env.setPreset(map.sky);
     this.arena = new Arena(this.scene, map);
     prepareNavigation(this.arena);
-    this.waves = new Waves(this.arena);
+    this.waves = new Waves(this.arena, (w, c) => { // la houle de l'Hippocampe porte
+      const o = w.owner, dir = w.dir.clone();
+      this.fx.hitBody(c.renderPos, dir, c.color, o.color, 1.2);
+      this.onProjectileHit({ owner: o.id, shooter: o, team: w.team, weapon: 10, atout: true, pos: w.pos, vel: dir }, c, w.def.damage, dir);
+      this.pousse(c, dir, w.def.push, 5);
+    });
     // une sortie de tunnel est prise si un poulpe s'y tient déjà
     this.arena.occupied = (p, self) => this.combatants.some((c) => c.alive && c.body !== self && Math.hypot(c.renderPos.x - p.x, c.renderPos.z - p.z) < 1 && Math.abs(c.renderPos.y - .55 - p.y) < 1.2);
     this.floor = new CourtFloor(this.arena);
@@ -511,6 +524,8 @@ export class Game {
     if (c.model) { c.model.revive(); c.model.setWeaponType(c.weaponType,c.skin??0); }
     c.brain?.reset();
     if (c.isLocal) {
+      this.killcam.stop();
+      this.recus?.clear();
       this.view.up.copy(s.up);
       this.view.fwd.copy(_v);
       this.view.pitch = -.085;
@@ -533,6 +548,7 @@ export class Game {
     this.online = false;
     this._clearCombatants();
     this.projectiles.clear();
+    this.atouts?.clear(); this.killcam?.clear();
     this.fx.clear();
     this.ui.setInGame(false);
     this.ui.showScreen('title');
@@ -567,6 +583,7 @@ export class Game {
     this._clearCombatants();
     if (opts.mapIndex !== this.mapIndex || !this.arena) this._loadArena(opts.mapIndex);
     this.projectiles.clear();
+    this.atouts?.clear(); this.killcam?.clear();
     this.fx.clear();
     this.teamColors = TEAM_COLORS[online ? this.net.match.tc : this.mapIndex % TEAM_COLORS.length];
     this.pvp=new PvP(opts.rule);
@@ -697,10 +714,6 @@ export class Game {
     return false;
   }
 
-  _scaledDamage(c,amount){
-    return amount*(this.pvp.rule===0?.64:.81)*(c.hero===2?.82:1);
-  }
-
   /** Le tireur décide de ses touches : ce qu'il voit toucher blesse, même si la victime a déjà bougé sur son écran. */
   _tireurIci(id) {
     if (!this.online || !id) return true;
@@ -711,16 +724,33 @@ export class Game {
   /** Touche confirmée : appliquée ici si la victime vit sur cette machine, sinon envoyée à la sienne. */
   _touche(ownerId, c, damage, weapon, dir) {
     if (!this.canDamage(c)) { this.net?.reportHit?.(ownerId, c.id, weapon, damage, dir); return; }
-    const shock = WEAPONS[weapon]?.shock;
-    if (shock && c.protectT <= 0) { c.shockN = shock.ticks; c.shockBy = ownerId; c.shockW = weapon; }
     this._applyDamage(c, damage, ownerId, weapon, dir);
   }
 
-  netRemoteHit(ownerId, victimId, weapon, damage, dir) {
+  /** Méduse : paralysé une seconde, puis à l'abri d'une nouvelle décharge le temps du répit. */
+  _electrocute(c, weapon) {
+    const shock = WEAPONS[weapon]?.shock;
+    if (!shock || !c.alive || c.protectT > 0 || c.dummy || this.time < (c.shockSafe ?? -9)) return;
+    c.shockT = shock.time; c.shockW = weapon; c.shockSafe = this.time + shock.time + shock.rest;
+    this.audio.play('electrise', c.isLocal ? {} : { position: c.renderPos });
+    if (c.isRemote) return;
+    c.body.interrompre(); c.body.releaseGrapple();
+    if (c.isLocal) { this.trauma = Math.min(1, this.trauma + .5); this.ui.hud.toast('Paralysé !', 900); }
+  }
+
+  /** Bouscule un adversaire simulé ici. Atlas ne bouge pas : c'est son passif. */
+  pousse(o, dir, force, haut) {
+    if (o.isRemote || o.dummy || !o.alive || o.protectT > 0) return;
+    if (o.hero === 2) { this.fx.passive(2, o.renderPos, dir); return; }
+    o.body.interrompre();
+    o.body.releaseGrapple();
+    o.body.impulse(_v.set(dir.x * force, haut, dir.z * force));
+  }
+
+  netRemoteHit(ownerId, victimId, weapon, damage, dir, atout = false) {
     const c = this.combatants.find((x) => x.id === victimId), owner = this.combatants.find((x) => x.id === ownerId);
     if (!c || !c.alive || !this.canDamage(c) || !owner || owner.team === c.team || this.matchState === 'results') return;
-    const shock = WEAPONS[weapon]?.shock;
-    if (shock && c.protectT <= 0) c.shockT = shock.time;
+    if (!atout) this._electrocute(c, weapon);
     c.model?.hit();
     this._touche(ownerId, c, damage, weapon, dir);
   }
@@ -732,26 +762,20 @@ export class Game {
     c.model?.hit();
     if (dir) c.lastHitDir.copy(dir);
     if (this.local && p.owner === this.local.id && c !== this.local) {
-      if (p.head) this.ui.hud.toast('En pleine tête', 700);
-      this.ui.hud.damageNumber(Math.min(c.health,this._scaledDamage(c,damage)));
-      this.ui.hud.hitmarker(false);
-      this.audio.play('hitmarker');
+      this.ui.hud.damageNumber(damage, p.head, c.shieldT > 0); // le chiffre affiché est celui que la cible perd
+      this.ui.hud.hitmarker(false, p.head);
+      this.audio.play('hitmarker', p.head ? { pitch: 1.35, volume: 1.1 } : undefined);
     }
     if (ici) this._touche(p.owner, c, damage, p.weapon, dir);
-    const shock = WEAPONS[p.weapon]?.shock;
-    if (shock && c.alive) { // le choc se renouvelle, il ne s'additionne pas
-      if (c.shockT <= 0) this.audio.play('electrise', c.isLocal ? {} : { position: c.renderPos });
-      c.shockT = shock.time; c.shockW = p.weapon;
-    }
+    if (!p.atout) this._electrocute(c, p.weapon);
   }
 
-  /** Décharges de la Méduse : visibles partout, appliquées seulement par la machine qui tient la victime. */
+  /** Arcs électriques autour d'un poulpe paralysé. */
   _shock(c, dt) {
     if (!(c.shockT > 0)) return;
     const s = WEAPONS[c.shockW].shock;
     c.shockT -= dt;
     if (c.alive) electrise(this.fx, c, dt, Math.max(0, c.shockT) / s.time);
-    if (c.shockN > 0 && c.shockT < s.time * (c.shockN - .5) / s.ticks) { c.shockN--; if (c.alive && this.canDamage(c)) this._applyDamage(c, s.damage, c.shockBy, c.shockW, null); }
   }
 
   onExplosion(p, pos, radius, damage, knock, selfScale) {
@@ -788,9 +812,15 @@ export class Game {
     if (!c.alive || amount <= 0) return;
     if (c.protectT > 0) return;
     if (c.isLocal && FLAGS.invincible) return;
-    amount=this._scaledDamage(c,amount);
-    c.health -= amount;
     c.lastHitT = this.time;
+    if (c.shield > 0) { // la bulle encaisse d'abord, au point près
+      const pris = Math.min(c.shield, amount);
+      c.shield -= pris; amount -= pris;
+      if (c.shield <= 0) this.atouts.brise(c, true); else if (c.isLocal) this.audio.play('impact-decor');
+      if (amount <= 0) return;
+    }
+    c.health -= amount;
+    if (c.isLocal && attackerId) { const r = (this.recus ??= new Map()).get(attackerId) || { n: 0, total: 0 }; r.n++; r.total += amount; this.recus.set(attackerId, r); }
     if (dir) c.lastHitDir.copy(dir);
     if (attackerId && attackerId !== c.id) c.lastAttacker = attackerId;
     if (c.isLocal) {
@@ -825,7 +855,8 @@ export class Game {
     victim.deaths++;
     victim.streak = 0;
     victim.respawnT = TUNE.respawnTime;
-    victim.body.mover.cancel();
+    victim.body.interrompre();
+    victim.shield = victim.shieldT = victim.shockT = 0;
     victim.body.releaseGrapple();
     victim.body.grapple.state = 'idle';
     // credit a recent attacker for void / black-hole deaths
@@ -844,7 +875,11 @@ export class Game {
         killerColor: killer ? killer.color : '#ffffff',
         weaponName: weaponLabel(weapon),
         killer,
+        hero: killer?.hero ?? 0, reste: killer ? Math.max(1, Math.ceil(killer.health)) : 0,
+        recu: killer ? this.recus?.get(killer.id) : null,
       };
+      this.recus?.clear();
+      this.killcam.lance(victim, killer);
       this.spectate.pos.copy(this.camera.position);
       this.audio.play('death');
     }
@@ -888,17 +923,22 @@ export class Game {
     c.splatBy = killer?.color ?? null;
     this.fx.encre.etoile(p, 1);
     if (!(c.model && 'onBurst' in c.model) || !c.model.root.visible) this._splat(c); // hors champ, le modèle ne s'anime pas
-    c.model?.die(c.lastHitDir);
+    c.koStyle = this.styleKo(killer);
+    if (this.killcam.actif) this._splat(c); // la revue tient les modèles
+    else c.model?.die(c.lastHitDir);
     if (killer?.isLocal) { this.trauma = Math.min(1, this.trauma + .22); this.fovKick = Math.max(this.fovKick, 3); }
     this.audio.play('ko', c.isLocal ? {} : { position: p });
   }
+
+  /** Chaque arme a son élimination (fx/eliminations.js). */
+  styleKo(killer) { return killer ? KO_STYLE[killer.weaponType] ?? 0 : 0; }
 
   /** Éclaboussure d'élimination : couleur du tueur, flaque à son équipe, une seule fois par mort. */
   _splat(c) {
     if (c.splatAt === c.deaths) return;
     c.splatAt = c.deaths;
     const p = c.renderPos, floor = this.arena.raycast(p, _u.set(0, -1, 0), 12);
-    this.fx.ko(p, c.body.up, c.color, c.splatBy ?? c.color, c.lastHitDir, floor ? floor.point.y : p.y - .55);
+    this.fx.ko(p, c.body.up, c.color, c.splatBy ?? c.color, c.lastHitDir, floor ? floor.point.y : p.y - .55, c.koStyle ?? 0);
   }
 
   /* ============================================================ weapons */
@@ -948,6 +988,7 @@ export class Game {
 
   _launch(c, weapon, pos, vel, charge) {
     if (!MAIN_WEAPONS.includes(weapon)) return;
+    this.killcam.tir(c, weapon, pos, vel, charge);
     this.projectiles.launch(c, weapon, pos, vel, charge);
     c.model?.fire(weapon);
   }
@@ -960,7 +1001,7 @@ export class Game {
     const b = c.body;
     if (held && c.move.id === 'ventouses') { b.mover.cancel(); c.drawT = .12; } // le tir décroche d'abord
     // sous l'eau ou dans un tunnel, on émerge avant de tirer
-    if (b.dive || c.move.id === 'tunnel') c.drawT = .1;
+    if (b.dive || c.move.id === 'tunnel' || c.move.id === 'portail' || (c.move.id === 'roulade' && c.move.t < .75)) c.drawT = .1;
     c.drawT = Math.max(0, (c.drawT || 0) - h);
     if (c.drawT > 0) { held = false; if (b.dive) c.charge = 0; }
     // détente tenue = on tire encore : sinon les armes lentes se rechargeraient entre deux coups
@@ -994,6 +1035,12 @@ export class Game {
   /** Départ ou changement de phase d'une technique, pour tout le monde : effets, vague, souffle, flaque. */
   _moveFx(c, id, phase) {
     const pos = c.renderPos;
+    if (ATOUT_IDS.has(id)) {
+      this.atouts.joue(c, id, phase);
+      this._sound('move-' + id, 'inkLaunch', c.isLocal ? { volume: .85 } : { position: pos, volume: .55 });
+      if (c.isLocal) { this.fovKick = Math.max(this.fovKick, id === 'bond' ? 12 : id === 'ruee' ? 10 : 3); if (id === 'bond' || id === 'ruee') this.trauma = Math.min(1, this.trauma + .12); }
+      return;
+    }
     if (this.fx.move) this.fx.move(id, phase, pos, c.move.dir, c.color, c.isRemote ? c.renderPos : c.body.pos, this.arena.raycast(pos, _u.set(0, -1, 0), 14)?.point.y, id === 'tunnel' ? c.body.grapple.point : null, c);
     else this.fx.bubblesAt(pos, c.body.up, 6, .6);
     this._sound('move-' + id, 'inkLaunch', c.isLocal ? { volume: .8 } : { position: pos, volume: .5 });
@@ -1021,11 +1068,9 @@ export class Game {
       if (d > radius + o.body.radius || !this.arena.lineOfSight(from, o.body.pos)) continue;
       _v.subVectors(o.body.pos, from).setY(0);
       if (_v.lengthSq() < 1e-4) _v.copy(c.fwd);
-      _v.normalize().multiplyScalar(push).y = 6;
-      o.body.vel.set(0, 0, 0);
-      o.body.releaseGrapple();
-      o.body.mover.cancel();
-      o.body.impulse(_v);
+      _v.normalize();
+      if (o.hero !== 2) o.body.vel.set(0, 0, 0);
+      this.pousse(o, _w.copy(_v), push, 6);
     }
   }
 
@@ -1039,8 +1084,8 @@ export class Game {
       if (!c.alive || c.dummy) continue;
       const pos = _heroPos.copy(c.isLocal || c.isBot ? c.body.pos : c.renderPos);
       if (c.isLocal) pos.addScaledVector(c.body.up, -.2);
-      if (c.move.id) this.fx.wake(c, c.move.id, c.hero, pos);
-      this.fx.glide(c, pos, dt, this.arena);
+      if (c.move.id && !this.killcam.actif) this.fx.wake(c, c.move.id, c.hero, pos);
+      if (!this.killcam.actif) this.fx.glide(c, pos, dt, this.arena);
       this._shock(c, dt);
       if (c.hero === 1 && c.health < TUNE.maxHealth - 1 && c.health > (c.healSeen ?? 999) && (c.healT = (c.healT || 0) - dt) <= 0) { c.healT = .16; this.fx.passive(1, pos); }
       c.healSeen = c.health;
@@ -1073,6 +1118,14 @@ export class Game {
           if (c.isLocal) this.audio.play('inkLaunch');
           if (c.hero === 3) this.fx.passive(3, b.pos);
           break;
+        case 'wallJump': {
+          const mur = b.pos.clone().addScaledVector(e.n, -.55);
+          this.fx.impact(mur, e.n, c.color, 5);
+          this.fx.encre.anneau(mur, .2, 1.1, .3, BLANC, e.n);
+          this._sound('jump', 'inkLaunch', c.isLocal ? undefined : { position: b.pos, volume: .5 });
+          if (c.isLocal) { this.fovKick = 5; this.view.murRoll = Math.sign(e.n.x * -c.look.z + e.n.z * c.look.x) || 1; }
+          break;
+        }
         case 'bigJump':
           this.fx.move('rebond', 1, b.pos, _u.set(0, 1, 0), c.color);
           this._sound('launch', 'jump', c.isLocal ? undefined : { position: b.pos, volume: .5 });
@@ -1100,7 +1153,9 @@ export class Game {
   _simStep(h, inp, first) {
     this.arena.update(this.time, h);
     this.arena.wet.update(this.time);
+    this.waves.corps = this.combatants;
     this.waves.update(h);
+    this.atouts.update(h);
     const pin=this.arena.pin;
     pin.visible=this.marker?.until>this.time&&this.marker.team===this.local.team;
     if(pin.visible){
@@ -1143,9 +1198,15 @@ export class Game {
       step.jumpPressed = edge && input.jumpPressed;
       step.techPressed = edge && input.techPressed;
       step.grapplePressed = edge && input.grapplePressed;
+      step.atoutPressed = edge && input.atoutPressed;
+      step.atoutHeld = input.atoutHeld;
       step.speedMul = c.charging || (c.isLocal && this.scope > .5) ? .55 : 1;
       if (WEAPONS[c.weaponType].pace) step.speedMul *= WEAPONS[c.weaponType].pace; // le marteau court plus vite : il doit arriver au contact
-      if (c.shockT > 0) step.speedMul *= WEAPONS[c.shockW].shock.slow;
+      if (c.shockT > 0) { // paralysé : il vise et tire encore, mais ne bouge presque plus
+        step.speedMul *= WEAPONS[c.shockW].shock.slow;
+        step.jumpPressed = step.jumpHeld = step.techPressed = step.atoutPressed = step.grapplePressed = step.surfHeld = step.diveHeld = false;
+        const k = Math.exp(-9 * h); b.vel.x *= k; b.vel.z *= k;
+      }
       b.step(step, this.arena, h);
       c.renderPos.copy(b.pos);
       c.updateEye();
@@ -1155,7 +1216,7 @@ export class Game {
       if (pad && !b.padLock) {
         b.padLock=true;
         this.arena.padLaunchVelocity(pad, b.vel);
-        b.mover.cancel();
+        b.interrompre();
         b.grounded = false;
         b.launched = true;
         if (c.isLocal) {this.fovKick=10;this.audio.play('launch');}
@@ -1233,7 +1294,7 @@ export class Game {
     u.uTime.value = this.realTime;
     u.uDamage.value = Math.max(this.damageFlash, this.local && this.local.alive && this.local.health < 30 ? 0.25 + Math.sin(this.realTime * 5) * 0.08 : 0);
     u.uProtect.value = this.local && this.local.alive && this.local.protectT > 0 ? 1 : 0;
-    u.uDead.value = this.mode === 'match' && this.local && !this.local.alive ? 1 : 0;
+    u.uDead.value = this.mode === 'match' && this.local && !this.local.alive && !this.killcam.actif ? 1 : 0;
     this.post.render(dt);
   }
 
@@ -1250,11 +1311,14 @@ export class Game {
       n++;
     }
     if (!n && this.matchState === 'playing') {
-      this.pendingEdges = ['techPressed','jumpPressed','firePressed','grapplePressed'].filter(k => inp[k]);
+      this.pendingEdges = ['techPressed','atoutPressed','jumpPressed','firePressed','grapplePressed'].filter(k => inp[k]);
     }
     if (n >= maxSteps) this.acc = 0;
     this.alpha = this.acc / STEP;
     this.projectiles.update(dt);
+    this.killcam.note(dt);
+    this.killcam.update(dt);
+    this.projectiles.cache = this.atouts.cache = this.killcam.actif;
     this._matchClock(dt);
     this._updateNet(rawDt);
   }
@@ -1367,6 +1431,11 @@ export class Game {
   /* ============================================================ visuals */
 
   _updateModels(dt) {
+    if (this.killcam.actif) {
+      for (const c of this.combatants) { c.animDt = 0; if (c.rope) c.rope.update(dt, c.renderPos, c.body.grapple.point, 'idle', c.body.up); if (c.model) c.model.root.visible = false; }
+      this.killcam.pose(dt);
+      return;
+    }
     const alpha = this.alpha;
     this.camera.updateMatrixWorld();
     this.frustum ??= new THREE.Frustum();
@@ -1465,13 +1534,20 @@ export class Game {
       this._shake(dt, _v);
       cam.up.copy(v.up);
       cam.lookAt(_w.copy(cam.position).add(_v));
+      // roulis : la roulade couche l'image du côté où il part, un saut mural la pousse, le vol plané la penche
+      const mv = c.move, onde = Math.sin(clamp(mv.t, 0, 1) * Math.PI);
+      v.murRoll = (v.murRoll || 0) * Math.exp(-7 * dt);
+      const penche = (mv.id === 'roulade' ? -mv.side * .42 * onde : mv.id === 'plane' ? -(inp.moveX || 0) * .13 : 0) + v.murRoll * .16;
+      v.roll = (v.roll || 0) + (penche - (v.roll || 0)) * damp(22, dt);
+      if (mv.id === 'roulade' && !mv.side) cam.rotateX(-.34 * onde);
+      if (Math.abs(v.roll) > 1e-4) cam.rotateZ(v.roll);
       // léger champ de vision à grande vitesse
       this.fovKick = Math.max(0, this.fovKick - dt * 14);
       const speed = c.body.speed;
       fov += this.fovKick + clamp((speed - 12) * 0.5, 0, 5) + (c.body.surf ? 5 : 0);
       if (this.scope > 0) { const k = this.scope * this.scope * (3 - 2 * this.scope); fov += (this.settings.fov * WEAPONS[2].scope - fov) * k; }
     } else if (this.mode === 'match' && this.local && !this.local.alive) {
-      // death cam: float back and look at the killer
+      // d'abord son éclaboussure, puis la revue vue par le tueur (game/killcam.js)
       const c = this.local;
       const killer = this.deathInfo?.killer;
       const eliminated=out(c,this.pvp.rule);
@@ -1482,12 +1558,14 @@ export class Game {
       cam.position.copy(this.spectate.pos);
       cam.up.copy(c.body.up);
       cam.lookAt(target);
+      if (this.killcam.actif) { this.killcam.camera(cam, dt); fov = 66; }
       if (this.matchState !== 'results') {
         this.ui.hud.death({
           killerName: this.deathInfo?.killerName ?? null,
           killerColor: this.deathInfo?.killerColor ?? '#fff',
           weaponName: this.deathInfo?.weaponName ?? '',
           eliminated,respawnIn: eliminated?0:Math.max(0,c.respawnT),
+          cam: this.killcam.actif, prevu: this.killcam.prevu, hero: this.deathInfo?.hero, reste: this.deathInfo?.reste, recu: this.deathInfo?.recu,
         });
       }
     } else {
@@ -1597,7 +1675,7 @@ export class Game {
       maxHealth: TUNE.maxHealth,
       pressure: c.pressure, pressureLow: low, ink: c.pressure, inkLow: low,
       charge: w.chargeTime ? c.charge : null,
-      move: this._hudMove(c), streak: c.streak,
+      move: this._hudMove(c), atout: this._hudAtout(c), shield: c.shield, shieldMax: 50, stun: c.shockT > 0, streak: c.streak,
       weaponIndex:c.weaponType, timeLeft:this.timeLeft, teamColors:this.teamColors, myTeam:c.team,
       team1:this.hudRows[0], team2:this.hudRows[1],
       range:this.range,rangeHits:this.rangeHits,
@@ -1620,6 +1698,13 @@ export class Game {
       this._lastHeartbeat = this.realTime;
       this.audio.play('lowHealth');
     }
+  }
+
+  /** Même fiche, pour la capacité de l'arme. */
+  _hudAtout(c) {
+    const m = this._atoutHud ??= {}, a = c.body.atout;
+    m.name = a.def.name; m.id = a.def.id; m.charges = a.charges; m.max = a.max; m.cd = a.cd; m.cdMax = a.cdMax;
+    return m;
   }
 
   _hudMove(c) {
@@ -1879,6 +1964,11 @@ export class Game {
     }
   }
 
+  /** Bulle d'un poulpe distant : elle suit le drapeau de sa machine, et éclate quand il tombe. */
+  netShield(c, on) {
+    if (on) { c.shield = 50; c.shieldT = 1; } else if (c.shieldT > 0) { if (c.alive) this.atouts.brise(c, true); else c.shield = c.shieldT = 0; }
+  }
+
   netBots(list) {
     if (this.mode !== 'match' || this.net?.isHost) return;
     const seen = new Set();
@@ -1904,6 +1994,7 @@ export class Game {
       if (b.grapple) c.body.grapple.point.copy(b.grapple.point);
       setGlide(c.body, b.glide);
       this.netMove(c, b.move);
+      this.netShield(c, (b.glide & 64) !== 0);
       c.kills = b.kills;
       c.deaths = b.deaths;
       c.body.grounded = b.grounded;

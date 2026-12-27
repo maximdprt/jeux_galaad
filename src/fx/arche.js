@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { onShaderFailure } from '../render/shaderGuard.js';
 
-const ANNEAUX = 260, COTES = 10, PAR = 4; // anneaux par image, côtés, anneaux entre deux gouttes
+const ANNEAUX = 440, COTES = 10, PAR = 4; // anneaux par image, côtés, anneaux entre deux gouttes
 const _a = new THREE.Vector3(), _t = new THREE.Vector3(), _n = new THREE.Vector3(), _b = new THREE.Vector3(), _p = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 const cr = (a, b, c, d, t) => .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
 

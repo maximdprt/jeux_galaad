@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Body } from './body.js';
-import { techOf } from './moves.js';
+import { atoutOf, techOf } from './moves.js';
 import { TUNE } from '../config.js';
 
 /** Passif de Volt : sa technique se recharge 15 % plus vite. */
@@ -49,7 +49,9 @@ export class Combatant {
     this.net = null;
     this.body.team = team;
     this.body.tank = this;
+    this.shield = this.shieldT = 0; // bulle bouclier de la Méduse
     this.setPilot(hero, variant);
+    this.body.atout.equip(atoutOf(weaponType));
   }
 
   setPilot(hero, variant) {
@@ -64,7 +66,7 @@ export class Combatant {
   get isRemote() { return this.kind === 'remote'; }
 
   /** État de la technique E lu par les modèles, l'interface et le réseau. */
-  get move() { return this.body.mover.state; }
+  get move() { return this.body.geste; }
   get moveCharges() { return this.body.mover.charges; }
   get moveMax() { return this.body.mover.max; }
   get moveCd() { return this.body.mover.cd / this.body.mover.rate; }
@@ -86,6 +88,8 @@ export class Combatant {
     this.fireCd = 0;
     this.charge = 0;
     this.charging = false; this.swing = null;
+    this.shield = this.shieldT = 0;
+    this.body.atout.equip(atoutOf(this.weaponType));
     this.strikeT = this.shockT = this.shockN = 0;
     this.lastHitT = -99;
     this.lastAttacker = null;

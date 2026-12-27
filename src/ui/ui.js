@@ -10,7 +10,7 @@ import './hud.css';
 import './maree.css';
 import { DUEL, RULES } from '../game/pvp.js';
 import { UNLOCK_AT } from '../game/skins.js';
-import { TECHS } from '../game/moves.js';
+import { TECHS, atoutOf } from '../game/moves.js';
 import { teamPalette } from './couleurs.js';
 import { RANGS, decrire, lireRang, niveau, rotation } from '../game/rang.js';
 import { arenaArt, clamp01, cleanName, el, heroArt, poulpeArt, icon, refs, tpl, uid, weaponArt, weaponIndex, weaponInfo } from './dom.js';
@@ -52,7 +52,7 @@ export class UI {
     this.techPickers = [];
     this.weaponPickers = [];
     this.stages = {};
-    this.keyLabels = { KeyW: 'W', KeyA: 'A', KeyS: 'S', KeyD: 'D', KeyE: 'E', KeyF: 'F', KeyC: 'C' };
+    this.keyLabels = { KeyW: 'W', KeyA: 'A', KeyS: 'S', KeyD: 'D', KeyE: 'E', KeyF: 'F', KeyV: 'V', KeyC: 'C' };
     const mq = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
     this.reducedMotion = !!mq?.matches;
     mq?.addEventListener?.('change', (e) => { this.reducedMotion = e.matches; });
@@ -288,6 +288,7 @@ export class UI {
         },
       },
       onChange: (w) => { this._setWeapon(w); onChange?.(w); },
+      key: (n) => this.keyName(n),
     });
     this.weaponPickers.push(p);
     return p;
@@ -350,9 +351,11 @@ export class UI {
   }
 
   _setWeapon(w) {
+    const neuf = this.weapon !== weaponIndex(w);
     this.weapon = weaponIndex(w);
     for (const p of this.weaponPickers) if (p.value !== this.weapon) p.set(this.weapon);
     this._syncStage();
+    if (neuf) this.stage3d?.tech(atoutOf(this.weapon).id); // il montre sa capacité
   }
 
   /* ----------------------------- chargement ----------------------------- */
@@ -790,12 +793,12 @@ export class UI {
     });
     this._renderKeyboardRows();
     r.panel1.append(this._keyList([
-      ['Se déplacer', ['Stick gauche']], ['Regarder', ['Stick droit']], ['Tirer', ['RT', 'R2']], ['Surf sur ton eau, maintenu', ['LB', 'L1']], ['Plongée dans ton eau, maintenue', ['B', 'rond']], ['Technique du poulpe', ['X', 'carré', null, 'RB', 'R1']],
-      ['Sauter ; grimper à un mur mouillé, maintenu', ['A', 'croix']], ['Balancier, maintenu', ['LT', 'L2']], ['Scores', ['Affichage', 'Share']], ['Pause', ['Menu', 'Options']],
+      ['Se déplacer', ['Stick gauche']], ['Regarder', ['Stick droit']], ['Tirer', ['RT', 'R2']], ['Surf sur ton eau, maintenu', ['LB', 'L1']], ['Plongée dans ton eau, maintenue', ['B', 'rond']], ['Technique du poulpe', ['X', 'carré']], ['Capacité de l’arme', ['RB', 'R1']],
+      ['Sauter ; rebondir contre un mur ; grimper à un mur mouillé, maintenu', ['A', 'croix']], ['Balancier, maintenu', ['LT', 'L2']], ['Scores', ['Affichage', 'Share']], ['Pause', ['Menu', 'Options']],
     ], true));
     r.panel2.append(this._keyList([
       ['Se déplacer', ['Glisse à gauche']], ['Regarder', ['Glisse à droite']], ['Tirer', ['Tir']], ['Surf, plongée : un appui pour entrer, un autre pour sortir', ['Surf', null, 'Plongée']],
-      ['Technique du poulpe', ['Disque']], ['Sauter ; grimper à un mur mouillé, maintenu', ['Saut']], ['Balancier, maintenu', ['Corde']], ['Pause', ['Bouton en haut à droite']],
+      ['Technique du poulpe, capacité de l’arme', ['Les deux disques']], ['Sauter ; rebondir contre un mur ; grimper à un mur mouillé, maintenu', ['Saut']], ['Balancier, maintenu', ['Corde']], ['Pause', ['Bouton en haut à droite']],
     ]));
     this._selectTab(0, false);
   }
@@ -817,8 +820,8 @@ export class UI {
       ['Se déplacer', detected.join('') === 'WASD' ? ['Z', 'Q', 'S', 'D', null, 'W', 'A', 'S', 'D'] : detected],
       ['Regarder', ['Souris']], ['Tirer, et laisser ton eau au sol et aux murs', ['Clic gauche']],
       ['Surf sur ton eau, maintenu', { action: 'surf' }], ['Plongée dans ton eau, maintenue', { action: 'dive' }],
-      ['Sauter ; grimper à un mur mouillé, maintenu', { action: 'jump' }], ['Balancier, maintenu', ['Clic droit']], ['Lunette de l’Espadon, maintenue (le balancier passe sur A)', ['Clic droit']],
-      ['Technique du poulpe', { action: 'tech' }], ['Signaler une position', { action: 'ping' }], ['Scores, maintenu', ['Tab']], ['Pause', ['Échap']],
+      ['Sauter ; rebondir contre un mur ; grimper à un mur mouillé, maintenu', { action: 'jump' }], ['Balancier, maintenu', ['Clic droit']], ['Lunette de l’Espadon, maintenue (le balancier passe sur A)', ['Clic droit']],
+      ['Technique du poulpe', { action: 'tech' }], ['Capacité de l’arme', { action: 'atout' }], ['Signaler une position', { action: 'ping' }], ['Scores, maintenu', ['Tab']], ['Pause', ['Échap']],
     ]));
     const foot = tpl('<div class="gp-remap"><p role="status">Clique sur une touche en couleur pour la changer.</p><button type="button" class="gp-btn gp-btn--sand">Touches d’origine</button></div>');
     foot.querySelector('button').addEventListener('click', () => this._setKeys({ ...DEFAULT_KEYS }));
@@ -859,6 +862,7 @@ export class UI {
   _keysChanged() {
     if (this.ctrlR) this._renderKeyboardRows();
     for (const p of this.techPickers) p.labels();
+    for (const p of this.weaponPickers) p.labels();
     this.hud.setKeys?.();
   }
 

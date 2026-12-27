@@ -47,7 +47,7 @@ export const ONLINE_UNAVAILABLE_MESSAGE =
 const ROOM_TIMEOUT_MESSAGE =
   'Le service de salons ne répond pas pour l’instant. Réessaie dans un moment, ou joue contre des bots.';
 
-const PROTO = 6; // 6 : mode Duel ; 5 : le tireur décide de ses touches et les envoie (`ht`)
+const PROTO = 7; // 7 : capacités d'arme (dix-sept gestes), bulle bouclier, dégâts exacts ; 6 : mode Duel ; 5 : le tireur décide de ses touches et les envoie (`ht`)
 const VERSION_MESSAGE = 'Ce salon utilise une autre version du jeu. Recharge la page, et demande à l’hôte de faire pareil.';
 const ROOM_RE = /^[a-z0-9][a-z0-9_.-]{0,47}$/;
 const PRESENCE_LIMIT = 4096; // limite de la plateforme (JSON UTF-8 de l'objet fusionné)
@@ -76,7 +76,7 @@ const MAX_COLORS = 10;
 const wpOk = (x, def = 0) => (Number.isInteger(x) && MAIN_WEAPONS.includes(x) ? x : def);
 const GRAPPLE_STATES = ['idle', 'shoot', 'attached', 'retract'];
 const GRAPPLE_CODE = { idle: 0, shoot: 1, attached: 2, retract: 3 };
-const FL_CHARGE = 4, FL_SURF = 8, FL_DIVE = 16, FL_CLIMB = 32;
+const FL_CHARGE = 4, FL_SURF = 8, FL_DIVE = 16, FL_CLIMB = 32, FL_SHIELD = 64;
 const LOW_RADIUS = .3; // silhouette en plongée
 /** Gestes communs d'un poulpe distant, lus par les modèles, les tirs et les bots. */
 export function setGlide(b, fl) {
@@ -765,8 +765,8 @@ const NO_MOVE = [0, 0, 0, 0];
 /** Mouvement Shift : quatre nombres après l'état. Tout champ douteux vaut « pas de mouvement ». */
 function parseMove(e, at) {
   if (e.length < at + 4) return NO_MOVE;
-  const code = intS(e[at], 1, 111, 0);
-  if (!techByNumber(code & 15) || (code >> 5) > 2 || !isNum(e[at + 1]) || !isNum(e[at + 2]) || !isNum(e[at + 3])) return NO_MOVE;
+  const code = intS(e[at], 1, 255, 0);
+  if (!techByNumber(code & 31) || (code >> 6) > 2 || !isNum(e[at + 1]) || !isNum(e[at + 2]) || !isNum(e[at + 3])) return NO_MOVE;
   return [code, clampN(e[at + 1], 0, 1), clampN(e[at + 2], -7, 7), clampN(e[at + 3], -1, 1)];
 }
 
@@ -781,7 +781,7 @@ function parseS(s) {
     clampN(s[9], -2, 2), clampN(s[10], -2, 2), clampN(s[11], -2, 2),
     clampN(s[12], 0, 1000), s[13] ? 1 : 0, intC(s[14], 0, 3, 0),
     clampN(s[15], -POS_LIM, POS_LIM), clampN(s[16], -POS_LIM, POS_LIM), clampN(s[17], -POS_LIM, POS_LIM),
-    s[18] ? 1 : 0, intC(s[19], 0, 63, 0), clampN(s[20], 0, 1), ...parseMove(s, 21),
+    s[18] ? 1 : 0, intC(s[19], 0, 127, 0), clampN(s[20], 0, 1), ...parseMove(s, 21),
   ];
 }
 
@@ -806,7 +806,7 @@ function parseBot(e) {
     d: intC(e[14], 0, 99999, 0),
     g: intC(e[15], 0, 3, 0),
     gp: [clampN(e[16], -POS_LIM, POS_LIM), clampN(e[17], -POS_LIM, POS_LIM), clampN(e[18], -POS_LIM, POS_LIM)],
-    fl: intC(e[19], 0, 63, 0),
+    fl: intC(e[19], 0, 127, 0),
     ch: clampN(e[20], 0, 1),
     mv: parseMove(e, BOT_FIELDS),
   };
@@ -918,7 +918,7 @@ class Snap {
 }
 
 /** Durée (ms) de la phase décrite par un code de mouvement. */
-const moveMs = (code) => (techByNumber(code & 15)?.duration ?? 1) * 1000;
+const moveMs = (code) => (techByNumber(code & 31)?.duration ?? 1) * 1000;
 
 function setSnapMove(sn, m, at = 0) {
   sn.mv = m[at]; sn.mt = m[at + 1]; sn.ma = m[at + 2]; sn.my = m[at + 3];
@@ -991,11 +991,11 @@ const makeMove = () => ({ id: null, t: 0, side: 0, phase: 0, dir: new THREE.Vect
 const _move = makeMove();
 /** Déplie le mouvement d'un instantané au format de Combatant.move. */
 function readMove(sn, out) {
-  const def = sn.mv ? techByNumber(sn.mv & 15) : null;
+  const def = sn.mv ? techByNumber(sn.mv & 31) : null;
   out.id = def ? def.id : null;
   out.t = def ? sn.mt : 0;
-  out.phase = def ? (sn.mv >> 4) & 1 : 0;
-  out.side = def ? (sn.mv >> 5) - 1 : 0;
+  out.phase = def ? (sn.mv >> 5) & 1 : 0;
+  out.side = def ? (sn.mv >> 6) - 1 : 0;
   const flat = Math.sqrt(Math.max(0, 1 - sn.my * sn.my));
   out.dir.set(Math.sin(sn.ma) * flat, sn.my, Math.cos(sn.ma) * flat);
   return out;
@@ -1004,7 +1004,7 @@ function readMove(sn, out) {
 function packMove(c) {
   const m = c.move, n = m && m.id ? techNumber(m.id) : 0;
   if (!n) return [];
-  return [n + 16 * m.phase + 32 * (m.side + 1), r2(clampN(fin(m.t), 0, 1)),
+  return [n + 32 * m.phase + 64 * (m.side + 1), r2(clampN(fin(m.t), 0, 1)),
     r2(Math.atan2(fin(m.dir.x), fin(m.dir.z))), r2(clampN(fin(m.dir.y), -1, 1))];
 }
 
@@ -1079,6 +1079,7 @@ function flagsOf(c) {
   if (c.charging === true || (c.charging === undefined && isNum(c.charge) && c.charge > 0)) f |= FL_CHARGE;
   const b = c.body;
   if (b) f |= (b.surf ? FL_SURF : 0) | (b.dive ? FL_DIVE : 0) | (b.climb ? FL_CLIMB : 0);
+  if (c.shield > 0) f |= FL_SHIELD;
   return f;
 }
 
@@ -2064,6 +2065,7 @@ export class NetSession {
       if (typeof c.updateEye === 'function') { try { c.updateEye(); } catch { /* ignore */ } }
       setGlide(b, S.fl);
       this._cb('netMove', c, readMove(S, _move));
+      this._cb('netShield', c, (S.fl & FL_SHIELD) !== 0);
     } else {
       c.charging = false; c.charge = 0;
     }
