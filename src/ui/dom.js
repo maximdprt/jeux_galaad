@@ -38,6 +38,9 @@ const ARENA_ART = import.meta.glob('./arenes/*.webp', { eager: true, query: '?ur
 /** Décor d'une arène, ou sa vignette ; capturés dans le jeu par qa/arenes-menu.mjs. */
 export const arenaArt = (id, small = false) => ARENA_ART[`./arenes/${id}${small ? '-vignette' : ''}.webp`] || '';
 
+const POULPE_ART = import.meta.glob('./poulpes/*.webp', { eager: true, query: '?url', import: 'default' });
+/** Poulpe entier, arme en main, fond transparent. */
+export const poulpeArt = (h) => POULPE_ART[`./poulpes/poulpe${h | 0}.webp`] || '';
 export const heroArt = (h) => ART[`./icons/hero${h | 0}.webp`] || ART['./icons/hero0.webp'];
 export function weaponArt(type, skin = 0) {
   const f = FAMILY_BY_TYPE[type];

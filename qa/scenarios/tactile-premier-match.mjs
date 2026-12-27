@@ -19,7 +19,7 @@ try{
   let s=await etat(p);
   console.log('A avant tout toucher:',JSON.stringify(s));
   if(s.isTouch)fails.push('A: mode tactile actif avant tout toucher');
-  await p.getByText('Jouer contre des bots',{exact:true}).first().tap();
+  await p.getByText('Contre les bots',{exact:true}).first().tap();
   s=await etat(p);
   console.log('A après un toucher dans le menu:',JSON.stringify(s));
   if(!s.isTouch)fails.push('A: un toucher dans le menu n\'active pas le mode tactile');
@@ -50,7 +50,7 @@ try{
   const r=await b.newPage({viewport:{width:1280,height:720}});
   await r.goto(new URL('../../dist/index.html?qa&quality=low',import.meta.url).href);
   await r.waitForFunction(()=>window.__game&&__game.mode==='title',null,{timeout:60000});
-  await r.getByText('Jouer contre des bots',{exact:true}).first().click();
+  await r.getByText('Contre les bots',{exact:true}).first().click();
   await r.getByText("C'est parti",{exact:true}).first().click();
   await attendMatch(r);
   s=await etat(r);

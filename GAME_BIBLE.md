@@ -22,6 +22,7 @@ ZQSD ou WASD, souris, clic gauche tirer, Maj surf, C plongée, Espace saut, doub
 | Raja | 35 % de pression par élimination | Orbite | Pas royal | Paroi |
 
 ## 5. Règles
+Duel : un contre un, 10 éliminations (`DUEL` dans `src/game/pvp.js`). Compétitif : `src/game/rang.js`, rotation de deux heures, cinq rangs de 100 points, niveau des bots lié au rang, aucun serveur. Équipes de bots en miroir : mêmes cinq armes et mêmes cinq pilotes des deux côtés. Mesure : `node qa/equilibre.mjs`.
 Survie : 3 vies chacun. Élimination : 100 par équipe. Capture : tenir le centre 100 s cumulées, sans adversaire dedans. Neuf armes ouvertes à tous, skins purement visuels et libres.
 
 ## 6. Arènes (src/world/plans.js)
@@ -31,7 +32,7 @@ Sous un dôme de verre au fond de l'océan : Quai Azur (pierre claire, or, turqu
 Salon par code, en ligne (WebRTC) ou en LAN. L'hôte simule les bots et garde toujours 5 contre 5, même quand quelqu'un arrive ou part. Si l'hôte part, un autre joueur reprend.
 
 ## 8. Direction artistique
-Panneaux crème, texte marine, orange pour soi, turquoise pour la sélection, cyan pour l'eau. Police Fredoka. Aucun verre flou, dégradé décoratif ni emoji. Rouge réservé à la vie basse.
+Charte « Marée » (`src/ui/maree.css`, planche Claude Design « Gravipoulpe, nouvel ATH ») : grands aplats marine, orange et bleu découpés par des vagues, panneaux blancs ou marine, jaune pour la sélection et la technique prête, orange pour l'action, cyan pour la pression. Police Fredoka. Aucun verre flou, dégradé décoratif ni emoji. Rouge réservé à la vie basse.
 
 Mobilité (validée par Maxim le 22/12, brief « Gravipoulpe — Mobilité »)
 - Zones mouillées : `src/world/wet.js`, un champ 3D (une case tous les 50 cm, un canal par équipe) lu à la fois par le jeu et par les matériaux (`src/render/wet.js`). Ce qu'on voit est ce sur quoi on glisse. La dernière eau gagne, 8 s, puis elle sèche. L'eau ne fait pas de dégâts et ne compte pas au score
@@ -54,5 +55,6 @@ Effets : chaque arme a sa couleur (src/fx/palette.js), départ et impact viennen
 | 2026-12-19 | Peinture par sommet plutôt que textures UV | Pas de distorsion aux pôles, couverture facile à compter |
 - 2026-12-22 : revue complète. Arènes, eau, animations, armes, tirs, interface et mouvements refaits ; 5 contre 5 tenu en ligne ; effets bornés près des yeux.
 - 2026-12-27 : Éclipse, Résonance, Anguille et Homard retirés ; Marteau, Huître, Méduse et Nautile les remplacent. Armes à l'échelle réelle, lunette sur l'Espadon, minicarte.
+- 2026-12-27 : en ligne, le tireur décide de ses touches et les envoie (`ht`, protocole 6). Avant, la machine de la victime rejouait le tir : 7 touches sur 74 passaient avec 40 à 90 ms de latence. Contrôle : `node qa/degats.mjs`.
 - 2026-12-27 : lot A des prises Match. Déferlante, Tunnel, Plongée, Tornade et Météore dessinés par des nappes d'eau continues (`NAPPE` dans `src/fx/eau.js`, un seul appel de rendu), à la couleur de l'équipe. Le lot B attend le choix de Maxim. Contrôle : `node qa/techniques.mjs`.
 - 2026-12-22 : « Atlas visuel » du propriétaire appliqué (dômes sous-marins, faune, tirs, sillages, passifs, attitudes). Collisions, trajets et réglages d'armes inchangés.

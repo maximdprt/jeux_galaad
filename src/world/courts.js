@@ -198,7 +198,14 @@ export class Arena {
   }
   update(time){if(this.backdrop.material.map.image)this.backdrop.visible=true;this._drift(time);this.school?.(time);if(this.wells.some(w=>w.dead))this.wells=this.wells.filter(w=>!w.dead);}
   inSpring(p){return this.springs.some(s=>s.distanceToSquared(p)<4);}
-  pickSpawn(team,rng=Math.random){
+  pickSpawn(team,rng=Math.random,duel=false){
+    if(duel){ // un contre un : on repart près du milieu, de son côté, là où un corps tient debout
+      const s=team===1?1:-1,p=new V(),q=new V();
+      for(let i=0;i<40;i++){
+        p.set((rng()-.5)*36,.56,s*(17+rng()*9));q.copy(p);this.resolveSphere(q,tmp.set(0,0,0),.55,up,{});
+        if(q.distanceTo(p)<.03&&!this.raycast(p,up,2.4))return {pos:p,up:up.clone(),planet:this.floor};
+      }
+    }
     const lane=LANES[Math.floor(rng()*LANES.length)];
     return {pos:new V(lane*(team===1?1:-1),.56,team===1?41:-41),up:up.clone(),planet:this.floor};
   }

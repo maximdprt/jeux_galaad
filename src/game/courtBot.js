@@ -10,9 +10,9 @@ export function prepareNavigation(arena){
 
 // Réglages par difficulté : facile, normal, difficile.
 const SIGHT = [16, 22, 29];
-const REACTION = [1.2, .58, .32]; // s avant le premier tir sur une nouvelle cible
-const BURST = [.9, 1.42, 1.8]; // s de tir par cycle de 2,25 s
-const TURN = [3.2, 4.6, 6.1]; // rad/s
+const REACTION = [1.1, .46, .26]; // s avant le premier tir sur une nouvelle cible
+const BURST = [.95, 1.62, 1.95]; // s de tir par cycle de 2,25 s
+const TURN = [3.2, 5.2, 7]; // rad/s
 const WOBBLE = [.38, .24, .12]; // tremblement de visée, rad
 const LEAD = [.07, .27, .5]; // part du déplacement adverse anticipée
 const DODGE = [.25, .6, .9]; // chance d'esquiver quand on est touché
@@ -139,16 +139,21 @@ export class BotBrain {
       if (dist < 15 && !capture) {
         dir.subVectors(enemy.renderPos, p).setY(0).normalize();
         _side.set(dir.z, 0, -dir.x);
-        dir.multiplyScalar(dist < Math.min(6, Math.max(.9, WEAPONS[c.weaponType].reach * .4)) ? -1 : 1).addScaledVector(_side, Math.sin(t * 2 + this.phase)).normalize();
+        const w = WEAPONS[c.weaponType], garde = w.kind === 'melee' ? .5 : w.kind === 'lob' ? 3 : Math.min(4.2, w.reach * .3); // distance qu'il cherche à tenir
+        // de loin il fonce en biais, de près il danse autour de sa cible
+        const pas = Math.sin(t * (w.kind === 'melee' ? 3.4 : 2) + this.phase) * (w.kind === 'melee' ? (dist > 4 ? .55 : .1) : 1);
+        dir.multiplyScalar(dist < garde ? -1 : 1).addScaledVector(_side, pas).normalize();
       }
     }
     this._unstick(dir, t, dt, center);
 
     // ---- tir
-    const burst = (this.lockTime + this.phase) % 2.25 < BURST[skill];
+    const burst = !!WEAPONS[c.weaponType].chargeTime || (this.lockTime + this.phase) % 2.25 < BURST[skill]; // on ne lâche pas une charge à mi-course
     input.fireHeld = !!enemy && this.lockTime > REACTION[skill] && burst;
-    if (dist > WEAPONS[c.weaponType].reach * 1.15 + (c.weaponType === 11 ? .5 : 0)) input.fireHeld = false; // hors de portée, l'eau retombe avant la cible
-    if (WEAPONS[c.weaponType].chargeTime && c.charge > .82) input.fireHeld = false;
+    const corps = WEAPONS[c.weaponType].kind === 'melee';
+    if (corps && enemy) input.fireHeld = dist < 2.7 && this.lockTime > REACTION[skill] * .5; // il arme son coup en arrivant
+    if (dist > WEAPONS[c.weaponType].reach * 1.15 + (corps ? 1.2 : 0)) input.fireHeld = false; // hors de portée, l'eau retombe avant la cible
+    if (WEAPONS[c.weaponType].chargeTime && c.charge > .9 && this._pret) input.fireHeld = false;
     if (this.empty ? c.pressure < .45 : c.pressure < .08) { this.empty = true; input.fireHeld = false; } // laisse remonter la pression
     else this.empty = false;
     // en route et sans adversaire, il mouille sa piste devant lui par courtes rafales
@@ -182,13 +187,14 @@ export class BotBrain {
 
     // ---- la tête tourne à vitesse humaine
     aim.normalize();
+    this._pret = c.look.angleTo(aim) < .1; // aligné : la charge peut partir
     if (!input.grapplePressed) {
       const turn = c.look.angleTo(aim), limit = dt * TURN[skill];
       if (turn > limit) {
         _axis.crossVectors(c.look, aim);
         if (_axis.lengthSq() < 1e-8) _axis.copy(UP);
         aim.copy(c.look).applyAxisAngle(_axis.normalize(), limit);
-        input.fireHeld = false;
+        if (!(WEAPONS[c.weaponType].chargeTime && c.charge > 0) && turn > limit + .12) input.fireHeld = false; // il finit d'abord de se tourner
       }
     }
     return input;
@@ -197,10 +203,14 @@ export class BotBrain {
   /** Visée humaine : retard sur les cibles rapides, sursaut sur une nouvelle cible, tremblement continu. */
   _aim(aim, enemy, dist, dt) {
     const c = this.c, skill = this.skill, t = this.g.time;
-    const lag = Math.min(.4, dist / (WEAPONS[c.weaponType].speed * .7)) * LEAD[skill];
+    const w = WEAPONS[c.weaponType], lob = w.kind === 'lob', v = w.kind === 'sling' ? w.speed * .85 : w.speed;
+    const lag = Math.min(.55, dist / (lob ? v : v * .7)) * (lob ? [.6, .85, .95][skill] : LEAD[skill]); // une cloche se tire devant la cible
     aim.subVectors(enemy.renderPos, c.eye).addScaledVector(enemy.body.vel, lag);
-    const w = WEAPONS[c.weaponType]; // il lève un peu le canon quand le tir va retomber
-    aim.y += w.straight ? Math.max(0, dist - w.straight) * .09 : w.gravity * 12 * (dist / w.speed) ** 2 - (w.lift || 0) * dist;
+    if (lob) { // hausse exacte de la parabole : tan θ depuis la distance, la chute et l'élan vertical du lancer
+      const flat = Math.max(.8, Math.hypot(aim.x, aim.z)), g = 24 * w.gravity, haut = aim.y; let s = 0;
+      for (let i = 0; i < 4; i++) { const T = flat / (v * Math.cos(Math.atan(s))); s = Math.min(1.1, Math.max(-1.2, (haut + .5 * g * T * T - w.lift * v * T) / flat)); }
+      aim.y = s * flat;
+    } else aim.y += w.straight ? Math.max(0, dist - w.straight) * .09 : w.gravity * 12 * (dist / v) ** 2; // il lève un peu le canon quand le tir va retomber
     aim.normalize();
     if (enemy.move.id) this.slip = Math.min(1, this.slip + dt * 5); // une esquive fait décrocher
     this.slip = Math.max(0, this.slip - dt * [.7, 1.2, 2][skill]);
@@ -254,7 +264,7 @@ export class BotBrain {
     if (body.under === c.team && (this.empty || c.pressure < .45) && (!enemy || dist > 12)) this.soak = .5;
     input.diveHeld = this.soak > 0 && c.pressure < .95 && !input.fireHeld;
     if (input.diveHeld) input.jumpPressed = false;
-    input.surfHeld = !input.diveHeld && (!enemy || dist > 7);
+    input.surfHeld = !input.diveHeld && (!enemy || dist > (WEAPONS[c.weaponType].kind === 'melee' ? 2.5 : 7));
     // un mur mouillé devant soi : Espace, déjà tenu, suffit ; le corps y monte tout seul
     if (body.climb) input.moveY = 1;
   }

@@ -7,12 +7,14 @@
 import './ui.css';
 import './preparation.css';
 import './hud.css';
-import { RULES } from '../game/pvp.js';
+import './maree.css';
+import { DUEL, RULES } from '../game/pvp.js';
 import { UNLOCK_AT } from '../game/skins.js';
 import { TECHS } from '../game/moves.js';
 import { teamPalette } from './couleurs.js';
-import { arenaArt, clamp01, cleanName, el, heroArt, icon, refs, tpl, uid, weaponArt, weaponIndex, weaponInfo } from './dom.js';
-import { DIFF_LABELS, HeroPicker, TechPicker, OptionsForm, RULE_HINTS, WeaponPicker } from './choix.js';
+import { RANGS, decrire, lireRang, niveau, rotation } from '../game/rang.js';
+import { arenaArt, clamp01, cleanName, el, heroArt, poulpeArt, icon, refs, tpl, uid, weaponArt, weaponIndex, weaponInfo } from './dom.js';
+import { DIFF_LABELS, TINTS, HeroPicker, TechPicker, OptionsForm, RULE_HINTS, WeaponPicker } from './choix.js';
 import { DEFAULT_KEYS, RESERVED_KEYS, cleanKeys } from '../core/input.js';
 
 const KEY_NAMES = { ShiftLeft: 'Maj', ShiftRight: 'Maj droite', Space: 'Espace', ControlLeft: 'Ctrl', ControlRight: 'Ctrl droite', AltLeft: 'Alt', AltRight: 'Alt Gr', Enter: 'Entrée', Backspace: 'Retour', CapsLock: 'Verr. maj' };
@@ -23,9 +25,12 @@ const DEFAULT_NAME = 'Poulpe';
 const TEAM_SIZE = 5;
 const DEFAULT_MAPS = [{ id: 'lagon', name: 'Quai Azur' }, { id: 'recif', name: 'Docks Corail' }, { id: 'siphon', name: 'Prisme Abyssal' }];
 const DEFAULT_SETTINGS = { sensitivity: 1, invertY: false, fov: 90, master: 0.8, music: 0.55, sfx: 0.9, showFps: false, name: '', moves: [0, 0, 0, 0, 0] };
-const SCREENS = ['loading', 'title', 'solo', 'online', 'lobby', 'settings', 'controls', 'pause', 'results'];
+const SCREENS = ['loading', 'title', 'ranked', 'solo', 'online', 'lobby', 'settings', 'controls', 'pause', 'results'];
 
 const fmtNum = (v, d) => v.toFixed(d).replace('.', ',');
+/** Nappe d'eau qui défile : une seule translation, faite par le compositeur. */
+const HOULE = '<svg class="gp-houle" viewBox="0 0 1920 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 20q40-18 80 0t80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0v40H0z"/></svg>';
+const ECUSSON = '<svg viewBox="0 0 190 190"><path class="gp-ecusson__f" d="M95 6l27 30 40 4-4 41 26 32-34 23-10 40-41-12-41 12-10-40-34-23 26-32-4-41 40-4z"/><path class="gp-ecusson__p" d="M95 34c-30 0-46 22-42 48 3 20 12 30 12 46 0 8 8 10 11 3l5-12 5 20c2 8 12 8 14 0l2-10 4 10c3 7 12 6 13-2l3-16 6 10c4 6 12 3 11-5-1-15 6-26 8-44 3-26-13-48-52-48z"/><circle cx="78" cy="82" r="9"/><circle cx="112" cy="82" r="9"/></svg>';
 const WORDMARK = '<span class="gp-wordmark">Gravi<b>poulpe</b></span>';
 
 export class UI {
@@ -61,6 +66,7 @@ export class UI {
     this.screens = {};
     this._buildLoading();
     this._buildTitle();
+    this._buildRanked();
     this._buildSolo();
     this._buildOnline();
     this._buildLobby();
@@ -151,7 +157,8 @@ export class UI {
 
   _back() {
     switch (this.screen) {
-      case 'solo':
+      case 'solo': this.showScreen(this.ranked ? 'ranked' : 'title'); break;
+      case 'ranked':
       case 'online': this.showScreen('title'); break;
       case 'settings':
       case 'controls': this.showScreen(this.backTarget || 'title'); break;
@@ -191,6 +198,7 @@ export class UI {
       s.inert = !on;
       if (on) { s.scrollTop = 0; const body = s.querySelector('.gp-body'); if (body) body.scrollTop = 0; }
     }
+    if (name === 'title' || name === 'ranked') this._syncProfil();
     this._syncStage();
     if (name !== 'online' && name !== 'lobby') this._clearBusy();
     const ae = document.activeElement;
@@ -301,7 +309,7 @@ export class UI {
     return s;
   }
 
-  _opts(name = this.screen) { return name === 'online' ? this.onlineOpts : this.soloOpts; }
+  _opts(name = this.screen) { return name === 'online' ? this.onlineOpts : this.ranked ? { get: () => this._tour } : this.soloOpts; }
 
   /**
    * Met la scène à jour. Le jeu fournit createStage(toile) → { set, tech, show } ; sans lui (banc de test,
@@ -337,6 +345,7 @@ export class UI {
   _syncLoadout() {
     for (const p of this.heroPickers) p.set(this.hero);
     for (const p of this.techPickers) p.set(this.hero, this.techOf(this.hero));
+    for (const k of ['solo', 'online']) this.screens[k]?.querySelector('.gp-page--prep')?.style.setProperty('--tint', TINTS[this.hero]);
     this._syncStage();
   }
 
@@ -366,13 +375,65 @@ export class UI {
     <h1 aria-label="Gravipoulpe">${WORDMARK}</h1>
     <p class="gp-title__tag">Bataille d’eau à cinq contre cinq</p>
     <nav aria-label="Menu principal">
-      <button type="button" class="gp-btn gp-btn--go gp-btn--xl" data-ref="solo" data-autofocus>Jouer contre des bots</button>
-      <button type="button" class="gp-btn gp-btn--lg" data-ref="online">Multijoueur en ligne</button>
-      <div class="gp-row"><button type="button" class="gp-btn gp-btn--sand" data-ref="settings">Réglages</button><button type="button" class="gp-btn gp-btn--sand" data-ref="controls">Commandes</button></div>
+      <button type="button" class="gp-mode-c gp-mode-c--rang" data-ref="ranked" data-autofocus>${HOULE}<span class="gp-mode-c__t"><b>Compétitif</b><span data-ref="tour"></span></span><span class="gp-ecusson" data-ref="ecusson" aria-hidden="true">${ECUSSON}</span></button>
+      <div class="gp-row"><button type="button" class="gp-mode-c gp-mode-c--ligne" data-ref="online"><span class="gp-mode-c__t"><b>En ligne</b><span>Avec tes amis</span></span></button><button type="button" class="gp-mode-c gp-mode-c--bots" data-ref="solo"><span class="gp-mode-c__t"><b>Contre les bots</b><span>5 contre 5</span></span></button><button type="button" class="gp-mode-c gp-mode-c--duel" data-ref="duel"><span class="gp-mode-c__t"><b>Duel</b><span>1 contre 1, pour t’entraîner</span></span></button></div>
+      <div class="gp-row"><button type="button" class="gp-btn gp-btn--navy" data-ref="range">Stand de tir</button><button type="button" class="gp-btn gp-btn--navy" data-ref="settings">Réglages</button><button type="button" class="gp-btn gp-btn--navy" data-ref="controls">Commandes</button></div>
     </nav>
+    <button type="button" class="gp-profil" data-ref="profil" aria-label="Changer de poulpe et d’arme"><img data-ref="tete" alt=""><span class="gp-profil__t"><b data-ref="nom"></b><span><i class="gp-rang" data-ref="rang"></i><span data-ref="pts"></span></span></span><img class="gp-profil__arme" data-ref="arme" alt=""></button>
   </div></div>`));
-    const r = refs(s);
-    for (const k of ['solo', 'online', 'settings', 'controls']) r[k].addEventListener('click', () => this.showScreen(k));
+    const r = this.titleR = refs(s);
+    for (const k of ['ranked', 'online', 'settings', 'controls']) r[k].addEventListener('click', () => this.showScreen(k));
+    r.solo.addEventListener('click', () => { if (this.soloOpts.get().rule === DUEL) this.soloOpts.set({ rule: 1 }); this._prepare(false); });
+    r.duel.addEventListener('click', () => { this.soloOpts.set({ rule: DUEL }); this._prepare(false); });
+    r.profil.addEventListener('click', () => this._prepare(false, 'poulpe'));
+    r.range.addEventListener('click', () => { this._lock(); this._emit('onPlaySolo', { range: true, name: this.settings.name || DEFAULT_NAME, hero: this.hero, weapon: this.weapon }); });
+  }
+
+  /** Ouvre la préparation : `ranked` impose le mode, la carte et le niveau de la rotation. */
+  _prepare(ranked, onglet = ranked ? 'poulpe' : 'partie') {
+    this.ranked = ranked;
+    this.screens.solo.firstElementChild.classList.toggle('is-ranked', ranked);
+    if (ranked) { const t = rotation(); this._tour = { rule: t.rule, mapIndex: t.mapIndex, difficulty: niveau(lireRang()) }; }
+    this.tab(onglet, 'solo');
+    this.showScreen('solo');
+  }
+
+  /** Onglet de la préparation (grand écran ; sur téléphone tout se suit). */
+  tab(nom, ecran = this.screen) {
+    const page = this.screens[ecran]?.querySelector('.gp-page--prep'); if (!page) return;
+    page.dataset.tab = nom;
+    for (const b of page.querySelectorAll('.gp-onglets button')) b.setAttribute('aria-pressed', String(b.dataset.tab === nom));
+    this.stage3d?.reveille?.();
+  }
+  _onglets(noms) { return `<div class="gp-onglets" role="group" aria-label="Étapes">${noms.map(([id, l]) => `<button type="button" data-tab="${id}" aria-pressed="false">${l}</button>`).join('')}</div>`; }
+  _bindOnglets(ecran, premier) { for (const b of this.screens[ecran].querySelectorAll('.gp-onglets button')) b.addEventListener('click', () => this.tab(b.dataset.tab, ecran)); this.tab(premier, ecran); }
+
+  /** Carte du joueur, rang et rotation : relus à chaque passage par l'accueil. */
+  _syncProfil() {
+    const r = this.titleR, d = decrire(lireRang()), t = rotation(), q = this.rankedR;
+    const reste = Math.max(1, Math.ceil((t.fin - Date.now()) / 60e3)), encore = reste >= 60 ? `${Math.floor(reste / 60)} h ${String(reste % 60).padStart(2, '0')}` : `${reste} min`;
+    const carte = (i) => cleanName((this.maps[i] || this.maps[0]).name, 40);
+    r.tete.src = heroArt(this.hero); r.arme.src = weaponArt(this.weapon, this.skinOf(this.weapon)); r.nom.textContent = this.settings.name || DEFAULT_NAME;
+    r.rang.textContent = d.nom; r.pts.textContent = `${d.dans} sur ${d.sur}`;
+    r.tour.textContent = `${RULES[t.rule]}, ${carte(t.mapIndex)}, encore ${encore}`;
+    q.mode.textContent = RULES[t.rule]; q.carte.textContent = `${carte(t.mapIndex)}, ${RULE_HINTS[t.rule]}`; q.reste.textContent = `Change dans ${encore}`;
+    q.fond.style.backgroundImage = `url("${arenaArt((this.maps[t.mapIndex] || this.maps[0]).id)}")`;
+    q.rang.textContent = d.nom; q.pts.textContent = `${d.dans} sur ${d.sur}`; q.jauge.style.transform = `translateX(${(d.dans / d.sur * 100 - 100).toFixed(1)}%)`;
+    [...q.rangs.children].forEach((e, i) => { e.classList.toggle('is-on', i === d.index); e.classList.toggle('is-fait', i < d.index); });
+    q.suite.replaceChildren(...[1, 2].map((k) => { const n = rotation(Date.now(), k), li = tpl('<li><img alt=""><span><b></b><span></span></span></li>'); li.querySelector('img').src = arenaArt((this.maps[n.mapIndex] || this.maps[0]).id, true); li.querySelector('b').textContent = RULES[n.rule]; li.querySelector('span > span').textContent = `${carte(n.mapIndex)}, ${new Date(n.debut).getHours()} h`; return li; }));
+  }
+
+  _buildRanked() {
+    const s = this._screenEl('ranked', 'Compétitif');
+    s.append(tpl(`<div class="gp-comp"><div class="gp-comp__haut"><i data-ref="fond"></i>${HOULE}</div>
+  <button type="button" class="gp-back" data-ref="back" data-sound="back" aria-label="Retour" title="Retour (Échap)">${icon('back')}</button>
+  <div class="gp-comp__tour"><h2 data-ref="mode"></h2><p data-ref="carte"></p></div><p class="gp-comp__reste" data-ref="reste"></p>
+  <section class="gp-comp__suite"><h3>Ensuite</h3><ul data-ref="suite"></ul></section>
+  <section class="gp-comp__rang"><span class="gp-ecusson" aria-hidden="true">${ECUSSON}</span><div><p class="gp-comp__nom"><b data-ref="rang"></b><span data-ref="pts"></span></p><div class="gp-eau"><i data-ref="jauge">${HOULE}</i></div><ol data-ref="rangs">${RANGS.map((n) => `<li>${n}</li>`).join('')}</ol></div></section>
+  <button type="button" class="gp-go" data-ref="jouer" data-autofocus>Jouer</button></div>`));
+    const r = this.rankedR = refs(s);
+    r.back.addEventListener('click', () => this._back());
+    r.jouer.addEventListener('click', () => this._prepare(true));
   }
 
   /* ----------------------------- nom ----------------------------- */
@@ -415,8 +476,8 @@ export class UI {
   _buildSolo() {
     const s = this._screenEl('solo', 'Prépare ton poulpe');
     s.append(tpl(`<form class="gp-page gp-page--prep" data-ref="form" novalidate autocomplete="off">
-  ${this._head('Prépare ton poulpe')}
-  <svg class="gp-dock" viewBox="0 0 1600 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 22C160 4 300 4 470 18S800 38 1010 20 1370 2 1600 20V40H0Z"/></svg>
+  ${this._head('Prépare ton poulpe', this._onglets([['partie', 'Partie'], ['poulpe', 'Poulpe'], ['arme', 'Arme']]))}
+  <svg class="gp-dock" viewBox="0 0 1920 330" preserveAspectRatio="none" aria-hidden="true"><path d="M0 40q40-24 80 0t80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0v290H0z"/></svg>
   <div class="gp-body" data-ref="body"><div class="gp-party" data-ref="party">${this._nameField()}</div></div>
   <footer class="gp-foot" data-ref="foot"><button class="gp-btn gp-btn--sand gp-foot__alt" type="button" data-ref="range">Stand de tir</button><button type="submit" class="gp-btn gp-btn--go gp-btn--xl" data-autofocus>C'est parti</button></footer>
 </form>`));
@@ -426,7 +487,8 @@ export class UI {
     r.party.append(this.soloOpts.root);
     r.party.before(this._stageEl('solo'), this._heroPicker(), this._techPicker(), this.soloWeapon.root);
     this._bindName(r.name);
-    r.back.addEventListener('click', () => this.showScreen('title'));
+    this._bindOnglets('solo', 'partie');
+    r.back.addEventListener('click', () => this._back());
     r.range.addEventListener('click', () => {
       this._lock();
       this._emit('onPlaySolo', { range: true, name: this._readName(r.name), hero: this.hero, weapon: this.weapon });
@@ -434,7 +496,7 @@ export class UI {
     r.form.addEventListener('submit', (e) => {
       e.preventDefault();
       this._lock();
-      this._emit('onPlaySolo', this._choice(this.soloOpts, r.name));
+      this._emit('onPlaySolo', this.ranked ? { ...this._choice(this.soloOpts, r.name), ...this._tour, ranked: true } : this._choice(this.soloOpts, r.name));
     });
   }
 
@@ -444,8 +506,8 @@ export class UI {
     const s = this._screenEl('online', 'Multijoueur en ligne');
     const cid = uid('code');
     s.append(tpl(`<form class="gp-page gp-page--prep gp-page--online" data-ref="form" novalidate autocomplete="off">
-  ${this._head('Multijoueur')}
-  <svg class="gp-dock" viewBox="0 0 1600 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 22C160 4 300 4 470 18S800 38 1010 20 1370 2 1600 20V40H0Z"/></svg>
+  ${this._head('Multijoueur', this._onglets([['partie', 'Salon'], ['poulpe', 'Poulpe'], ['arme', 'Arme']]))}
+  <svg class="gp-dock" viewBox="0 0 1920 330" preserveAspectRatio="none" aria-hidden="true"><path d="M0 40q40-24 80 0t80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0v290H0z"/></svg>
   <div class="gp-body" data-ref="body"><div class="gp-party" data-ref="party">
     <p class="gp-status" data-ref="status" data-status="checking" role="status"><span data-ref="statusIc"></span><span data-ref="statusText"></span></p>
     ${this._nameField()}
@@ -463,6 +525,7 @@ export class UI {
     r.createCard.append(this.onlineOpts.root);
     r.party.before(this._stageEl('online'), this._heroPicker(), this._techPicker(), this.onlineWeapon.root);
     this._bindName(r.name);
+    this._bindOnglets('online', 'partie');
     r.back.addEventListener('click', () => this.showScreen('title'));
     r.code.addEventListener('input', () => {
       const v = r.code.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
@@ -535,8 +598,10 @@ export class UI {
     const s = this._screenEl('lobby', 'Salon en ligne');
     s.append(tpl(`<div class="gp-page gp-page--lobby">
   ${this._head('Salon', `<div class="gp-codebar"><span class="gp-label">Code à partager</span><div class="gp-code" data-ref="code" role="img"></div><button type="button" class="gp-btn gp-btn--navy" data-ref="copy"><span data-ref="copyIc">${icon('copy')}</span><span data-ref="copyTxt">Copier</span></button></div>`, 'Quitter le salon')}
+  <svg class="gp-vague" viewBox="0 0 1440 810" preserveAspectRatio="none" aria-hidden="true"><path class="gp-vague__a" d="M0 0h740q-40 66 0 132t0 132 0 132 0 132 0 132 0 150H0z"/><path class="gp-vague__b" d="M1440 0H740q-40 66 0 132t0 132 0 132 0 132 0 132 0 150h700z"/></svg>
   <div class="gp-body">
     <div class="gp-lteams" data-ref="teams"></div>
+    <div class="gp-lbas"><button type="button" class="gp-lmode" data-ref="modeBtn" aria-expanded="false"><img data-ref="modeImg" alt=""><span><b data-ref="modeT"></b><span data-ref="modeC"></span></span></button><button type="button" class="gp-lmode" data-ref="kitBtn" aria-expanded="false"><img data-ref="kitImg" alt=""><span><b>Mon arme</b><span data-ref="kitT"></span></span></button></div>
     <div class="gp-loadout" data-ref="loadout"></div>
     <div class="gp-party" data-ref="party"><dl class="gp-ro" data-ref="read"></dl></div>
   </div>
@@ -548,6 +613,8 @@ export class UI {
     r.loadout.append(this.lobbyWeapon.root, this._techPicker({ compact: true }));
     r.party.prepend(this.lobbyOpts.root);
     r.back.addEventListener('click', () => this._back());
+    const ouvre = (b, cls) => b.addEventListener('click', () => { const p = s.firstElementChild, on = !p.classList.contains(cls); p.classList.remove('has-mode', 'has-kit'); p.classList.toggle(cls, on); r.modeBtn.setAttribute('aria-expanded', String(on && cls === 'has-mode')); r.kitBtn.setAttribute('aria-expanded', String(on && cls === 'has-kit')); });
+    ouvre(r.modeBtn, 'has-mode'); ouvre(r.kitBtn, 'has-kit');
     r.start.addEventListener('click', () => { this._lock(); this._emit('onStartOnline'); });
     r.copy.addEventListener('click', () => this._copyCode());
   }
@@ -581,10 +648,14 @@ export class UI {
     const players = Array.isArray(l.players) ? l.players : [];
     const me = players.find((p) => p.isMe);
     const myTeam = me?.team === 2 ? 2 : 1;
-    r.teams.replaceChildren(...[1, 2].map((team) => this._teamCard(team, players, colors, team === myTeam)));
+    r.teams.replaceChildren(...[myTeam, 3 - myTeam].map((team) => this._teamCard(team, players, colors, team === myTeam)));
     if (me?.weapon != null) this._setWeapon(me.weapon);
 
-    const host = !!l.isHost;
+    const host = !!l.isHost, page = r.teams.closest('.gp-page');
+    page.style.setProperty('--ta', teamPalette(colors[myTeam - 1], DEFAULT_TEAM_COLORS[0]).fill); page.style.setProperty('--tb', teamPalette(colors[2 - myTeam], DEFAULT_TEAM_COLORS[1]).fill);
+    const carte = this.maps[l.mapIndex] || this.maps[0];
+    r.modeImg.src = arenaArt(carte.id, true); r.modeT.textContent = RULES[l.rule] || RULES[0]; r.modeC.textContent = cleanName(carte.name, 40); r.modeBtn.disabled = !host;
+    r.kitImg.src = weaponArt(this.weapon, this.skinOf(this.weapon)); r.kitT.textContent = weaponInfo(this.weapon).name;
     this.lobbyOpts.set({ rule: l.rule, mapIndex: l.mapIndex, difficulty: l.difficulty });
     this.lobbyOpts.root.hidden = !host;
     r.read.hidden = host;
@@ -611,12 +682,14 @@ export class UI {
       const li = el('li', p ? (p.isMe ? 'is-me' : '') : 'is-bot');
       ul.append(li);
       if (!p) { li.append(el('span', 'gp-nm', 'Bot')); continue; }
+      if (p.hero != null) li.append(tpl(`<img class="is-hero" alt="" src="${heroArt(p.hero)}">`));
       const w = weaponInfo(p.weapon);
       const img = tpl(`<img alt="${w.name}" title="${w.name}" src="${weaponArt(w.idx)}">`);
-      li.append(img, el('span', 'gp-nm', cleanName(p.name, 18) || DEFAULT_NAME));
+      li.append(el('span', 'gp-nm', cleanName(p.name, 18) || DEFAULT_NAME));
       if (p.isHost) li.append(el('span', 'gp-tag', 'hôte'));
       if (p.isMe) li.append(el('span', 'gp-tag', 'toi'));
       if (p.ping != null && !p.isMe) li.append(el('span', 'gp-ping', Math.round(p.ping) + ' ms'));
+      li.append(img);
     }
     sec.append(h, ul);
     return sec;
@@ -840,16 +913,18 @@ export class UI {
     const s = this._screenEl('results', 'Résultats');
     const table = '<table class="gp-table"><thead><tr><th scope="col" class="gp-c-name"></th><th scope="col" class="gp-c-num">Élim<span class="gp-long">inations</span><span class="gp-short">.</span></th><th scope="col" class="gp-c-num">Morts</th><th scope="col" class="gp-c-num">Meilleure série</th></tr></thead><tbody></tbody></table>';
     s.append(tpl(`<div class="gp-results" data-ref="panel">
-  <svg class="gp-results__wave" viewBox="0 0 1280 720" preserveAspectRatio="none" aria-hidden="true"><path d="M0 470c70-34 130 26 210 0s120-40 210 0 120 34 200 4 130-30 220 0 130 30 220-4 120-30 220 0V720H0z"/></svg>
+  <svg class="gp-results__wave" viewBox="0 0 1440 980" preserveAspectRatio="none" aria-hidden="true"><path d="M0-140h770q-46 35 0 70t0 70 0 70 0 70 0 70 0 70 0 70 0 70 0 70 0 70 0 70 0 70 0 70 0 70 0 70 0 70H0z"/></svg>
+  <img class="gp-results__poulpe" data-ref="poulpe" alt="">
   <div class="gp-results__sum"><h2 data-ref="verdict"></h2><p class="gp-results__score"><b data-ref="ptsMy"></b><span>à</span><b data-ref="ptsEn"></b></p><p class="gp-results__map" data-ref="map"></p></div>
   <section class="gp-reward" data-ref="reward" aria-label="Progression de l’arme"><img data-ref="rwImg" alt=""><div><p class="gp-reward__name" data-ref="rwName"></p><p data-ref="rwTxt"></p></div><div class="gp-reward__bar" data-ref="rwBar"><i data-ref="rwFill"></i></div></section>
   <div class="gp-results__tables"><div class="gp-rteam gp-rteam--my" data-ref="tMy">${table}</div><div class="gp-rteam gp-rteam--en" data-ref="tEn">${table}</div></div>
+  <section class="gp-rrang" data-ref="rrang" aria-label="Ton rang"><i class="gp-rang" data-ref="rrNom"></i><div class="gp-eau"><i data-ref="rrBar"></i></div><b data-ref="rrGain"></b></section>
   <footer class="gp-results__foot"><p data-ref="note">Seul l’hôte peut relancer une partie.</p><button type="button" class="gp-btn gp-btn--navy gp-btn--xl" data-ref="rematch">Rejouer</button><button type="button" class="gp-btn gp-btn--xl" data-ref="change">Changer d’arme</button><button type="button" class="gp-btn gp-btn--xl gp-btn--icon" data-ref="menu" data-sound="back" aria-label="Retour au menu" title="Retour au menu">${icon('home')}<span>Retour au menu</span></button></footer>
 </div>`));
     const r = this.resR = refs(s);
     const menu = () => { if (!this._emit('onBackToMenu')) this.showScreen('title'); };
     r.menu.addEventListener('click', menu);
-    r.change.addEventListener('click', () => { menu(); this.showScreen('solo'); });
+    r.change.addEventListener('click', () => { menu(); this._prepare(!!this.ranked, 'arme'); });
     r.rematch.addEventListener('click', () => { this._lock(); this._emit('onRematch'); });
   }
 
@@ -876,7 +951,10 @@ export class UI {
     r.ptsEn.textContent = Math.floor(+pc[2 - myTeam] || 0);
     r.map.textContent = `${RULES[res.rule] || RULES[0]}, ${cleanName(res.mapName, 40)}`;
 
-    const rows = Array.isArray(res.rows) ? res.rows : [];
+    const rows = Array.isArray(res.rows) ? res.rows : [], moi = rows.find((x) => x.isMe);
+    r.poulpe.src = poulpeArt(moi?.hero ?? this.hero);
+    r.rrang.hidden = !res.rang;
+    if (res.rang) { const { avant, apres, gain } = res.rang; r.rrNom.textContent = apres.nom; r.rrGain.textContent = (gain > 0 ? '+' : gain < 0 ? '−' : '') + Math.abs(gain); r.rrBar.style.transform = `translateX(${apres.index === avant.index ? avant.dans - 100 : -100}%)`; setTimeout(() => { r.rrBar.style.transform = `translateX(${apres.dans / apres.sur * 100 - 100}%)`; }, 450); }
     this._resultTable(r.tMy, 'Ton équipe', rows.filter((x) => (x.team === 2 ? 2 : 1) === myTeam));
     this._resultTable(r.tEn, 'Équipe adverse', rows.filter((x) => (x.team === 2 ? 2 : 1) !== myTeam));
     this._reward(res.reward, rows.find((x) => x.isMe)?.weapon ?? this.weapon);

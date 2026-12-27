@@ -44,13 +44,13 @@ for(const view of ['desktop','petit']){
 }
 { // menu : comment gagner des points
   const p=await open(b,'desktop');await fns(p);
-  await p.evaluate(()=>window.__game.ui.showScreen('solo'));await p.waitForTimeout(400);
+  await p.evaluate(()=>(window.__game.ui.showScreen('solo'),window.__game.ui.tab('arme')));await p.waitForTimeout(400);
   const lire=async(arme)=>{await p.locator('.gp-screen--solo .gp-wcard',{hasText:arme}).click();await p.waitForTimeout(250);
-    return p.evaluate(()=>{const w=document.querySelector('.gp-screen--solo .gp-wpick');w.querySelector('.gp-skins')?.scrollIntoView({block:'end',behavior:'instant'});
+    return p.evaluate(()=>{const w=document.querySelector('.gp-screen--solo .gp-wpick');w.querySelector('.gp-skins__row')?.scrollIntoView({block:'end',behavior:'instant'});
       return [...w.querySelectorAll('.gp-skins, .gp-skins *')].filter(e=>window.__vis(e)&&!e.children.length).map(e=>e.textContent.replace(/\s+/g,' ').trim()).join(' | ')});};
   const t=await lire('Requin');
   console.log('[menu] Requin :',t);
-  await p.evaluate(()=>document.querySelector('.gp-screen--solo .gp-skins').scrollIntoView({block:'end',behavior:'instant'}));await p.waitForTimeout(200);
+  await p.evaluate(()=>document.querySelector('.gp-screen--solo .gp-skins__row').scrollIntoView({block:'end',behavior:'instant'}));await p.waitForTimeout(200);
   await shot(p,'p6-menu-points');
   if(!t.includes('Les trois finitions sont libres'))bugs.push('[menu] les skins libres ne sont pas annoncés');
   await p.context().close();

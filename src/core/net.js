@@ -47,7 +47,7 @@ export const ONLINE_UNAVAILABLE_MESSAGE =
 const ROOM_TIMEOUT_MESSAGE =
   'Le service de salons ne répond pas pour l’instant. Réessaie dans un moment, ou joue contre des bots.';
 
-const PROTO = 5; // 5 : le tireur décide de ses touches et les envoie (`ht`)
+const PROTO = 6; // 6 : mode Duel ; 5 : le tireur décide de ses touches et les envoie (`ht`)
 const VERSION_MESSAGE = 'Ce salon utilise une autre version du jeu. Recharge la page, et demande à l’hôte de faire pareil.';
 const ROOM_RE = /^[a-z0-9][a-z0-9_.-]{0,47}$/;
 const PRESENCE_LIMIT = 4096; // limite de la plateforme (JSON UTF-8 de l'objet fusionné)
@@ -837,7 +837,7 @@ function parseM(m) {
     ep: intS(m.ep, 0, 2 ** 31, 0),
     map: intC(m.map, 0, MAPS_COUNT() - 1, 0),
     diff: intC(m.diff, 0, 2, 1),
-    rule:intC(m.rule,0,2,0),zone:intC(m.zone,0,3,0),
+    rule:intC(m.rule,0,3,0),zone:intC(m.zone,0,3,0),
     points:[num(m.points?.[0],0,100,0),num(m.points?.[1],0,100,0)],
     tl: num(m.tl, 0, 86400, matchTime()),
     w: intS(m.w, -1, 2, -1),
@@ -1163,14 +1163,14 @@ export class NetSession {
     const tm = this._m ? this._m.tm : null;
     const arr = [{
       peer: this._myPeer, name: this._name, colorIndex: this._colorIndex,
-      team: (tm && tm.get(this._myPeer)) || 0, weapon: this._currentWp(),
+      team: (tm && tm.get(this._myPeer)) || 0, weapon: this._currentWp(), hero: this._hero,
       isHost: this._hostPeer === this._myPeer, isMe: true, ping: null, _t0: this._t0 ?? Infinity,
     }];
     for (const rec of this._recs.values()) {
       if (!rec.valid || rec.pendingLeave) continue;
       arr.push({
         peer: rec.peer, name: rec.name, colorIndex: rec.colorIndex,
-        team: (tm && tm.get(rec.peer)) || 0, weapon: rec.wp,
+        team: (tm && tm.get(rec.peer)) || 0, weapon: rec.wp, hero: rec.hero,
         isHost: rec.peer === this._hostPeer, isMe: false,
         ping: rec.ping == null ? null : Math.round(rec.ping), _t0: rec.t0 ?? Infinity,
       });
@@ -1206,7 +1206,8 @@ export class NetSession {
   botFill() {
     const n = { 1: 0, 2: 0 };
     if (this._m) for (const p of this._presentPeers()) { const t = this._m.tm.get(p); if (t) n[t]++; }
-    return { 1: Math.max(0, TEAM_SIZE - n[1]), 2: Math.max(0, TEAM_SIZE - n[2]) };
+    const taille = this._m?.rule === 3 ? Math.max(1, n[1], n[2]) : TEAM_SIZE; // duel : un bot seulement s'il manque quelqu'un en face
+    return { 1: Math.max(0, taille - n[1]), 2: Math.max(0, taille - n[2]) };
   }
 
   /* ------------------------------------------------------------------ salon */
@@ -1319,7 +1320,7 @@ export class NetSession {
     if (!this._syncHost() || !this._m) return false;
     const m = this._m;
     if (opts.mapIndex !== undefined) m.map = intC(opts.mapIndex, 0, MAPS_COUNT() - 1, m.map);
-    if(opts.rule!==undefined)m.rule=intC(opts.rule,0,2,0);
+    if(opts.rule!==undefined)m.rule=intC(opts.rule,0,3,0);
     if (opts.difficulty !== undefined) m.diff = intC(opts.difficulty, 0, 2, m.diff);
     this._urgent = true;
     return true;

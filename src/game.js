@@ -1,6 +1,6 @@
 import {CREW} from './game/crew.js';
 import {reward} from './game/fleet.js';
-import {PvP,RULES,GOALS,out} from './game/pvp.js';
+import {PvP,RULES,GOALS,out, DUEL} from './game/pvp.js';
 import { CourtFloor } from './world/courtPaint.js';
 import * as THREE from 'three';
 import { TUNE, FLAGS, DEBUG, URLP } from './config.js';
@@ -22,6 +22,7 @@ import { Viewmodel } from './game/viewmodel.js';
 import { BotBrain, prepareNavigation } from './game/courtBot.js';
 import { Combatant } from './game/combatant.js';
 import { TECHS, techById } from './game/moves.js';
+import { compter } from './game/rang.js';
 import { Waves } from './game/waves.js';
 import { uploadWet } from './render/wet.js';
 import { pressureCost, refillPressure } from './game/pressure.js';
@@ -416,14 +417,24 @@ export class Game {
   _addBots(n, difficulty) {
     const fill = this.online ? this.net.botFill() : {1: Math.floor(n / 2), 2: Math.ceil(n / 2)};
     this._botMix = Math.floor(Math.random() * 3); // d'un match à l'autre, les bots changent de variantes
+    // Équipes en miroir : les mêmes cinq armes et les mêmes cinq pilotes des deux côtés, joueur compris.
+    const melange = (l) => { for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
+    const moi = this.local?.weaponType ?? DEFAULT_WEAPON, tir = melange([0, 5, 10, 1, 2].filter((w) => w !== moi)), pres = melange([11, 12, 13, 14].filter((w) => w !== moi));
+    this._armes = [moi, tir[0], pres[0], tir[1], [11, 12, 13, 14].includes(moi) ? tir[2] : pres[1]];
+    const pilote = this.local?.hero ?? 0;
+    if (this.pvp.rule === DUEL) this._armes[4] = melange(MAIN_WEAPONS.slice())[0]; // un adversaire différent à chaque duel
+    this._pilotes = [pilote, ...melange([0, 1, 2, 3, 4].filter((h) => h !== pilote))];
     for (const team of [1, 2]) for (let k = 0; k < fill[team]; k++) this._addBot(team, difficulty);
   }
 
   _addBot(team, difficulty) {
     let i = 0;
     while (this.combatants.some((c) => c.id === 'bot-' + i)) i++;
+    let place = 4; // la place 0 est celle du joueur : elle n'est prise que dans l'équipe d'en face
+    while (place > 0 && this.combatants.some((c) => c.isBot && c.team === team && c.place === place)) place--;
     const c = this._makeCombatant({ id: 'bot-' + i, name: BOT_NAMES[i % BOT_NAMES.length], team,
-      hero:i%5, variant:((this._botMix||0)+i+Math.floor(i/5))%2, weaponType: MAIN_WEAPONS[(i + 1) % MAIN_WEAPONS.length], kind: 'bot' });
+      hero: this._pilotes?.[place] ?? i % 5, variant: ((this._botMix || 0) + place) % 2, weaponType: this._armes?.[place] ?? MAIN_WEAPONS[(i + 1) % MAIN_WEAPONS.length], kind: 'bot' });
+    c.place = place;
     c.botIndex = i;
     c.brain = new BotBrain(c, this, difficulty);
     this._spawn(c);
@@ -470,9 +481,10 @@ export class Game {
   }
 
   _spawn(c) {
-    let s = this.arena.pickSpawn(c.team);
-    for (let i = 0; i < 12 && this.combatants.some(o => o.alive && o.renderPos.distanceTo(s.pos) < 1.2); i++)
-      s = this.arena.pickSpawn(c.team);
+    const duel = this.pvp?.rule === DUEL;
+    let s = this.arena.pickSpawn(c.team, Math.random, duel);
+    for (let i = 0; i < 12 && this.combatants.some(o => o.alive && o.renderPos.distanceTo(s.pos) < (duel ? 16 : 1.2)); i++)
+      s = this.arena.pickSpawn(c.team, Math.random, duel);
     c._input = null;
     if (c.isLocal) c.setPilot(c.hero, this.settings.techs[c.hero]);
     c.body.team = c.team;
@@ -539,7 +551,7 @@ export class Game {
     this.online = false;
     if (this.net) { this.net.leave().catch(() => {}); this.net = null; }
     this._keepAlive(false);
-    this.matchOpts = { range:!!opts.range, mapIndex: opts.range?0:opts.mapIndex ?? 0, rule:opts.range?1:opts.rule??0, bots: opts.range?0:9, difficulty: opts.difficulty ?? 1, hero:opts.hero??0, weapon: opts.weapon ?? DEFAULT_WEAPON };
+    this.matchOpts = { ranked: !!opts.ranked && !opts.range, range:!!opts.range, mapIndex: opts.range?0:opts.mapIndex ?? 0, rule:opts.range?1:opts.rule??0, bots: opts.range?0:opts.rule===DUEL?1:9, difficulty: opts.difficulty ?? 1, hero:opts.hero??0, weapon: opts.weapon ?? DEFAULT_WEAPON };
     this._startMatchCore(this.matchOpts, { online: false });
   }
 
@@ -657,13 +669,14 @@ export class Game {
     if (this.matchState === 'results') return;
     this.matchState = 'results';
     const me = this.local;
+    const rang = me && this.matchOpts.ranked && !this.online ? compter({ gagne: winnerTeam === me.team, nul: !winnerTeam, kills: me.kills }) : null;
     this.lastReward = me ? awardMatch(this.skins, { type: me.weaponType, kills: me.kills, won: winnerTeam === me.team }) : null;
     this.input.releaseLock();
     this.ui.hud.death(null);
     this.ui.setInGame(false);
     this.audio.play('matchEnd');
     this.ui.showResults({winnerTeam, percent, myTeam:this.local.team, teamColors:this.teamColors,
-      rule:this.pvp.rule,mapName:MAPS[this.mapIndex].name, rows:this._scoreRows(), online:this.online, isHost:this.net?.isHost, reward:this.lastReward});
+      rule:this.pvp.rule,mapName:MAPS[this.mapIndex].name, rows:this._scoreRows(), online:this.online, isHost:this.net?.isHost, reward:this.lastReward, rang});
     this.ui.setSkins?.((t) => skinInfo(this.skins, t));
     this.ui.showScreen('results');
   }
@@ -1131,6 +1144,7 @@ export class Game {
       step.techPressed = edge && input.techPressed;
       step.grapplePressed = edge && input.grapplePressed;
       step.speedMul = c.charging || (c.isLocal && this.scope > .5) ? .55 : 1;
+      if (WEAPONS[c.weaponType].pace) step.speedMul *= WEAPONS[c.weaponType].pace; // le marteau court plus vite : il doit arriver au contact
       if (c.shockT > 0) step.speedMul *= WEAPONS[c.shockW].shock.slow;
       b.step(step, this.arena, h);
       c.renderPos.copy(b.pos);
@@ -1704,7 +1718,7 @@ export class Game {
       this.ui.setOnline({ status: 'unavailable', message: info.message || '' });
       return;
     }
-    this.matchOpts = { mapIndex: opts.mapIndex ?? 0, rule:opts.rule??0, bots: 9, difficulty: opts.difficulty ?? 1, hero:opts.hero??0, weapon: opts.weapon ?? DEFAULT_WEAPON };
+    this.matchOpts = { mapIndex: opts.mapIndex ?? 0, rule:opts.rule??0, bots: opts.rule===DUEL?1:9, difficulty: opts.difficulty ?? 1, hero:opts.hero??0, weapon: opts.weapon ?? DEFAULT_WEAPON };
     await this._joinRoom({ name: opts.name, code: randomCode(), creating: true });
   }
 

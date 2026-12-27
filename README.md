@@ -1,6 +1,6 @@
 # GRAVIPOULPE
 
-FPS 5v5 sur trois arènes de 96 × 116 avec deux étages au-dessus du sol. Survie donne trois vies par joueur. Élimination se gagne à 100 éliminations par équipe. Capture exige de tenir le centre 100 secondes cumulées, sans adversaire dans la zone. La pression d’eau remonte seule quand tu ne tires pas. Les projectiles ont une trajectoire propre à chaque arme.
+FPS 5v5 sur trois arènes de 96 × 116 avec deux étages au-dessus du sol. Survie donne trois vies par joueur. Élimination se gagne à 100 éliminations par équipe. Capture exige de tenir le centre 100 secondes cumulées, sans adversaire dans la zone. Duel oppose deux poulpes, le premier à 10 gagne, contre un bot ou en ligne. Compétitif impose un mode et une carte qui changent toutes les deux heures et fait monter un rang gardé dans le navigateur. La pression d’eau remonte seule quand tu ne tires pas. Les projectiles ont une trajectoire propre à chaque arme.
 
 ## Arsenal
 
@@ -12,7 +12,7 @@ Marteau, Huître, Méduse et Nautile sont construits en code dans src/game/poiss
 
 Sur le portable Windows équipé de la RTX, double-clique sur **Jouer-RTX.cmd**. Le lanceur crée un profil Chrome dédié dans %LocalAppData%\Gravipoulpe\Profil-RTX et demande le GPU haute performance. Vérifie le nom du GPU dans le compteur en haut à gauche en partie. Alt + F4 ferme la fenêtre plein écran. Les sauvegardes des autres profils restent séparées.
 
-Pour jouer sans le lanceur, ouvre dist/index.html dans Chrome ou Edge après compilation. Choisis « Jouer contre des bots », ton arme et la carte, puis « C’est parti ». Les fichiers compilés fonctionnent hors ligne.
+Pour jouer sans le lanceur, ouvre dist/index.html dans Chrome ou Edge après compilation. Choisis « Contre les bots », ton arme et la carte, puis « C’est parti ». Les fichiers compilés fonctionnent hors ligne.
 
 - ZQSD ou WASD pour courir, souris pour viser, clic gauche pour tirer
 - Tes tirs laissent de l'eau à ta couleur au sol et aux murs pendant 8 s
@@ -47,7 +47,7 @@ Sur un réseau privé de confiance, lance npm run lan sur une seule machine. Tou
 - Galerie des effets, dont ceux à valider : https://gravipoulpe.vercel.app/atelier-vfx.html
 - Build web : `npm run build:web` → `dist-web/` (assets séparés et hachés, cache immuable). Le build hors ligne en un seul fichier reste `npm run build` → `dist/index.html`.
 - Modèles : les GLB Blender d'origine (atelier/blender, atelier/arsenal, src/models) ne sont jamais servis. `npm run models` en fait des copies compressées meshopt dans `src/models/web/` (32 Mo → 8 Mo) ; relancer après chaque export Blender.
-- Multijoueur en ligne : pair à pair WebRTC (PeerJS). Le premier joueur d'un salon relaie les autres ; s'il part, un autre reprend. Le serveur PeerJS public ne sert qu'à la mise en relation. Pas de serveur de jeu à payer. Le LAN (`npm run lan`) reste disponible.
+- En ligne : pair à pair WebRTC (PeerJS). Le premier joueur d'un salon relaie les autres ; s'il part, un autre reprend. Le serveur PeerJS public ne sert qu'à la mise en relation. Pas de serveur de jeu à payer. Le LAN (`npm run lan`) reste disponible.
 - Skins : tous libres pendant les essais ; `?skins=lock` active le déblocage par points.
 
 ## Skins d'armes

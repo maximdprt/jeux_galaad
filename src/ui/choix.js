@@ -10,9 +10,9 @@ import { STATS, weaponStat } from './stats.js';
 
 export const DIFF_LABELS = ['Facile', 'Normal', 'Difficile'];
 /** Rappel très court de la condition de victoire, à droite de chaque mode. */
-export const RULE_HINTS = ['3 vies chacun', 'premier à 100', '100 s au centre'];
+export const RULE_HINTS = ['3 vies chacun', 'premier à 100', '100 s au centre', 'un contre un, à 10'];
 /** Aplat de chaque poulpe : sa couleur, assez claire pour porter du texte marine. */
-const TINTS = ['#FF8A2B', '#4FDDB0', '#7FB0FF', '#C0A2FF', '#FF86A8'];
+export const TINTS = ['#FF8A2B', '#4FDDB0', '#7FB0FF', '#C0A2FF', '#FF86A8'];
 const SKIN_HOW = `+${POINTS.match} par match, +${POINTS.kill} par élimination, +${POINTS.win} si victoire. B à ${UNLOCK_AT[1]} pts, C à ${UNLOCK_AT[2]} pts`;
 
 /** Garde un nombre et son unité sur la même ligne. */
@@ -45,7 +45,7 @@ export class TechPicker {
     this.root = tpl(`<section class="gp-moves${compact ? ' gp-moves--compact' : ''}" aria-label="Ta technique">
   <div class="gp-moves__hero"><img alt="" data-ref="img"><div><p class="gp-moves__name" data-ref="name"></p><p class="gp-moves__trait" data-ref="trait"></p><p class="gp-moves__passive" data-ref="passive"></p></div></div>
   <p class="gp-moves__h"><kbd class="gp-key gp-moves__key" data-ref="key">E</kbd><span data-ref="title">Ta technique</span></p>
-  <div class="gp-moves__list" data-ref="list">${'<button type="button" class="gp-mcard" aria-pressed="false"><span class="gp-mcard__trace"></span><span class="gp-mcard__txt"><span class="gp-mcard__name"></span><span class="gp-mcard__desc"></span></span></button>'.repeat(2)}</div>
+  <div class="gp-moves__list" data-ref="list">${'<button type="button" class="gp-mcard" aria-pressed="false"><span class="gp-mcard__trace"></span><span class="gp-mcard__txt"><span class="gp-mcard__name"></span><span class="gp-mcard__desc"></span><span class="gp-mcard__temps"></span></span></button>'.repeat(2)}</div>
   <p class="gp-moves__all" data-ref="all"></p>
   ${compact ? '' : '<svg class="gp-moves__edge" viewBox="0 0 40 400" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H15C33 52 34 96 21 148S4 236 17 288 30 366 20 400H0Z"/></svg>'}
 </section>`);
@@ -70,6 +70,7 @@ export class TechPicker {
         b.children[0].innerHTML = traceSVG(m.id);
         b.children[1].children[0].textContent = m.name;
         b.children[1].children[1].textContent = unbreak(m.desc);
+        b.children[1].children[2].textContent = `Recharge ${String(m.cooldown).replace('.', ',')}\u00a0s`;
         b.title = m.desc;
       });
     }
@@ -155,7 +156,7 @@ export class OptionsForm {
   constructor({ compact = false, onChange = null } = {}) {
     const p = this.p = uid('o');
     this.onChange = onChange;
-    this.value = { mapIndex: 0, difficulty: 0, rule: 0 };
+    this.value = { mapIndex: 0, difficulty: 1, rule: 1 };
     const seg = (name, label, i, hint = '') => `<label class="gp-opt"><input class="gp-sr" type="radio" name="${p}-${name}" value="${i}"><span>${label}</span>${hint ? `<small>${hint}</small>` : ''}${name === 'diff' ? `<i class="gp-level" aria-hidden="true">${'<b></b>'.repeat(3)}</i>` : ''}</label>`;
     this.root = tpl(`<div class="gp-opts${compact ? ' gp-opts--compact' : ''}">
   <fieldset class="gp-fieldset gp-rule"><legend class="gp-label">Mode</legend><div class="gp-optlist" data-ref="rule">${RULES.map((l, i) => seg('rule', l, i, RULE_HINTS[i])).join('')}</div></fieldset>

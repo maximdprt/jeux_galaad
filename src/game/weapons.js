@@ -50,25 +50,25 @@ export const WEAPONS = [
   },
   { // corps à corps : un coup latéral, une seule cible, rien à distance. Portée totale depuis le pilote, murs compris.
     id: 'marteau', name: 'Marteau', kind: 'melee',
-    damage: 65, windup: .18, recover: .65, interval: .83, range: 1.5, arc: 1.05, inkCost: 0, reach: 1.5, speed: 1, life: 1, radius: .3,
+    damage: 78, windup: .18, recover: .65, interval: .83, range: 1.5, arc: 1.05, pace: 1.18, inkCost: 0, reach: 1.5, speed: 1, life: 1, radius: .3,
     recoil: .03, sound: 'tir-marteau',
   },
   { // fronde : une perle par tension, sans aide à la visée. La tension fait la vitesse, donc la portée.
     id: 'huitre', name: 'Huître', kind: 'sling',
-    speed: 64, speedMin: 15, straight: 17, brake: 1.4, free: 40, weak: .8, damage: 22, chargeDamage: 36, chargeTime: .85, interval: .75,
+    speed: 64, speedMin: 15, straight: 17, brake: 1.4, free: 40, weak: .8, damage: 28, chargeDamage: 50, chargeTime: .85, interval: .75,
     head: 1.75, inkCost: .03, chargeCost: .05, radius: .07, life: 3, reach: 34,
     recoil: .025, sound: 'tir-huitre',
   },
   { // lance-méduse : corps à corps. Une seule méduse, lente et lourde : on vise au-dessus. Le contact électrocute
     // un court instant (shock : secondes, ralentissement, dégâts et nombre de décharges).
     id: 'meduse', name: 'Méduse', kind: 'lob',
-    speed: 14.5, gravity: 1.05, lift: .16, damage: 24, interval: .74, inkCost: .062, radius: .4, life: 2.2, reach: 7,
-    shock: { time: .75, slow: .6, damage: 4, ticks: 3 },
+    speed: 14.5, gravity: 1.05, lift: .16, damage: 30, interval: .64, inkCost: .062, radius: .4, life: 2.2, reach: 7,
+    shock: { time: .75, slow: .6, damage: 5, ticks: 3 },
     recoil: .05, sound: 'tir-meduse',
   },
   { // seau : une grande arche d'eau qui passe par-dessus les obstacles ; la tête va loin, la queue retombe près
     id: 'nautile', name: 'Nautile', kind: 'lob',
-    speed: 14.5, gravity: .95, lift: .6, damage: 11, interval: .72, inkCost: .072, drops: 9, radius: .3, life: 2.4, reach: 12,
+    speed: 14.5, gravity: .95, lift: .6, damage: 16, interval: .72, inkCost: .072, drops: 9, radius: .3, life: 2.4, reach: 12,
     recoil: .05, sound: 'tir-nautile',
   },
 ];

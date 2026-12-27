@@ -40,7 +40,7 @@ En headless on peut tirer via `window.__game.qaInput = { fireHeld: true }` dans 
 2. Déplacement, saut, technique E : `player.x/y/h` changent ; `player.move` porte l'identifiant (`tornade`…) pendant la technique.
 3. Tir et pression : `player.pressure` baisse en tirant et remonte après 0,65 s de pause.
 4. Trois modes et victoire : `over` devient vrai, écran `results`.
-5. Skins d'armes : menu « Jouer contre des bots », rangée de skins sous les cartes ; `player.skin`.
+5. Skins d'armes : menu « Contre les bots », rangée de skins sous les cartes ; `player.skin`.
 
 ## Tests existants (doivent rester verts)
 `node --test qa/regles.test.mjs qa/arenes.test.mjs qa/mobilite.test.mjs` (sans navigateur), `node qa/mobilite.mjs` (gestes et techniques en jeu), `node qa/parties.mjs` (un match complet par mode), `node qa/arriere-plan.mjs` (P2P, onglet caché), `node qa/courts.mjs`, `node qa/crew.mjs`, `node qa/pvp.mjs`, `node qa/skins.mjs`, `node qa/lan.mjs`.

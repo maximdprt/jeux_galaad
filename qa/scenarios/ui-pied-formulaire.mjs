@@ -9,21 +9,22 @@ for(const view of ['desktop','portrait','paysage']){
     await p.evaluate(e=>window.__game.ui.showScreen(e),ecran);
     await p.waitForTimeout(500);
     // une arme avec skins (Rafale corail) pour que la rangée de skins existe
+    await p.evaluate(()=>window.__game.ui.tab('arme')); // grand écran : trois onglets
     await p.locator(`.gp-screen--${ecran} .gp-wcard`,{hasText:'Requin'}).click();
     await p.evaluate(e=>{const s=document.querySelector('.gp-screen--'+e);for(const x of [s,...s.querySelectorAll('*')])if(x.scrollTop)x.scrollTop=0;},ecran);
     await p.waitForTimeout(250);
     if(ecran==='solo')await shot(p,'p1-solo-'+view+'-haut');
     const res=await p.evaluate(async(ecran)=>{
       const S=document.querySelector('.gp-screen--'+ecran),out=[];
-      const foot=S.querySelector('.gp-foot');
-      const cibles={armes:'.gp-wpick__grid',skins:'.gp-skins',poulpe:'.gp-crew',mode:'.gp-rule',carte:'.gp-maps',difficulte:'.gp-opts > .gp-field'};
+      const foot=S.querySelector('.gp-foot'),onglet=n=>window.__game.ui.tab({armes:'arme',skins:'arme',poulpe:'poulpe'}[n]||'partie');
+      const cibles={armes:'.gp-wpick__grid',skins:'.gp-skins__row',poulpe:'.gp-crew',mode:'.gp-rule',carte:'.gp-maps',difficulte:'.gp-opts > .gp-field'};
       const pied=()=>{ if(!foot)return null; const pos=getComputedStyle(foot).position; return {pos,r:window.__vis(foot)}; };
       const f0=pied();
       // a) sans défiler : rien de visible sous le pied
-      for(const [n,sel] of Object.entries(cibles)){const e=S.querySelector(sel);if(!e){out.push(n+' introuvable');continue;}
+      for(const [n,sel] of Object.entries(cibles)){onglet(n);const e=S.querySelector(sel);if(!e){out.push(n+' introuvable');continue;}
         const v=window.__vis(e); if(f0&&f0.r&&window.__hit(v,f0.r,2))out.push(`sans défiler : « ${n} » [${v.t}..${v.b}] passe sous le pied [${f0.r.t}..${f0.r.b}] (position ${f0.pos})`);}
       // b) chaque cible amenée à l'écran : visible en entier (ou remplit la zone), jamais sous le pied
-      for(const [n,sel] of Object.entries(cibles)){const e=S.querySelector(sel);if(!e)continue;
+      for(const [n,sel] of Object.entries(cibles)){onglet(n);const e=S.querySelector(sel);if(!e)continue;
         for(const block of ['end','start']){
           e.scrollIntoView({block,behavior:'instant'}); await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
           const f=pied(),v=window.__vis(e),r=e.getBoundingClientRect();

@@ -1,5 +1,8 @@
-export const RULES=['Survie','Élimination','Capture'];
-export const GOALS=['Trois vies par joueur. Élimine toute l’équipe adverse.','La première équipe à 100 éliminations gagne.','Tiens le cercle central pendant 100 s cumulées.'];
+export const RULES=['Survie','Élimination','Capture','Duel'];
+export const GOALS=['Trois vies par joueur. Élimine toute l’équipe adverse.','La première équipe à 100 éliminations gagne.','Tiens le cercle central pendant 100 s cumulées.','Un contre un. Le premier à 10 éliminations gagne.'];
+export const DUEL=3;
+/** Score qui donne la victoire. */
+export const BUT=[0,100,100,10];
 export const RADIUS=5.8;
 export function out(c,rule){return rule===0&&c.deaths>=3}
 export class PvP{
@@ -28,7 +31,7 @@ export class PvP{
   }
   winner(){
     const [a,b]=this.score;
-    const over=this.rule===0?Math.min(a,b)<=0:Math.max(a,b)>=100;
+    const over=this.rule===0?Math.min(a,b)<=0:Math.max(a,b)>=BUT[this.rule];
     return !over?null:a===b?0:a>b?1:2;
   }
 }

@@ -47,7 +47,7 @@ export const TUNE = {
   maxHealth: 100,
   regenDelay: 2.5,
   regenRate: 18,
-  respawnTime: 3,
+  respawnTime: 2.6,
   spawnProtect: 2,
   // match
   matchTime: 180,

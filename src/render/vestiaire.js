@@ -155,6 +155,7 @@ export class Vestiaire {
 
   /** La caméra prend du champ pendant une technique, pour qu'on voie tout l'effet. */
   _recule() {
+    if (!this.cadre) return; // toile encore sans taille : onglet caché
     const { y, d } = this.cadre, k = (this.recul || 0), e = k * k * (3 - 2 * k), D = d * (1 + .85 * e), h = y + .32 * e;
     this.camera.position.set(0, h + D * (.13 + .1 * e), -D); this.camera.lookAt(0, h, 0);
   }

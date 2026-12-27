@@ -40,7 +40,7 @@ await p.evaluate(()=>{
  }
 });
 await p.reload();await stop();
-await p.getByText('Jouer contre des bots',{exact:true}).first().click();
+await p.getByText('Contre les bots',{exact:true}).first().click();
 for(const id of [5,0,10,1,2,11,12,13,14]){
  for(let n=0;n<3;n++){
  await p.evaluate(([id,n])=>{

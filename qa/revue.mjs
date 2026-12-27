@@ -13,7 +13,7 @@ await p.waitForFunction(()=>window.__game&&__game.ui&&__game.ui.currentScreen===
 const save=(n,d)=>fs.writeFileSync(`${out}/${n}.jpg`,Buffer.from(d.split(',')[1],'base64'));
 if(want.includes('menu')){
   await p.waitForTimeout(1500);await p.screenshot({path:`${out}/menu-titre.jpg`,quality:85,type:'jpeg'});
-  await p.getByText('Jouer contre des bots',{exact:true}).first().click();await p.waitForTimeout(1500);
+  await p.getByText('Contre les bots',{exact:true}).first().click();await p.waitForTimeout(1500);
   await p.screenshot({path:`${out}/menu-solo.jpg`,quality:85,type:'jpeg'});
 }
 // helper : cam(pos,look) rend le monde sans l'arme FPS

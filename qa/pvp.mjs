@@ -9,7 +9,7 @@ try{
  p.on('pageerror',e=>errors.push(e.message));
  await p.goto(new URL('../dist/index.html?qa',import.meta.url).href);
  await p.waitForFunction(()=>window.__game);
- await p.getByText('Jouer contre des bots',{exact:true}).first().click();
+ await p.getByText('Contre les bots',{exact:true}).first().click();
  await p.locator('.gp-screen--solo .gp-rule label').nth(2).click();
  await shot(p,tmpdir()+'/pvp-menu.jpg');
  await p.getByText("C'est parti",{exact:true}).first().click();

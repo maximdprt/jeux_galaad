@@ -15,9 +15,9 @@ await p.goto(new URL('../dist/index.html?qa&skins=lock',import.meta.url).href);
 await p.waitForFunction(()=>window.__game);
 await p.evaluate(()=>localStorage.removeItem('gravipoulpe.skins.v1'));
 await p.reload();await p.waitForFunction(()=>window.__game);
-await p.getByText('Jouer contre des bots',{exact:true}).first().click();
+await p.getByText('Contre les bots',{exact:true}).first().click();
 // Requin = Rafale corail (type 5)
-await p.locator('.gp-screen--solo .gp-wcard',{hasText:'Requin'}).click();
+await p.evaluate(()=>__game.ui.tab('arme'));await p.locator('.gp-screen--solo .gp-wcard',{hasText:'Requin'}).click();
 await p.waitForTimeout(400);
 const locked=await p.locator('.gp-screen--solo .gp-skin.is-locked').count();
 assert.equal(locked,2,'B et C verrouillés au départ');
@@ -44,8 +44,8 @@ assert.equal(stored.points[5],60);
 // equip B from the menu
 await p.evaluate(()=>{__game._enterTitle?.();});
 await p.goto(new URL('../dist/index.html?qa&skins=lock',import.meta.url).href);await p.waitForFunction(()=>window.__game);
-await p.getByText('Jouer contre des bots',{exact:true}).first().click();
-await p.locator('.gp-screen--solo .gp-wcard',{hasText:'Requin'}).click();
+await p.getByText('Contre les bots',{exact:true}).first().click();
+await p.evaluate(()=>__game.ui.tab('arme'));await p.locator('.gp-screen--solo .gp-wcard',{hasText:'Requin'}).click();
 await p.locator('.gp-screen--solo .gp-skin[data-skin="1"]').click();
 await p.waitForTimeout(300);
 assert.equal(await p.locator('.gp-screen--solo .gp-skin.is-on').getAttribute('data-skin'),'1');

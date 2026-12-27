@@ -8,11 +8,13 @@ try{
     cadre:getComputedStyle(e.matches('.gp-sr')?e.closest('label'):e).outlineStyle}});
   // Tab depuis le début de l'écran jusqu'à la condition ; chaque arrêt doit montrer le focus
   const jusqua=async(test,nom)=>{for(let i=0;i<40;i++){await p.keyboard.press('Tab');const a=await actif();if(a.corps)continue;if(a.cadre!=='solid')bugs.push(`focus invisible sur « ${a.t} »`);if(test(a))return;}bugs.push('inatteignable au clavier : '+nom);};
-  await jusqua(a=>a.t==='Jouer contre des bots','Jouer');await p.keyboard.press('Enter');
+  await jusqua(a=>a.t.startsWith('Contre les bots'),'Jouer');await p.keyboard.press('Enter');
   await p.waitForFunction(()=>__game.ui.currentScreen==='solo');await p.waitForTimeout(300);
   await p.evaluate(()=>document.querySelector('.gp-screen--solo .gp-back').focus());
+  await jusqua(a=>a.t==='Poulpe'&&!a.hero,'onglet Poulpe');await p.keyboard.press('Enter');
   await jusqua(a=>a.hero==='1','Perle');await p.keyboard.press('Enter');
   await jusqua(a=>a.move==='1','seconde technique');await p.keyboard.press('Enter');
+  await p.evaluate(()=>document.querySelector('.gp-screen--solo .gp-back').focus());await jusqua(a=>a.t==='Arme'&&!a.arme,'onglet Arme');await p.keyboard.press('Enter');
   await jusqua(a=>!!a.arme,'armes');await p.keyboard.press('ArrowRight');
   const arme=(await actif()).arme;
   const choix=await p.evaluate(()=>({hero:__game.ui.hero,techs:__game.settings.techs,stock:JSON.parse(localStorage.getItem('gravipoulpe.settings.v1')||'{}').techs}));

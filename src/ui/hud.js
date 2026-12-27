@@ -49,13 +49,13 @@ const HTML = `<div class="gp-hud">
   <div class="gp-top">
     <div class="gp-teams">
       <div class="gp-side gp-side--my">
-        <div class="gp-squad gp-squad--my" data-ref="squadMy" role="img" aria-label="Ton équipe">${'<span class="gp-mate"></span>'.repeat(TEAM_SIZE)}</div>
+        <div class="gp-squad gp-squad--my" data-ref="squadMy" role="img" aria-label="Ton équipe">${'<span class="gp-mate"><img alt=""></span>'.repeat(TEAM_SIZE)}</div>
         <b class="gp-score" data-ref="scoreMy">0</b>
       </div>
       <div class="gp-mode"><span class="gp-mode__name" data-ref="mode"></span><span class="gp-mode__sub" data-ref="sub" data-zone="none"></span></div>
       <div class="gp-side gp-side--en">
         <b class="gp-score" data-ref="scoreEn">0</b>
-        <div class="gp-squad gp-squad--en" data-ref="squadEn" role="img" aria-label="Équipe adverse">${'<span class="gp-mate"></span>'.repeat(TEAM_SIZE)}</div>
+        <div class="gp-squad gp-squad--en" data-ref="squadEn" role="img" aria-label="Équipe adverse">${'<span class="gp-mate"><img alt=""></span>'.repeat(TEAM_SIZE)}</div>
       </div>
     </div>
   </div>
@@ -68,6 +68,7 @@ const HTML = `<div class="gp-hud">
   <div class="gp-center">
     <div class="gp-dmg" data-ref="dmg">${'<svg class="gp-dmg__arc" viewBox="-100 -100 200 200" aria-hidden="true"><path d="M-40 -85.5A94.4 94.4 0 0 1 40 -85.5"/><path d="M-40 -85.5A94.4 94.4 0 0 1 40 -85.5"/></svg>'.repeat(6)}</div>
     <div class="gp-charge" data-ref="charge">${ringHTML()}</div>
+    <svg class="gp-arc" data-ref="arc" viewBox="-60 -60 120 120" aria-hidden="true"><path d="M-38 26A46 46 0 0 0 38 26"/><path data-ref="arcEau" pathLength="100" d="M-38 26A46 46 0 0 0 38 26"/></svg>
     <div class="gp-xh" data-ref="xh"><i class="gp-xh__l" style="--r:0deg"></i><i class="gp-xh__l" style="--r:90deg"></i><i class="gp-xh__l" style="--r:180deg"></i><i class="gp-xh__l" style="--r:270deg"></i><i class="gp-xh__dot"></i></div>
     <div class="gp-grap" data-ref="grap" data-state="none"></div>
     <div class="gp-hit" data-ref="hit"><i style="--r:45deg"></i><i style="--r:135deg"></i><i style="--r:225deg"></i><i style="--r:315deg"></i></div>
@@ -98,9 +99,9 @@ const HTML = `<div class="gp-hud">
 
   <div class="gp-kit">
     <div class="gp-move" data-ref="move">
-      <div class="gp-move__disc">${ringHTML()}<span class="gp-move__ic" data-ref="moveIc"></span></div>
+      <div class="gp-move__disc">${ringHTML()}<span class="gp-move__cuve"><i data-ref="cuve"><svg viewBox="0 0 240 120" aria-hidden="true"><path d="M0 8q15-9 30 0t30 0 30 0 30 0 30 0 30 0 30 0 30 0v112H0z"/></svg></i></span><span class="gp-move__ic" data-ref="moveIc"></span></div>
       <div class="gp-move__pips" data-ref="pips"><i></i><i></i><i></i></div>
-      <kbd class="gp-key gp-move__key" data-k="tech"></kbd>
+      <p class="gp-move__nom"><kbd class="gp-key gp-move__key" data-k="tech"></kbd><span data-ref="moveNom"></span></p>
     </div>
     <div class="gp-tank" data-ref="tank">
       <div class="gp-tank__top"><span data-ref="wpnName"></span><img data-ref="wpnImg" alt=""></div>
@@ -140,7 +141,7 @@ export class Hud {
     this.numAnims = [];
     this.numIdx = 0;
     this.anims = Object.create(null); // une animation en cours par élément éphémère
-    this.heads = [r.squadMy, r.squadEn].map((s) => [...s.children].map((e) => ({ e, k: -2, n: null })));
+    this.heads = [r.squadMy, r.squadEn].map((s) => [...s.children].map((e) => ({ e, img: e.firstElementChild, k: -2, n: null, h: null })));
     this.pips = [...r.pips.children];
     this.moveRing = ringParts(r.move);
     this.chargeRing = ringParts(r.charge);
@@ -257,9 +258,9 @@ export class Hud {
       r.wpnImg.src = weaponArt(wi, this.ui.skinOf(wi));
     }
     const water = Math.round(clamp01(s.pressure ?? 1) * 200);
-    if (water !== c.water) { c.water = water; r.level.style.transform = 'translateX(' + (water / 2 - 100) + '%)'; }
+    if (water !== c.water) { c.water = water; r.level.style.transform = 'translateX(' + (water / 2 - 100) + '%)'; r.arcEau.style.strokeDashoffset = 100 - water / 2; this._flag('plein', water >= 200, 'is-plein'); }
     const dry = !!(s.pressureLow);
-    if (dry !== c.dry) { c.dry = dry; r.tank.classList.toggle('is-dry', dry); r.tankLab.textContent = dry ? 'Pression basse' : 'Pression d’eau'; }
+    if (dry !== c.dry) { c.dry = dry; r.tank.classList.toggle('is-dry', dry); r.arc.classList.toggle('is-dry', dry); r.tankLab.textContent = dry ? 'Pression basse' : 'Pression d’eau'; }
 
     this._water(s);
     this._move(s, hero);
@@ -299,14 +300,16 @@ export class Hud {
     if (a !== c.a) { c.a = a; r.scoreMy.textContent = a; }
     if (b !== c.b) { c.b = b; r.scoreEn.textContent = b; }
     const rule = s.range ? -1 : p.rule;
-    const detail = rule === -1 ? s.rangeHits | 0 : rule === 0 ? s.lives | 0 : rule === 1 ? 0 : s.aboveZone ? 9 : p.zone | 0;
+    const detail = rule === -1 ? s.rangeHits | 0 : rule === 0 ? s.lives | 0 : rule === 1 || rule === 3 ? 0 : s.aboveZone ? 9 : p.zone | 0;
     if (rule === c.rule && detail === c.detail && myTeam === c.modeTeam) return;
+    this.root.classList.toggle('is-duel', rule === 3);
     c.rule = rule; c.detail = detail; c.modeTeam = myTeam;
     r.mode.textContent = rule === -1 ? 'Stand de tir' : RULES[rule];
     let zone = 'none', sub;
     if (rule === -1) sub = detail + (detail > 1 ? ' touches' : ' touche');
     else if (rule === 0) sub = detail > 1 ? detail + ' vies' : detail === 1 ? 'dernière vie' : 'éliminé';
     else if (rule === 1) sub = 'premier à 100';
+    else if (rule === 3) sub = 'premier à 10';
     else if (detail === 9) { sub = 'Descends pour capturer'; zone = 'free'; }
     else if (detail === 3) { sub = 'Zone contestée'; zone = 'both'; }
     else if (!detail) { sub = 'Zone libre'; zone = 'free'; }
@@ -337,7 +340,7 @@ export class Hud {
     if (id !== c.mId) {
       c.mId = id;
       r.moveIc.innerHTML = traceSVG(id);
-      r.move.title = m.name || def.name;
+      r.move.title = r.moveNom.textContent = m.name || def.name;
     }
     const max = Math.min(3, m.max || 1);
     const n = Math.min(max, m.charges | 0);
@@ -347,7 +350,9 @@ export class Hud {
       for (let i = 0; i < 3; i++) { const cl = this.pips[i].classList; cl.toggle('is-on', i < n); cl.toggle('is-off', i >= max); }
       r.move.classList.toggle('is-empty', n === 0);
     }
-    setRing(this.moveRing, n >= max ? 1 : 1 - m.cd / (m.cdMax || 1));
+    const plein = n >= max ? 1 : 1 - m.cd / (m.cdMax || 1), haut = Math.round((1 - plein) * 200);
+    if (haut !== c.cuve) { c.cuve = haut; r.cuve.style.transform = 'translateY(' + haut / 2 + '%)'; }
+    setRing(this.moveRing, plein);
   }
 
   _flag(key, v, cls) {
@@ -367,6 +372,8 @@ export class Hud {
         cl.toggle('is-dead', k >= 0 && !(k & 1));
         cl.toggle('is-me', k >= 0 && !!(k & 2));
       }
+      const face = m ? m.hero ?? 0 : null;
+      if (face !== h.h) { h.h = face; if (face != null) h.img.src = heroArt(face); }
       const n = m ? m.name : null;
       if (n !== h.n) { h.n = n; h.e.title = n ? cleanName(n, 18) : ''; }
     }

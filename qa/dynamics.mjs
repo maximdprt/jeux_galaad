@@ -9,7 +9,7 @@ try{
  p.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,200))});
  await p.goto(new URL('../dist/index.html?qa&rtx',import.meta.url).href);
  await p.waitForFunction(()=>window.__game);
- await p.getByText('Jouer contre des bots',{exact:true}).first().click();
+ await p.getByText('Contre les bots',{exact:true}).first().click();
  await p.getByRole('button',{name:'Stand de tir'}).click();
  await p.waitForTimeout(1000);
  await shot(p,'qa/runs/Stand.jpg');
