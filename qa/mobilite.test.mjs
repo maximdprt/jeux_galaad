@@ -1,4 +1,4 @@
-// Mobilité sur les vraies collisions des trois arènes, sans navigateur : eau d'équipe, surf, plongée, ascension,
+// Mobilité sur les vraies collisions des trois arènes, sans navigateur : eau d'équipe, surf, nuage d'encre, ascension,
 // balancier et les huit techniques E. Les valeurs attendues viennent du brief Gravipoulpe — Mobilité.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -63,22 +63,16 @@ test('surf : 0,25 s de grâce en sortant de l’eau',()=>{
   near(out,.25,.03,'grâce');
 });
 
-test('plongée : silhouette basse, sortie au tir, C avant Maj, flaque séchée',()=>{
-  const a=fresh();line(a,-3,34,16,1,1.3);const b=body(a,-3,H,33);
-  assert.ok(names(run(b,{diveHeld:true,surfHeld:true},10)).includes('dive'));
-  assert.ok(b.dive&&!b.surf);assert.equal(b.radius,.3);near(b.pos.y,.3,.02,'hauteur');
-  run(b,{diveHeld:true,moveY:1},50);near(pace(b),TUNE.runSpeed*1.2,.15,'allure');
-  assert.ok(names(run(b,{diveHeld:true,fireHeld:true},3)).includes('emerge'));assert.equal(b.radius,H);
-  run(b,{diveHeld:true},20);assert.ok(b.dive);run(b,{diveHeld:true},120*9);assert.ok(!b.dive,'émerge quand la flaque a séché');near(b.pos.y,H,.03,'debout');
-  fresh();const c=body(a,-3,H,33);run(c,{diveHeld:true},10);assert.ok(!c.dive,'à sec');
-});
-
-test('plongée sous un obstacle bas : reste au ras du sol jusqu’au dégagement, même flaque expirée',()=>{
-  const a=make(MAPS[0]);a.volumes.add({x:-3,z:29,w:6,d:2,top:1.3,bottom:.75});line(a,-3,34,24,1,1.3);
-  const b=body(a,-3,H,32);run(b,{diveHeld:true},10);let n=0;while(b.pos.z>29&&n++<200)run(b,{diveHeld:true,moveY:1});
-  run(b,{},30);assert.ok(b.dive,'coincé debout sous la barre');run(b,{},120*9);assert.ok(b.dive&&b.under===0);
-  n=0;while(b.pos.z>26&&n++<400)run(b,{moveY:1});assert.ok(!b.dive&&b.radius===H,'émerge une fois dehors');
-  const c=body(a,-3,H,32);c.arena.wet.clear();n=0;while(n++<120)run(c,{moveY:1});assert.ok(c.pos.z>30,'debout, la barre arrête');
+test('nuage d’encre : file 7 m en arrière du regard, partout, une charge en 9 s',()=>{
+  const a=fresh(),b=body(a,-3,H,26);const z=b.pos.z;
+  const ev=names(run(b,{encrePressed:true},1));assert.ok(ev.includes('move'));assert.equal(b.geste.id,'encre');
+  run(b,{},60);near(b.pos.z-z,7.6,1.4,'recul');assert.ok(Math.abs(b.pos.x+3)<.05);assert.equal(b.nuage.charges,0);
+  const p=b.pos.z;run(b,{encrePressed:true},1);run(b,{},20);assert.ok(b.geste.id===null&&b.pos.z-p<2,'pas de seconde charge');
+  run(b,{},120*9);assert.equal(b.nuage.charges,1,'rechargé');
+  // en l'air, et incliné par les touches de côté
+  const c=body(a,-3,H,26);run(c,{jumpPressed:true,jumpHeld:true},20);run(c,{encrePressed:true,moveX:1},1);run(c,{moveX:1},30);assert.ok(c.pos.x>-1&&c.pos.z>28,'diagonale '+c.pos.toArray());
+  // jamais en même temps qu'une autre capacité
+  const d=body(a,-3,H,26);run(d,{atoutPressed:true,encrePressed:true},2);assert.ok([d.atout.active,d.nuage.active].filter(Boolean).length<=1);
 });
 
 test('ascension : Espace tenu sur un mur mouillé allié, rebord franchi, rien à sec ni sur l’eau adverse',()=>{
@@ -176,23 +170,23 @@ test('4500 parties de cache-cache au hasard : aucun mur, sol ou plafond travers�
       // tout est mouillé autour, murs compris : chaque geste a sa chance
       for(let i=0;i<4;i++)a.wet.stamp(1,new V(p.x+fwd.x*i*1.5,Math.max(0,p.y-H+i*.7),p.z+fwd.z*i*1.5),UP,1.6);
       const tunnel=h===1&&v===1;if(tunnel){look.copy(fwd).setY(-.2).normalize();for(let i=0;i<9;i++)a.wet.stamp(1,new V(p.x+fwd.x*i,p.y-H,p.z+fwd.z*i),UP,1.3)}
-      const o={fwd,look,moveX:rnd()*2-1,moveY:rnd()*1.4-.4,surfHeld:(k>>3)%3===0,diveHeld:(k>>3)%3===1&&!tunnel,techHeld:true,jumpHeld:(k>>3)%2===0,grappleHeld:true};
+      const o={fwd,look,moveX:rnd()*2-1,moveY:rnd()*1.4-.4,surfHeld:(k>>3)%3===0,techHeld:true,jumpHeld:(k>>3)%2===0,grappleHeld:true};
       for(let i=0;i<130;i++){
-        old.copy(b.pos);const was=b.dive;
-        const ev=run(b,{...o,diveHeld:o.diveHeld&&i<70,techPressed:i===10||i===45,jumpPressed:!tunnel&&i===30||i===60,grapplePressed:i===75});
-        let jump=was!==b.dive;for(const e of ev){if(e.type==='move'){used[e.id]=(used[e.id]||0)+1;if(e.id==='tunnel'&&e.phase)jump=true}else used[e.type]=(used[e.type]||0)+1}
+        old.copy(b.pos);
+        const ev=run(b,{...o,encrePressed:(k>>3)%3===1&&!tunnel&&i===2,techPressed:i===10||i===45,jumpPressed:!tunnel&&i===30||i===60,grapplePressed:i===75});
+        let jump=false;for(const e of ev){if(e.type==='move'){used[e.id]=(used[e.id]||0)+1;if(e.id==='tunnel'&&e.phase)jump=true}else used[e.type]=(used[e.type]||0)+1}
         if(Math.abs(b.pos.x)>HALF_X||Math.abs(b.pos.z)>HALF_Z||b.pos.y<b.radius-.05)crossed.push(['hors limites',h,v,b.pos.toArray()]);
         const l=dir.subVectors(b.pos,old).length();
-        if(!jump&&l>1e-4&&a.raycast(old,dir.multiplyScalar(1/l),l))crossed.push([a.map.name,h,v,b.dive,b.climb,old.toArray().map(x=>+x.toFixed(2)),b.pos.toArray().map(x=>+x.toFixed(2))]);
+        if(!jump&&l>1e-4&&a.raycast(old,dir.multiplyScalar(1/l),l))crossed.push([a.map.name,h,v,b.climb,old.toArray().map(x=>+x.toFixed(2)),b.pos.toArray().map(x=>+x.toFixed(2))]);
       }
     }
   }
   for(const t of TECHS.flat())assert.ok(used[t.id]>5,t.id+' '+JSON.stringify(used));
-  for(const t of ['dive','emerge','surf','climb','vault','grappleAttach','grappleRelease'])assert.ok(used[t]>5,t+' '+JSON.stringify(used));
+  for(const t of ['encre','surf','climb','vault','grappleAttach','grappleRelease'])assert.ok(used[t]>5,t+' '+JSON.stringify(used));
   assert.deepEqual(crossed.slice(0,5),[],crossed.length+' traversées');
 });
 
 test('touches : positions physiques, remappage sûr',()=>{
-  assert.deepEqual(cleanKeys(null),DEFAULT_KEYS);assert.equal(cleanKeys({dive:'KeyX'}).dive,'KeyX');
-  assert.deepEqual(cleanKeys({dive:'KeyW'}),DEFAULT_KEYS);assert.deepEqual(cleanKeys({dive:'KeyE'}),DEFAULT_KEYS,'doublon refusé');
+  assert.deepEqual(cleanKeys(null),DEFAULT_KEYS);assert.equal(cleanKeys({encre:'KeyX'}).encre,'KeyX');
+  assert.deepEqual(cleanKeys({encre:'KeyW'}),DEFAULT_KEYS);assert.deepEqual(cleanKeys({encre:'KeyE'}),DEFAULT_KEYS,'doublon refusé');assert.equal(cleanKeys({dive:'KeyX'}).encre,'KeyX','ancien réglage repris');
 });

@@ -31,7 +31,7 @@ export class BotBrain {
     this.skill = difficulty;
     this.input = {
       moveX: 0, moveY: 1, look: new V(0, 0, -1), fwd: new V(0, 0, -1), fireHeld: false, jumpPressed: false, jumpHeld: true,
-      techPressed: false, techHeld: false, atoutPressed: false, atoutHeld: false, surfHeld: false, diveHeld: false, grapplePressed: false, grappleHeld: false,
+      techPressed: false, techHeld: false, atoutPressed: false, atoutHeld: false, surfHeld: false, encrePressed: false, grapplePressed: false, grappleHeld: false,
     };
     this.reset();
   }
@@ -50,7 +50,6 @@ export class BotBrain {
     this.techCd = 1 + Math.random() * 2;
     this.atoutCd = 1.5 + Math.random() * 2.5;
     this.tete = false; // vise-t-il la tête de cette cible ?
-    this.soak = 0; // s de plongée restantes pour refaire le plein
     this.dodge = false;
     this.anchor = null; // position au dernier contrôle de blocage
     this.stuckT = 0;
@@ -96,7 +95,7 @@ export class BotBrain {
       if (o.team === c.team || !o.alive || o.protectT > 0) continue;
       const d = p.distanceTo(o.renderPos);
       if (d >= dist) continue;
-      if (o.body.dive && o.id !== this.targetId && d > (o.body.vel.lengthSq() > 9 ? 9 : 4)) continue; // plongé : seul son sillage le trahit
+      if (d > 1.6 && g.atouts?.voile(c.eye, o.renderPos, c.team)) continue; // derrière un nuage d'encre adverse : perdu de vue
       // on entend de près et un signal d'équipe attire l'attention dans le dos
       if (d > 2.8 && !marker && o.id !== this.targetId && o.id !== this.alert
         && c.look.dot(_to.subVectors(o.renderPos, p)) < d * -.22) continue;
@@ -251,7 +250,7 @@ export class BotBrain {
   /** Route haute : s'accroche au plus proche anneau visible au-dessus. */
   _hook(aim) {
     const { c, g, input } = this, grapple = c.body.grapple;
-    if (grapple.cooldown || grapple.state !== 'idle' || c.move.id || c.body.dive) return;
+    if (grapple.cooldown || grapple.state !== 'idle' || c.move.id) return;
     let best = 18;
     for (const { pos } of g.arena.anchors) {
       const d = c.eye.distanceTo(pos);
@@ -263,14 +262,13 @@ export class BotBrain {
     }
   }
 
-  /** Eau d'équipe : surf pour se déplacer, plongée pour refaire le plein à l'abri, ascension d'un mur mouillé. */
+  /** Eau d'équipe : surf pour se déplacer et refaire le plein, ascension d'un mur mouillé. */
   _water(enemy, dist, blocked, dt) {
     const { c, input } = this, body = c.body;
-    this.soak = Math.max(0, this.soak - dt);
-    if (body.under === c.team && (this.empty || c.pressure < .45) && (!enemy || dist > 12)) this.soak = .5;
-    input.diveHeld = this.soak > 0 && c.pressure < .95 && !input.fireHeld;
-    if (input.diveHeld) input.jumpPressed = false;
-    input.surfHeld = !input.diveHeld && (!enemy || dist > (WEAPONS[c.weaponType].kind === 'melee' ? 2.5 : 7));
+    input.surfHeld = (!enemy || dist > (WEAPONS[c.weaponType].kind === 'melee' ? 2.5 : 7) || this.empty);
+    // blessé et serré de près : il lâche son encre et décroche
+    input.encrePressed = !!enemy && dist < 11 && body.nuage.charges > 0 && !body.occupe && !(c.shockT > 0)
+      && c.health < [30, 45, 55][this.skill] && this.lockTime > .15 && Math.random() < dt * [1, 3, 6][this.skill];
     // un mur mouillé devant soi : Espace, déjà tenu, suffit ; le corps y monte tout seul
     if (body.climb) input.moveY = 1;
   }
@@ -281,7 +279,7 @@ export class BotBrain {
     input.atoutPressed = false; input.atoutHeld = false;
     this.atoutCd -= dt;
     if (a.active) { input.atoutHeld = id === 'plane'; if (id === 'roulade' || id === 'ruee') input.fireHeld = input.fireHeld && id === 'ruee'; return; }
-    if (!a.charges || body.mover.active || body.dive || this.atoutCd > 0 || c.shockT > 0) return;
+    if (!a.charges || body.mover.active || body.nuage.active || this.atoutCd > 0 || c.shockT > 0) return;
     const vise = enemy && this.lockTime > REACTION[skill];
     let go = false;
     if (id === 'roulade') { // esquive de côté, ou relance de la poursuite
@@ -318,7 +316,7 @@ export class BotBrain {
       if (id === 'rebond') input.jumpPressed = c.move.t > .34 + .1 * (2 - skill) && c.move.t < .7;
       return;
     }
-    if (!c.moveCharges || body.dive || this.techCd > 0) return;
+    if (!c.moveCharges || body.nuage.active || this.techCd > 0) return;
     let foes = 0, mates = 0;
     for (const o of g.combatants) {
       if (o === c || !o.alive) continue;

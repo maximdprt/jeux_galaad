@@ -1,4 +1,4 @@
-import { ATOUTS, TECHS } from '../game/moves.js';
+import { ATOUTS, ENCRE, TECHS } from '../game/moves.js';
 
 /** Tracés des techniques (viewBox 92×64) : [chemin, x, y du départ]. */
 const TRACES = {
@@ -18,10 +18,11 @@ const TRACES = {
   ruee: ['M8 22h30M16 34h26M8 46h30M50 14l24 20l-24 20', 50, 34],
   portail: ['M16 14a20 7 0 1 0 .1 0M26 20v14M76 40a20 7 0 1 0 .1 0M40 30c14 -2 24 2 32 14M74 34l0 12l-12 -3', 26, 12],
   bouclier: ['M46 8c14 8 22 8 30 8c0 22 -8 34 -30 42C24 50 16 38 16 16c8 0 16 0 30 -8zM34 32l9 9l16 -17', 46, 58],
+  encre: ['M54 50a11 11 0 0 1 -3 -21a15 15 0 0 1 28 -5a13 13 0 0 1 2 26zM40 20l-14 12l14 12M26 32h16', 14, 32],
   jet: ['M8 32h58M8 20h34M8 44h34M62 18l18 14l-18 14', 10, 32],
   ventouses: ['M12 12h68M28 12v14M46 12v26M64 12v14', 46, 46],
 };
-export const TECH_IDS = [...TECHS.flat(), ...Object.values(ATOUTS)].map((t) => t.id);
+export const TECH_IDS = [...TECHS.flat(), ...Object.values(ATOUTS), ENCRE].map((t) => t.id);
 
 export function traceSVG(id) {
   const [d, x, y] = TRACES[id] || TRACES.demitour;

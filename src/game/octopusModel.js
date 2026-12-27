@@ -269,7 +269,7 @@ export class OctopusModel {
     const s = this.state;
     s.grounded = !!state.grounded;
     s.weapon = this.weaponByType[this.weaponIndex];
-    if (s.weapon) s.weapon.visible = state.glide !== 'dive';
+    if (s.weapon) s.weapon.visible = true;
     s.type = this.weaponIndex;
     s.move = state.move || null;
     s.glide = state.glide || null;
@@ -291,7 +291,7 @@ export class OctopusModel {
         this.flashed = this.flash > 0;
       }
     }
-    this.teamRing.visible = s.grounded && s.glide !== 'dive';
+    this.teamRing.visible = s.grounded;
     this.teamRing.position.y = s.groundY + .06;
     this._updateBubble(dt, !!state.protect);
     this.tagHolder.position.copy(this.upS).multiplyScalar(1.2);

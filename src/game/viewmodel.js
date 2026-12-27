@@ -234,7 +234,7 @@ export class Viewmodel {
   }
 
   /**
-   * @param s { lookDX, lookDY, speed 0..1, grounded, landed, dead, pressure 0..1 (sinon inkFrac), aiming, move, low 0..1 (plongée, ascension) }
+   * @param s { lookDX, lookDY, speed 0..1, grounded, landed, dead, pressure 0..1 (sinon inkFrac), aiming, move, low 0..1 (ascension) }
    */
   update(dt, s) {
     dt = dt > .05 ? .05 : dt > 0 ? dt : 0;

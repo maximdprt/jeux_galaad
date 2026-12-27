@@ -4,6 +4,7 @@ import { Sprites } from './sprites.js';
 import { Eau, NAPPE } from './eau.js';
 import { SHOT_TINT } from './palette.js';
 import { Arche } from './arche.js';
+import { Nuages } from './nuage.js';
 import { BLANC, Encre, rgb } from './encre.js';
 import { ELIMINATIONS } from './eliminations.js';
 import { TECHNIQUES } from './techniques.js';
@@ -53,6 +54,7 @@ export class FX {
     this.water = new Water(scene);
     this.sprites = new Sprites(scene);
     this.eau = new Eau(scene);
+    this.nuage = new Nuages(scene);
     this.encre = new Encre(scene, this);
     this.arche = new Arche(scene);
     this.marks = [];
@@ -76,6 +78,7 @@ export class FX {
   /** Force un premier dessin de chaque lot pendant le préchargement (hors écran). */
   prime(on) {
     this.eau.prime(on);
+    this.nuage.prime(on);
     for (const b of this.water.batches) {
       b.count = 0;
       if (on) b.put(0, 0, 0, 0, 0, 1, 1e-4, 1e-4, 1e-4, 1, 1, 1);
@@ -250,29 +253,12 @@ export class FX {
     for (let i = 0; i < 26; i++) this._bead(p.x + (rnd() - .5) * 1.2, p.y + .05, p.z + (rnd() - .5) * 1.2, (rnd() - .5) * .8, 1.4 + rnd() * 2.6, (rnd() - .5) * .8, .3 + rnd() * .5, .04 + rnd() * .08, 2, i % 3 ? WATER : FOAM, i % 3 ? 0 : 1);
   }
 
-  /** Gestes communs : gerbe du surf, dôme et rides de la plongée, éclaboussures de l'ascension. */
+  /** Gestes communs : gerbe du surf, éclaboussures de l'ascension. */
   glide(c, pos, dt, arena) {
     this.arena = arena;
     const b = c.body, v = b.vel, flat = Math.hypot(v.x, v.z);
     c.sprayT = (c.sprayT || 0) - dt;
-    if (c.plonge && !b.dive) { // émergence : quelques gouttes
-      c.plonge = false; const c3 = rgb(c.color);
-      if (c.alive !== false) for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; this._bead(pos.x + Math.cos(a) * .45, pos.y - .3, pos.z + Math.sin(a) * .45, Math.cos(a) * 1.8, 2.4 + rnd() * 1.4, Math.sin(a) * 1.8, .35, .04 + rnd() * .03, 17, i % 3 ? c3 : FOAM, 1); }
-    }
-    if (b.dive) {
-      const c3 = this._rgb(c.color), y = pos.y - (c.isLocal ? .1 : .3);
-      c.plonge = true;
-      if (!c.isLocal) this.eau.dome(pos.x, y + .02, pos.z, .72 + .05 * Math.min(1, flat / 8), .4, c3, .55);
-      if (flat > .8) { // deux filets divergents, couchés dans le sens de la vitesse, éteints à l'arrêt
-        const k = Math.min(1, (flat - .8) / 5); _t1.set(pos.x, y, pos.z); _dir.set(v.x / flat, 0, v.z / flat);
-        for (const s of [-1, 1]) this.eau.nappe(NAPPE.SILLAGE, _t1, _dir, 0, 1.05, .13 * k, c3, .95 * k, s, 3);
-      }
-      if (c.sprayT <= 0 && flat > 1.2) {
-        c.sprayT = .13;
-        this.sprites.put({ x: pos.x - v.x * .05, y: y + .07, z: pos.z - v.z * .05, dir: UP, mode: 2, kind: 2, image: 5, tint: FOAM, life: .6, s0: .7, s1: 2.3, ease: 2, alpha: .75 });
-        for (let i = 0; i < 2; i++) this._bead(pos.x, y + .1, pos.z, -v.x * .15 + (rnd() - .5) * 2, 1 + rnd(), -v.z * .15 + (rnd() - .5) * 2, .25, .05, 12, i ? c3 : FOAM, 1);
-      }
-    } else if (b.surf && flat > 5) {
+    if (b.surf && flat > 5) {
       const y = pos.y - (c.isLocal ? .3 : .5);
       if (!c.isLocal) { // la petite vague qui le pousse
         _dir.set(v.x / flat, 0, v.z / flat);
@@ -386,6 +372,7 @@ export class FX {
     m.length = 0;
     this.time = (this.time ?? 0) + dt;
     this.eau.flush();
+    this.nuage.flush(this.time);
     this.arche.flush(this.time);
     w.end();
     this.sprites.update(dt, this.eye);

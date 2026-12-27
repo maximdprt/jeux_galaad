@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { ATOUTS } from './moves.js';
+import { ATOUTS, ENCRE } from './moves.js';
 import * as FX from '../fx/atouts.js';
 
 const V = () => new Vector3();
@@ -15,29 +15,48 @@ export const GRENADE = { radius: 3, damage: 60, bord: 25, lancer: 17, meche: .5,
 export class Atouts {
   constructor(fx, game) {
     this.fx = fx; this.game = game;
-    this.grenades = []; this.jets = []; this.portails = [];
+    this.grenades = []; this.jets = []; this.portails = []; this.nuages = [];
     fx.sources?.push(this);
   }
 
-  clear() { this.grenades.length = this.jets.length = this.portails.length = 0; }
+  clear() { this.grenades.length = this.jets.length = this.portails.length = this.nuages.length = 0; }
 
   /** Départ (`phase` 0) ou seconde phase d'une capacité, pour tout le monde. */
-  joue(c, id, phase) {
-    const g = this.game, moi = c.isLocal, pos = c.isRemote ? c.renderPos : c.body.pos, dir = c.move.dir.clone();
+  joue(c, id, phase, vu = null) {
+    const g = this.game, moi = c.isLocal, pos = vu ? vu.pos : c.isRemote ? c.renderPos : c.body.pos, but = id === 'portail' ? (vu ? vu.pos.clone().add(vu.dir) : c.body.grapple.point.clone()) : null;
+    const dir = vu ? vu.dir.clone().normalize() : c.move.dir.clone(); // `vu` : départ exact, reçu du réseau
     FX.depart(this.fx, id, phase, c, pos, dir, this._sol(pos));
     if (phase) return;
+    if (id === 'encre') {
+      this.nuages.push({ c, team: c.team, color: c.color, pos: pos.clone().setY(Math.max(this._sol(pos), pos.y - 1.4) + 1.05), ne: g.time, graine: Math.random() * 50 });
+      return;
+    }
     const oeil = _a.copy(pos).addScaledVector(c.body.up, .3);
     if (id === 'grenade') {
       const right = _d.crossVectors(dir, c.body.up).normalize();
       this.grenades.push({ c, team: c.team, pos: oeil.clone().addScaledVector(right, .3).addScaledVector(dir, .4), vel: dir.clone().multiplyScalar(GRENADE.lancer).add(new Vector3(0, 4.2, 0)), t: 0, contact: -1, spin: 0 });
     } else if (id === 'houle') g.waves.launch(c.team, pos, dir, ATOUTS[10], c);
     else if (id === 'jet') this._jet(c, oeil.clone(), dir, ATOUTS[14]);
-    else if (id === 'bouclier') { c.shield = ATOUTS[13].shield; c.shieldT = ATOUTS[13].time; }
+    else if (id === 'bouclier') { if (c.isRemote) return; /* suit le drapeau de sa machine (netShield) */ c.shield = ATOUTS[13].shield; c.shieldT = ATOUTS[13].time; }
     else if (id === 'portail') {
-      const but = c.body.grapple.point.clone();
       this.portails.push({ c, a: _a.copy(pos).setY(this._sol(pos)).clone(), b: but, t: 0 });
       if (!moi) this.fx.exit(but, c.color);
     }
+  }
+
+  /**
+   * Un nuage adverse coupe-t-il la vue de `team` entre `a` et `b` ? Le nuage de sa propre équipe reste translucide.
+   * Lu par la visée des bots, les étiquettes, le nom sous le viseur et la minicarte.
+   */
+  voile(a, b, team) {
+    const t = this.game.time;
+    for (const n of this.nuages) {
+      const age = t - n.ne;
+      if (n.team === team || age < .12 || age > ENCRE.time - .35) continue;
+      _d.subVectors(b, a); const l = _d.lengthSq() || 1, k = Math.min(1, Math.max(0, _n.subVectors(n.pos, a).dot(_d) / l));
+      if (_n.copy(a).addScaledVector(_d, k).distanceToSquared(n.pos) < (ENCRE.radius * .84) ** 2) return true;
+    }
+    return false;
   }
 
   _sol(p) { return this.game.arena.raycast(p, DOWN, 14)?.point.y ?? p.y - .55; }
@@ -85,6 +104,7 @@ export class Atouts {
       this.grenades.splice(i, 1);
       this._eclate(b);
     }
+    for (let i = this.nuages.length - 1; i >= 0; i--) if (g.time - this.nuages[i].ne > ENCRE.time + 3.5) this.nuages.splice(i, 1); // gardé un peu pour la revue
     for (let i = this.jets.length - 1; i >= 0; i--) if ((this.jets[i].t += dt) > .5) this.jets.splice(i, 1);
     for (let i = this.portails.length - 1; i >= 0; i--) if ((this.portails[i].t += dt) > ATOUTS[12].duration + .35) this.portails.splice(i, 1);
     for (const c of g.combatants) if (c.shieldT > 0 && !c.isRemote && ((c.shieldT -= dt) <= 0 || !c.alive)) this.brise(c, false);
@@ -115,8 +135,10 @@ export class Atouts {
   }
 
   draw(water, fx) {
+    const g = this.game, vu = this.cache ? g.killcam.t : g.time;
+    for (const n of this.nuages) FX.nuage(fx, n, vu - n.ne, ENCRE, this.cache ? 1 : n.team === g.local?.team ? .38 : 1);
     if (this.cache) return;
-    const t = this.game.time;
+    const t = g.time;
     for (const b of this.grenades) FX.grenade(fx, b, t);
     for (const j of this.jets) FX.jet(fx, j, t);
     for (const p of this.portails) FX.portail(fx, p, t, ATOUTS[12].duration);

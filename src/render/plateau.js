@@ -49,7 +49,7 @@ class Acteur {
     this.model.setHero(hero);
     this.model.avatar?.setDistance?.(0);
     this.renderPos = new THREE.Vector3(); this.look = new THREE.Vector3(1, 0, 0);
-    this.body = { up: UP, radius: RAYON, grounded: true, vel: new THREE.Vector3(), wallN: new THREE.Vector3(), climb: false, dive: false, surf: false };
+    this.body = { up: UP, radius: RAYON, grounded: true, vel: new THREE.Vector3(), wallN: new THREE.Vector3(), climb: false, surf: false };
     this.move = { id: null, t: 0, dir: new THREE.Vector3(1, 0, 0), side: 1, phase: 0 };
     this.avant = new THREE.Vector3();
   }
@@ -60,7 +60,7 @@ class Acteur {
     this.renderPos.set(pos[0], pos.length > 2 ? pos[2] + RAYON : RAYON, pos[1]); this.avant.copy(this.renderPos);
     this.look.set(vers[0], 0, vers[1]).normalize();
     this.alive = true; this.invincible = this.increvable = false; this.vie = vie; this.arme = arme; this.visible = true;
-    Object.assign(this.body, { climb: false, dive: false, surf: false, grounded: true }); this.body.vel.set(0, 0, 0);
+    Object.assign(this.body, { climb: false, surf: false, grounded: true }); this.body.vel.set(0, 0, 0);
     this.move.id = null; this.charge = 0; this.vise = false; this.sprayT = this.stepT = 0; this.corps = null; this.swing = null; this.gesture = this.contour = this.choc = 0; this.isLocal = false; this.protege = false;
     m.setColor(this.color); m.setWeaponType(arme, skin);
     m.root.scale.setScalar(1); m.root.rotation.set(0, 0, 0);
@@ -260,7 +260,7 @@ export class Plateau {
     a.avant.copy(a.renderPos);
     if (a.alive) this.fx.glide(a, a.renderPos, dt, this);
     if (a.choc > 0) { a.choc -= dt; if (a.alive) { electrise(this.fx, a, dt, a.choc / a.chocW.time); if (a.chocN > 0 && a.choc < a.chocW.time * (a.chocN - .5) / a.chocW.ticks) { a.chocN--; this.onProjectileHit({ pos: a.renderPos, shooter: a.chocBy }, a, a.chocW.damage, a.look); } } }
-    m.update(dt, a.renderPos, UP, a.look, { grounded: b.grounded, move: a.move, glide: b.dive ? 'dive' : b.climb ? 'climb' : b.surf ? 'surf' : null, wall: b.climb ? b.wallN : null, charge: a.gesture || a.charge, aiming: a.vise, protect: a.protege });
+    m.update(dt, a.renderPos, UP, a.look, { grounded: b.grounded, move: a.move, glide: b.climb ? 'climb' : b.surf ? 'surf' : null, wall: b.climb ? b.wallN : null, charge: a.gesture || a.charge, aiming: a.vise, protect: a.protege });
     if (a.corps) {
       const c = a.corps, k = Math.min(1, (c.t += dt) / c.dur), o = c.fn(k);
       if (k >= 1) { m.root.visible = false; return; }

@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 
 /**
  * Les huit techniques de la touche E (brief Gravipoulpe — Mobilité) : une seule équipée par pilote.
- * Surf, plongée, ascension et balancier appartiennent à tous et vivent dans body.js.
+ * Surf, ascension et balancier appartiennent à tous et vivent dans body.js.
  * `TECHS` décrit, `Mover` exécute dans le pas fixe de Body, à l'identique pour joueurs et bots.
  * Une technique impossible est refusée sans rien dépenser.
  */
@@ -46,13 +46,16 @@ export const ATOUTS = {
 };
 export const atoutOf = (weapon) => ATOUTS[weapon] ?? ATOUTS[5];
 
-const LIST = [...TECHS.flat(), ...[0, 5, 10, 1, 2, 11, 12, 13, 14].map((w) => ATOUTS[w])]; // l'ordre est celui du réseau
+/** Fuite du poulpe, commune à tous (C) : il lâche un nuage d'encre à sa place et file en arrière. Troisième `Mover`. */
+export const ENCRE = T('encre', 'Nuage d’encre', 'Lâche un nuage noir et file 7 m en arrière. Les adversaires ne voient rien au travers pendant 4 s.', 9, .36, { speed: 21, radius: 2.7, time: 4 });
+
+const LIST = [...TECHS.flat(), ...[0, 5, 10, 1, 2, 11, 12, 13, 14].map((w) => ATOUTS[w]), ENCRE]; // l'ordre est celui du réseau
 /** Technique d'un pilote ; un choix inconnu donne celle par défaut. */
 export function techOf(hero, choice = 0) {
   const list = TECHS[hero] ?? TECHS[0];
   return list[choice] ?? list[0];
 }
-/** Numéro réseau d'une technique (1 à 8) ou d'un atout (9 à 17), 0 sinon. */
+/** Numéro réseau d'une technique (1 à 8) ou d'un atout (9 à 17), 18 pour l'encre, 0 sinon. */
 export const techNumber = (id) => LIST.findIndex((m) => m.id === id) + 1;
 export const techByNumber = (n) => LIST[n - 1] ?? null;
 export const techById = (id) => LIST.find((m) => m.id === id) ?? null;
@@ -134,8 +137,7 @@ export class Mover {
       if (this.charges < this.max) this.cd = this.def.cooldown;
       body.events.push({ type: 'moveReady', atout: this.atout });
     }
-    const autre = this.atout ? body.mover : body.atout;
-    if (this.buffer > 0 && !this.active && !autre?.active && this.charges > 0) {
+    if (this.buffer > 0 && !this.active && !body.occupe && this.charges > 0) {
       this.buffer = 0;
       this._begin(inp, arena);
     }
@@ -241,8 +243,17 @@ export class Mover {
 
   /* ---- atouts d'arme */
 
+  /** Toujours loin de ce qu'il regarde ; les touches de côté l'inclinent. */
+  _encre(inp, arena, def, dir) {
+    const cote = inp.wishLen > .1 ? inp.wish.dot(inp.right) * inp.wishLen : 0;
+    dir.copy(inp.fwd).negate().addScaledVector(inp.right, cote * .8).setY(0).normalize();
+    this.ownsXZ = true;
+    this.body.vel.y = this.body.grounded ? 3.4 : Math.max(this.body.vel.y, 2);
+    this.body.leaveGround();
+    return true;
+  }
+
   _roulade(inp, arena, def, dir) {
-    if (this.body.dive) return false;
     // de côté par rapport au regard : la roulade penche vers sa droite ou sa gauche
     this.state.side = dir.x * -inp.fwd.z + dir.z * inp.fwd.x > .3 ? 1 : dir.x * -inp.fwd.z + dir.z * inp.fwd.x < -.3 ? -1 : 0;
     this.ownsXZ = true;
@@ -282,7 +293,6 @@ export class Mover {
   }
 
   _ruee() {
-    if (this.body.dive) return false;
     this.ownsXZ = true;
     this.body.vel.y = Math.max(this.body.vel.y, 0);
     return true;
@@ -370,6 +380,7 @@ export class Mover {
         break;
       }
       case 'roulade': want.copy(state.dir).multiplyScalar(def.speed * (1.18 - .5 * u) * dt); break;
+      case 'encre': want.copy(state.dir).multiplyScalar(def.speed * (1.4 - .8 * u) * dt); break;
       case 'ruee': want.copy(state.dir).multiplyScalar(def.speed * dt); break;
       case 'plane':
         if (!inp.held || body.grounded || body.climb) return this._finish();
@@ -431,6 +442,7 @@ export class Mover {
       const flat = Math.hypot(want.x, want.z);
       if (flat > .004 && Math.hypot(body.pos.x - from.x, body.pos.z - from.z) < flat * .4) return this._finish();
     }
+    if (def.id === 'encre' && done) { body.vel.x = state.dir.x * 7; body.vel.z = state.dir.z * 7; }
     if (def.id === 'roulade' && done) { body.vel.x = state.dir.x * 8; body.vel.z = state.dir.z * 8; }
     if (def.id === 'ruee') {
       const flat = Math.hypot(want.x, want.z);

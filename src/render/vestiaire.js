@@ -60,7 +60,7 @@ export class Vestiaire {
     // Les vrais effets du jeu, sur un sol imaginaire sous ses pieds.
     this.fx = new FX(this.scene);
     this.fx.arena = { raycast: (o) => ({ point: new THREE.Vector3(o.x, SOL, o.z), normal: UP }) };
-    this.qui = { isLocal: false, color: EAU_ALLIEE, move: null, look: null, renderPos: new THREE.Vector3(), body: { dive: false, surf: false, climb: false, vel: new THREE.Vector3() } };
+    this.qui = { isLocal: false, color: EAU_ALLIEE, move: null, look: null, renderPos: new THREE.Vector3(), body: { surf: false, climb: false, vel: new THREE.Vector3() } };
     this.dalle = new THREE.Mesh(new THREE.BoxGeometry(2.6, .16, 1.6), new THREE.MeshStandardMaterial({ color: 0xfbf4e6, roughness: .6 }));
     this.dalle.visible = false; this.scene.add(this.dalle);
     this.look = new THREE.Vector3(0, -.02, -1);

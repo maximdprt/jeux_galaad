@@ -11,7 +11,7 @@ const FICHES = {
   10: ['Hippocampe', 'Salve de trois', 'Trois billes roses à la suite, presque au même endroit. L’arme la plus précise des automatiques. F : une vague qui pousse et fait 30 dégâts.'],
   1: ['Manta', 'Éventail court', 'Sept gouttes larges d’un coup. Énorme au contact, les gouttes se défont à 7,5 m. Espace tenu en l’air : elle plane.'],
   2: ['Espadon', 'Tir chargé', 'Le plus proche d’un hitscan : 170 m/s, presque aucune chute. Une charge pleine élimine d’un coup, à la tête seulement. F : un saut de 9 m.'],
-  11: ['Marteau', 'Ton modèle : embuscade', 'Tu sors de ta flaque et tu frappes sur le côté : 85 dégâts à 1,9 m. L’eau écrasée gicle jusqu’à 3 m, pour 35. F : une ruée de 6 m.'],
+  11: ['Marteau', 'Ton modèle : embuscade', 'Tu fonces et tu frappes sur le côté : 85 dégâts à 1,9 m. L’eau écrasée gicle jusqu’à 3 m, pour 35. F : une ruée de 6 m.'],
   12: ['Huître', 'Ton modèle : fronde', 'Tu tends, la perle vient vers toi, tu lâches. Un tir court tombe tout de suite, un tir à fond file droit puis plonge. La perle peint un fil sous elle. F : un portail jusqu’à 20 m.'],
   13: ['Méduse', 'Ton modèle : de près', 'La méduse file presque droit jusqu’à 16 m. Au contact, elle paralyse une seconde, puis laisse 2,4 s de répit. F : une bulle qui absorbe 50 dégâts.'],
   14: ['Nautile', 'Ton modèle : le seau', 'Tu balances le seau et un seul grand trait d’eau part par-dessus les murets. Chacun n’est touché qu’une fois par trait. F : un jet droit de 16 m.'],
@@ -63,11 +63,11 @@ export const ARMES = [5, 0, 10, 1, 2, 11, 12, 13, 14].map((type) => {
       const b = P.acteur((type + 1) % 5, { pos: [X0 + pres, -.05], vers: [-1, 0], equipe: 2 }), c = P.acteur((type + 3) % 5, { pos: [X0 + loin, type === 11 ? 0 : -1.5], vers: [-1, 0], equipe: 2 });
       const vise = (o, d) => { const D = new THREE.Vector3().subVectors(o.pos, a.pos).setY(0), h = hausse(type, D.length(), cible); a.look.copy(D.normalize().multiplyScalar(Math.cos(h))).setY(Math.sin(h)); };
       vise(b);
-      if (type === 11) { // embuscade : plongé dans sa flaque, il attend, remonte et frappe ; puis un coup depuis le sol
+      if (type === 11) { // une ruée et un coup, puis un second au sol
         b.renderPos.set(X0 + 5.6, RAYON, 0); b.vie = 60; c.renderPos.set(X0 + 9.4, RAYON, .3); c.look.set(1, 0, 0);
         for (let x = 0; x < 5.4; x += .8) P.sol.tache(X0 + x, 0, 1.1, a.c);
-        a.body.dive = true; a.va([X0 + 4.35, 0], 1.6, { attente: .2 }); a.look.set(1, 0, 0);
-        P.apres(1.95, () => { a.body.dive = false; P.E.gerbe(a.pos.clone().setY(.1), 9, 2.4, 5, .1, 1, a.c, 0); }); P.apres(2.05, () => a.tire());
+        a.pose('ruee', .4, { attente: 1.5 }); a.va([X0 + 4.35, 0], .4, { attente: 1.5 }); a.look.set(1, 0, 0);
+        P.apres(1.5, () => { P.E.gerbe(a.pos.clone().setY(.1), 9, 2.4, 5, .1, 1, a.c, 0); }); P.apres(2.05, () => a.tire());
         a.va([X0 + 8.1, .3], 1, { attente: 3 }); P.apres(4.05, () => a.tire()); return;
       }
       P.suite(5, () => { if (b.alive) vise(b); else if (c.alive) vise(c); }, .1);

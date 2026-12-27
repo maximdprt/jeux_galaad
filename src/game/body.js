@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { TUNE } from '../config.js';
 import { damp, makeTangent } from '../util/math.js';
-import { Mover } from './moves.js';
+import { ENCRE, Mover } from './moves.js';
 
 const _v = new THREE.Vector3();
 const _to = new THREE.Vector3();
@@ -10,14 +10,13 @@ const _fwd = new THREE.Vector3();
 const _right = new THREE.Vector3();
 const _wish = new THREE.Vector3();
 const _n = new THREE.Vector3();
+const _avant = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 const MAX_SLIDE = .12; // déplacement maximal entre deux tests de collision : aucun mur n'est assez fin pour être franchi
-const LOW = .3; // rayon du corps en plongée
-const DROP = TUNE.radius - LOW;
 
 /**
  * Corps physique d'un poulpe : une sphère soumise à la gravité de l'arène, et les quatre gestes communs :
- * surf (Maj) et plongée (C) sur l'eau alliée, ascension (Espace) d'un mur mouillé, balancier (clic droit).
+ * surf (Maj) sur l'eau alliée, nuage d'encre (C), ascension (Espace) d'un mur mouillé, balancier (clic droit).
  * Le même pas fixe sert au joueur local et aux bots ; les joueurs distants sont pilotés par le réseau.
  */
 export class Body {
@@ -57,6 +56,8 @@ export class Body {
     this.events = [];
     this.mover = new Mover(this);
     this.atout = new Mover(this, true); // capacité de l'arme (F)
+    this.nuage = new Mover(this, true); // fuite du poulpe (C)
+    this.nuage.equip(ENCRE);
     this.wallJumps = 0;
     this._move = { wish: _wish, wishLen: 0, fwd: _fwd, right: _right, look: null, eye: null, held: false, pressed: false, jumpPressed: false };
     this._resetGlide();
@@ -67,10 +68,10 @@ export class Body {
 
   _resetGlide() {
     this.under = 0; // équipe dont l'eau est sous le corps, 0 au sec
-    this.surf = this.dive = this.climb = false;
-    this.surfT = this.diveT = 0;
+    this.surf = this.climb = false;
+    this.surfT = 0;
     this.climbLock = 0;
-    this.eyeOff = 0; // décalage de l'œil, lissé pendant la plongée et les ventouses
+    this.eyeOff = 0; // décalage de l'œil, lissé pendant les gestes
     this.radius = TUNE.radius;
   }
 
@@ -89,16 +90,17 @@ export class Body {
     this._resetGlide();
     this.mover.reset();
     this.atout.reset();
+    this.nuage.reset();
     this.wallJumps = 0;
   }
 
   /** Une technique ou un atout en cours impose-t-il la vitesse ? */
-  get ownsXZ() { return this.mover.ownsXZ || this.atout.ownsXZ; }
-  get ownsY() { return this.mover.ownsY || this.atout.ownsY; }
-  get occupe() { return this.mover.active || this.atout.active; }
+  get ownsXZ() { return this.mover.ownsXZ || this.atout.ownsXZ || this.nuage.ownsXZ; }
+  get ownsY() { return this.mover.ownsY || this.atout.ownsY || this.nuage.ownsY; }
+  get occupe() { return this.mover.active || this.atout.active || this.nuage.active; }
   /** Geste en cours, pour les modèles et le réseau. */
-  get geste() { return this.atout.active ? this.atout.state : this.mover.state; }
-  interrompre() { this.mover.cancel(); this.atout.cancel(); }
+  get geste() { return this.nuage.active ? this.nuage.state : this.atout.active ? this.atout.state : this.mover.state; }
+  interrompre() { this.mover.cancel(); this.atout.cancel(); this.nuage.cancel(); }
 
   leaveGround() {
     this.grounded = false;
@@ -158,7 +160,7 @@ export class Body {
   /**
    * Un pas fixe de simulation.
    * @param input { fwd, moveX, moveY, look, eye, jumpPressed, jumpHeld, techPressed, techHeld,
-   *                surfHeld, diveHeld, fireHeld, grapplePressed, grappleHeld, speedMul }
+   *                surfHeld, encrePressed, fireHeld, grapplePressed, grappleHeld, speedMul }
    */
   step(input, arena, dt) {
     this.prevPos.copy(this.pos);
@@ -226,6 +228,9 @@ export class Body {
     m.held = !!input.atoutHeld || (plane && input.jumpHeld);
     m.pressed = !!input.atoutPressed || (ailes && !this.atout.active && this.atout.charges > 0);
     this.atout.before(m, arena, dt);
+    m.held = false;
+    m.pressed = !!input.encrePressed;
+    this.nuage.before(m, arena, dt);
 
     this._grapple(input, arena, wishLen, dt);
 
@@ -240,8 +245,12 @@ export class Body {
     const c = this.contact;
     let grounded = false, impact = 0;
     for (let i = 0; i < slices; i++) {
+      _avant.copy(this.pos);
       this.pos.addScaledVector(vel, dt / slices);
       arena.resolveSphere(this.pos, vel, this.radius, up, c);
+      // coincé entre deux murs trop serrés, la poussée de l'un peut faire franchir l'autre : on reste où l'on était
+      const saut = _to.subVectors(this.pos, _avant).length();
+      if (saut > .5 && arena.raycast(_avant, _to.multiplyScalar(1 / saut), saut)) { this.pos.copy(_avant); vel.x = vel.z = 0; }
       grounded = c.grounded;
       impact = Math.max(impact, c.impact);
       if (c.killed) break;
@@ -249,6 +258,7 @@ export class Body {
     this.grounded = grounded;
     mover.after(_from, arena, dt);
     this.atout.after(_from, arena, dt);
+    this.nuage.after(_from, arena, dt);
     if (grounded && !wasGrounded) this.events.push({ type: 'land', impact, airT: this.airT });
     if (grounded) {
       this.jumping = this.launched = false;
@@ -267,7 +277,7 @@ export class Body {
       this.airUsed = this.extraUsed = false;
       this.wallJumps = 0;
     } else this.coyote = Math.max(0, this.coyote - dt);
-    if (!this.mover.allowsJump || !this.atout.allowsJump || this.dive) return;
+    if (!this.mover.allowsJump || !this.atout.allowsJump || !this.nuage.allowsJump) return;
     if (this.jumpBuffer > 0 && (this.grounded || this.coyote > 0) && g.state !== 'attached') {
       vel.y = Math.max(vel.y, TUNE.jumpSpeed);
       this.leaveGround();
@@ -333,43 +343,20 @@ export class Body {
 
   /* ------------------------------------------------------ eau d'équipe */
 
-  /** Surf et plongée : ce que l'eau sous le corps permet, et l'allure qui en résulte. */
+  /** Surf : ce que l'eau sous le corps permet, et l'allure qui en résulte. */
   _glide(input, arena, dt) {
     const { wet } = arena, { pos, team } = this;
     const near = this.grounded || this.airT < .12;
     this.under = wet && near ? wet.at(pos.x, pos.y - this.radius + .05, pos.z) : 0;
     const ally = team > 0 && this.under === team, enemy = this.under > 0 && !ally;
-    const free = !this.occupe && !this.climb && this.grapple.state !== 'attached';
-
-    // plongée : C l'emporte sur Maj ; tirer fait émerger d'abord
-    const want = !!input.diveHeld && !input.fireHeld;
-    if (!this.dive && want && ally && this.grounded && free) this._sink(true);
-    if (this.dive) {
-      this.diveT = ally ? .25 : Math.max(0, this.diveT - dt);
-      if (!want || this.diveT <= 0 || !free || input.jumpPressed) this._sink(false, arena);
-    }
-
-    this.surfT = !input.surfHeld || enemy || this.dive ? 0 : this.grounded ? (ally ? .25 : Math.max(0, this.surfT - dt)) : this.surfT;
+    this.surfT = !input.surfHeld || enemy ? 0 : this.grounded ? (ally ? .25 : Math.max(0, this.surfT - dt)) : this.surfT;
     const was = this.surf;
     this.surf = this.grounded && this.surfT > 0;
     if (this.surf && !was) this.events.push({ type: 'surf' });
-    this.pace = this.dive ? (ally ? TUNE.diveBoost : .55) : this.surf ? TUNE.surfBoost : enemy && this.grounded ? TUNE.enemyWater : 1;
+    this.pace = this.surf ? TUNE.surfBoost : enemy && this.grounded ? TUNE.enemyWater : 1;
 
-    const off = this.dive ? -.12 : this.mover.state.id === 'ventouses' ? -.42 : this.atout.state.id === 'roulade' ? -.34 : this.atout.state.id === 'portail' ? -.9 * Math.sin(Math.min(1, this.atout.state.t) * Math.PI) : 0;
-    this.eyeOff += (off - this.eyeOff) * damp(this.dive ? 12 : 14, dt);
-  }
-
-  /** Change de gabarit. Sous un obstacle bas, on reste au ras du sol jusqu'au premier dégagement. */
-  _sink(down, arena) {
-    if (down === this.dive) return;
-    if (!down && arena.raycast(this.pos, UP, 2 * TUNE.radius - LOW + .02)) return;
-    this.dive = down;
-    this.radius = down ? LOW : TUNE.radius;
-    const dy = down ? -DROP : DROP;
-    this.pos.y += dy;
-    this.prevPos.y += dy;
-    this.eyeOff -= dy; // l'œil ne saute pas, il descend en douceur
-    this.events.push({ type: down ? 'dive' : 'emerge' });
+    const off = this.mover.state.id === 'ventouses' ? -.42 : this.atout.state.id === 'roulade' ? -.34 : this.atout.state.id === 'portail' ? -.9 * Math.sin(Math.min(1, this.atout.state.t) * Math.PI) : 0;
+    this.eyeOff += (off - this.eyeOff) * damp(14, dt);
   }
 
   /** Ascension : Espace tenu contre un mur mouillé allié. En haut, le rebord est franchi. */
@@ -379,7 +366,7 @@ export class Body {
     this.climb = false;
     const { wet } = arena;
     if (was && !input.jumpHeld) this.vel.y = Math.min(this.vel.y, 1); // relâcher décroche tout de suite
-    if (!wet || !input.jumpHeld || this.climbLock > 0 || this.dive || this.occupe || this.grapple.state === 'attached' || !this.team) return;
+    if (!wet || !input.jumpHeld || this.climbLock > 0 || this.occupe || this.grapple.state === 'attached' || !this.team) return;
     if (was) _to.copy(this.wallN).negate(); else _to.copy(wishLen > .1 ? _wish : _fwd);
     const { pos, vel } = this, hit = arena.raycast(pos, _to, TUNE.radius + (was ? .6 : .4));
     if (!hit || Math.abs(hit.normal.y) > .4) {
@@ -412,7 +399,7 @@ export class Body {
 
   _grapple(input, arena, wishLen, dt) {
     const g = this.grapple, vel = this.vel;
-    if (input.grapplePressed && g.state === 'idle' && !this.ownsXZ && !this.dive && !this.climb) this.tryGrapple(arena, input.eye, input.look);
+    if (input.grapplePressed && g.state === 'idle' && !this.ownsXZ && !this.climb) this.tryGrapple(arena, input.eye, input.look);
     if (g.state === 'shoot' || g.state === 'attached') {
       if (g.anchor) g.point.copy(g.anchor.pos);
       if (!input.grappleHeld) this.releaseGrapple();

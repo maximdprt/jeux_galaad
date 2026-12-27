@@ -793,12 +793,12 @@ export class UI {
     });
     this._renderKeyboardRows();
     r.panel1.append(this._keyList([
-      ['Se déplacer', ['Stick gauche']], ['Regarder', ['Stick droit']], ['Tirer', ['RT', 'R2']], ['Surf sur ton eau, maintenu', ['LB', 'L1']], ['Plongée dans ton eau, maintenue', ['B', 'rond']], ['Technique du poulpe', ['X', 'carré']], ['Capacité de l’arme', ['RB', 'R1']],
+      ['Se déplacer', ['Stick gauche']], ['Regarder', ['Stick droit']], ['Tirer', ['RT', 'R2']], ['Surf sur ton eau, maintenu', ['LB', 'L1']], ['Nuage d’encre', ['B', 'rond']], ['Technique du poulpe', ['X', 'carré']], ['Capacité de l’arme', ['RB', 'R1']],
       ['Sauter ; rebondir contre un mur ; grimper à un mur mouillé, maintenu', ['A', 'croix']], ['Balancier, maintenu', ['LT', 'L2']], ['Scores', ['Affichage', 'Share']], ['Pause', ['Menu', 'Options']],
     ], true));
     r.panel2.append(this._keyList([
-      ['Se déplacer', ['Glisse à gauche']], ['Regarder', ['Glisse à droite']], ['Tirer', ['Tir']], ['Surf, plongée : un appui pour entrer, un autre pour sortir', ['Surf', null, 'Plongée']],
-      ['Technique du poulpe, capacité de l’arme', ['Les deux disques']], ['Sauter ; rebondir contre un mur ; grimper à un mur mouillé, maintenu', ['Saut']], ['Balancier, maintenu', ['Corde']], ['Pause', ['Bouton en haut à droite']],
+      ['Se déplacer', ['Glisse à gauche']], ['Regarder', ['Glisse à droite']], ['Tirer', ['Tir']], ['Surf : un appui pour entrer, un autre pour sortir', ['Surf']],
+      ['Technique du poulpe, capacité de l’arme, nuage d’encre', ['Les trois disques']], ['Sauter ; rebondir contre un mur ; grimper à un mur mouillé, maintenu', ['Saut']], ['Balancier, maintenu', ['Corde']], ['Pause', ['Bouton en haut à droite']],
     ]));
     this._selectTab(0, false);
   }
@@ -819,7 +819,7 @@ export class UI {
     this.ctrlR.panel0.replaceChildren(this._keyList([
       ['Se déplacer', detected.join('') === 'WASD' ? ['Z', 'Q', 'S', 'D', null, 'W', 'A', 'S', 'D'] : detected],
       ['Regarder', ['Souris']], ['Tirer, et laisser ton eau au sol et aux murs', ['Clic gauche']],
-      ['Surf sur ton eau, maintenu', { action: 'surf' }], ['Plongée dans ton eau, maintenue', { action: 'dive' }],
+      ['Surf sur ton eau, maintenu', { action: 'surf' }], ['Nuage d’encre, et fuite en arrière', { action: 'encre' }],
       ['Sauter ; rebondir contre un mur ; grimper à un mur mouillé, maintenu', { action: 'jump' }], ['Balancier, maintenu', ['Clic droit']], ['Lunette de l’Espadon, maintenue (le balancier passe sur A)', ['Clic droit']],
       ['Technique du poulpe', { action: 'tech' }], ['Capacité de l’arme', { action: 'atout' }], ['Signaler une position', { action: 'ping' }], ['Scores, maintenu', ['Tab']], ['Pause', ['Échap']],
     ]));

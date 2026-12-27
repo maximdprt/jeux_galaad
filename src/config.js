@@ -19,11 +19,10 @@ export const TUNE = {
   // pression d'eau
   pressureDelay: 0.65, // s sans tir avant la recharge
   pressureFill: 1.8, // s pour une recharge complète
-  // eau d'équipe : surf (Maj), plongée (C), ascension (Espace)
+  // eau d'équipe : surf (Maj), ascension (Espace)
   surfBoost: 1.4,
   surfAccel: 46,
-  diveBoost: 1.2,
-  diveRefill: 3, // recharge de pression sous l'eau
+  surfRefill: 3, // la pression remonte trois fois plus vite en surfant sur son eau
   enemyWater: .72,
   climbSpeed: 6.4,
   // balancier (clic droit)

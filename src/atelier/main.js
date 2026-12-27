@@ -8,7 +8,8 @@ import { Plateau, EAU_ALLIEE, EQUIPE, RAYON, OEIL } from '../render/plateau.js';
 import { ELIMINATIONS } from '../fx/eliminations.js';
 import { COMPETENCES } from '../fx/competences.js';
 import { MOUVEMENTS, MECANIQUES } from '../fx/mecaniques.js';
-import { TECHS } from '../game/moves.js';
+import { ENCRE, TECHS } from '../game/moves.js';
+import { depart, nuage } from '../fx/atouts.js';
 import { CREW } from '../game/crew.js';
 import { ARMES, X0, vol, chiffres } from './armes.js';
 import './atelier.css';
@@ -50,8 +51,10 @@ const eliminations = ELIMINATIONS.map((k, i) => ({
 
 const LETTRE = { tornade: 'A', meteore: 'B', tunnel: 'C', vague: 'D' };
 for (const t of techniques) t.lettre = LETTRE[t.id];
-techniques.push({ id: 'plongee', lettre: 'N', nom: 'Plongée', tag: 'Tous', texte: 'Dans ta flaque, tu t’enfonces jusqu’aux yeux et tu avances sous la surface. Ta réserve se remplit, un sillage en V te trahit.', plus: 'Commune à tous les pilotes, touche C.', dejaLa: true, sansChoix: true, dur: 4, cam: [[-1, 4, 9], [0, .4, 0]],
-  jouer(P) { const a = P.acteur(1, { pos: [-4.6, 0] }); for (let x = -3.6; x < 3.8; x += .8) P.sol.tache(x, 0, 1.5, a.c); a.va([-3, 0], .5, { attente: .2 }); P.apres(.7, () => { a.body.dive = true; P.E.couronne(V(-3, .02, 0), .4, 1.4, .7, .35, a.c); }); a.va([2.8, 0], 1.9, { attente: .8, ease: (k) => k * k * (3 - 2 * k) }); P.apres(2.8, () => { a.body.dive = false; P.E.gerbe(V(2.8, .1, 0), 10, 3, 5.5, .12, 1, a.c, 0); P.E.anneau(V(2.8, .05, 0), .4, 2, .4, a.c); }); a.va([4.4, 0], .5, { attente: 2.9 }); } });
+techniques.push({ id: 'encre', lettre: 'N', nom: 'Nuage d’encre', tag: 'Tous', texte: 'Il lâche un nuage noir à sa place et file 7 m en arrière. Pendant 4 s, l’adversaire ne voit rien au travers ; ses alliés, si.', plus: 'Commun à tous les pilotes, touche C.', dejaLa: true, sansChoix: true, dur: 5, cam: [[-1, 3.4, 9], [-1, .9, 0]],
+  jouer(P) { const a = P.acteur(1, { pos: [1, 0] }), q = { color: a.color, isRemote: true, renderPos: a.renderPos }; P.acteur(0, { pos: [6, 0], vers: [-1, 0], equipe: 2 });
+    P.apres(.6, () => { const p = a.pos.clone(), n = { pos: V(p.x, 1.05, p.z), color: a.color, graine: 3 }; depart(P.fx, 'encre', 0, q, p, V(-1, 0, 0), 0); P.suite(ENCRE.time, (t) => nuage(P.fx, n, t, ENCRE, 1)); });
+    a.pose('encre', .42, { attente: .6, dir: V(-1, 0, 0) }); a.va([-5.6, 0], .42, { attente: .6, saut: .5 }); a.mitraille(1, 2.4); } });
 techniques.sort((a, b) => (a.lettre || 'Z').localeCompare(b.lettre || 'Z'));
 for (const t of techniques) t.sansChoix = true;
 

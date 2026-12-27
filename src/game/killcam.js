@@ -25,7 +25,7 @@ export class KillCam {
     this.actif = false;
     this.double = null; // ton propre modèle : en vue FPS tu n'en as pas
     this.eye = new THREE.Vector3();
-    this.cible = { id: 'double', alive: true, team: 0, hero: 0, color: '#fff', renderPos: new THREE.Vector3(), body: { up: UP, radius: TUNE.radius, dive: false } };
+    this.cible = { id: 'double', alive: true, team: 0, hero: 0, color: '#fff', renderPos: new THREE.Vector3(), body: { up: UP, radius: TUNE.radius } };
     const kc = this;
     // les tirs revus volent dans leur propre liste, sans dégâts ni eau au sol
     this.fantomes = new Projectiles(game.scene, { sources: null }, {
@@ -55,8 +55,7 @@ export class KillCam {
       if (!f) this.films.set(c, f = { images: Array.from({ length: GARDE }, image), i: 0 });
       const o = f.images[f.i = (f.i + 1) % GARDE], b = c.body, m = c.move;
       o.t = g.time; o.pos.copy(c.isRemote ? c.renderPos : b.pos); o.look.copy(c.look); o.vel.copy(b.vel); o.alive = c.alive; o.grounded = b.grounded;
-      if (b.dive) o.pos.addScaledVector(UP, TUNE.radius - b.radius);
-      o.glide = b.dive ? 'dive' : b.climb ? 'climb' : b.surf ? 'surf' : null; o.wall = b.climb ? (o.mur ??= new THREE.Vector3()).copy(b.wallN) : null;
+      o.glide = b.climb ? 'climb' : b.surf ? 'surf' : null; o.wall = b.climb ? (o.mur ??= new THREE.Vector3()).copy(b.wallN) : null;
       o.charge = c.gesture || c.charge; o.aiming = c.charging || c.fireCd > 0; o.weapon = c.weaponType;
       o.move.id = m.id; o.move.t = m.t; o.move.side = m.side; o.move.phase = m.phase; o.move.chute = m.chute || 0; o.move.dir.copy(m.dir);
     }

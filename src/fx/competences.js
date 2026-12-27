@@ -153,12 +153,12 @@ export const COMPETENCES = [
       }, .95);
       b.va([3.4, .9], 1.6, { attente: 2 });
     } },
-  { id: 'leurre', lettre: 'G', nom: 'Clone liquide', touche: 'Raja, 11 s', texte: 'Ton double part en courant tout droit pendant 3 secondes. Le premier qui le touche se fait éclabousser et reste marqué 4 secondes.', plus: 'Toi, tu plonges de l’autre côté.', dur: 5, cam: [[.5, 4.2, 11], [.8, .9, 0]],
+  { id: 'leurre', lettre: 'G', nom: 'Clone liquide', touche: 'Raja, 11 s', texte: 'Ton double part en courant tout droit pendant 3 secondes. Le premier qui le touche se fait éclabousser et reste marqué 4 secondes.', plus: 'Toi, tu pars de l’autre côté.', dur: 5, cam: [[.5, 4.2, 11], [.8, .9, 0]],
     jouer(P) {
       const a = P.acteur(0, { pos: [-6, .3] }), d = P.acteur(0, { pos: [-6, .3] }), b = P.acteur(4, { pos: [6, -.2], vers: [-1, 0], equipe: 2 }), { E } = P;
       d.visible = false; d.vie = 1; d.increvable = true;
       a.pose('incante', .4);
-      P.apres(.4, () => { d.visible = true; d.model.avatar?.spawn(); E.boule(V(-6, .7, .3), { r0: .5, r1: 1.2, vie: .3, c: EAU, trou: [.1, 1] }); a.body.dive = true; E.couronne(V(-6, .02, .3), .4, 1.3, .7, .35, EAU); });
+      P.apres(.4, () => { d.visible = true; d.model.avatar?.spawn(); E.boule(V(-6, .7, .3), { r0: .5, r1: 1.2, vie: .3, c: EAU, trou: [.1, 1] }); a.visible = false; E.couronne(V(-6, .02, .3), .4, 1.3, .7, .35, EAU); });
       P.suite(1.6, () => P.sol.tache(a.pos.x, -a.pos.z, .55, EAU), .4);
       a.va([-1.5, 3], 1.4, { attente: .5 }); d.va([2, 0], 1.75, { attente: .45 });
       P.suite(1.7, (t, dt) => { if (d.alive) for (let i = 0; i < 2; i++) E.goutte(d.pos.x - .3, .2 + rnd() * .9, d.pos.z + (rnd() - .5) * .5, -1.5, .8, 0, .35, .06, 9, EAU); }, .45);
@@ -166,7 +166,7 @@ export const COMPETENCES = [
       let fait = false; const boum = () => { if (fait) return; fait = true; const p = d.pos.clone(); d.alive = false; d.visible = false; E.etoile(p, 1.4); E.boule(p, { r0: .4, r1: 2, vie: .4, c: EAU, trou: [0, 1], bosse: .12 }); E.gerbe(p, 14, 7, 4.5, .15, 1.2, EAU, 0); E.peindre(V(p.x, 0, p.z), 2.1, EAU); for (let i = 0; i < 7; i++) E.jet(p, 8 + rnd() * 3, 3.4, (rnd() - .5) * 3, .13, 1.2, EAU, 0, 16); };
       P.touche = (c) => { if (c === d) boum(); }; P.apres(2.2, boum);
       P.suite(2.4, (t) => { const p = b.pos; for (let i = 0; i < 2; i++) cercle(P, p.x, p.y + .95 + i * .22, p.z, 0, 1, 0, .34 + .06 * Math.sin(t * 9 + i), i ? BLANC : EAU, .5); bille(P, p.x, p.y + 1.65 + .08 * Math.sin(t * 7), p.z, 0, -1, 0, .14, .26, EAU); }, 2.45);
-      P.apres(2.7, () => { a.body.dive = false; a.vers(b.pos); a.mitraille(1.6); });
+      P.apres(2.7, () => { a.visible = true; a.vers(b.pos); a.mitraille(1.6); });
     } },
   { id: 'torpille', lettre: 'F', nom: 'Dash torpille', touche: 'Volt, 8 s', texte: 'Tu te roules en torpille et files 9 m tout droit en laissant une traînée. Le premier adversaire percuté prend 60 dégâts et s’envole.', plus: 'Tu peux viser vers le haut pour franchir un vide.', dur: 3.8, cam: [[-.5, 3.4, 10.5], [.3, 1, 0]],
     jouer(P) {

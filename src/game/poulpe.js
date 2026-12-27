@@ -91,11 +91,11 @@ const POSES = {
   ventouses: track([0, {haut: .6, stretch: 1.1}], [.05, {haut: 1, stretch: .9, spin: .5, lift: .04}], [1, {haut: 1, stretch: .9, spin: .5, lift: .04}]),
   // Gestes communs, tenus aussi longtemps que la touche.
   surf: track([0, {lean: .42, trail: .85, stretch: .92, lift: -.03}], [1, {lean: .42, trail: .85, stretch: .92, lift: -.03}]),
-  dive: track([0, {stretch: .6, lift: -.2, ball: 1}], [1, {stretch: .6, lift: -.2, ball: 1}]),
   climb: track([0, {paroi: 1, stretch: .84}], [1, {paroi: 1, stretch: .84}]),
   // Mouvements proposés dans l'atelier (atelier-vfx.html).
   roulade: track([0, {stretch: .8, ball: .6}], [.15, {ball: 1, stretch: .78, spin: .12, lift: -.1}], [.85, {ball: 1, stretch: .78, spin: .95, lift: -.1}], [1, {spin: 1, stretch: .9}]),
   // Capacités d'arme.
+  encre: track([0, {stretch: .7, ball: .5}], [.18, {lean: 1.15, trail: 1, stretch: 1.4}], [.75, {lean: .9, trail: 1, stretch: 1.25}], [1, {lean: .2, open: .7, stretch: .9}]),
   bond: track([0, {stretch: .62, open: .5}], [.16, {stretch: 1.5, trail: 1, haut: .5}], [.6, {stretch: 1.34, trail: 1}], [1, {stretch: 1.1, trail: .7, spin: 0}]),
   plane: track([0, {stretch: .9, open: .4}], [.05, {stretch: .7, open: 1, lean: .5, trail: .25}], [1, {stretch: .7, open: 1, lean: .5, trail: .25}]),
   portail: track([0, {stretch: .72, open: .5}], [.12, {stretch: 1.3, haut: 1, lift: .2}], [.42, {stretch: 1.25, haut: 1, lift: -1.15}], [1, {stretch: 1, haut: 1, lift: -1.3}]),
@@ -368,7 +368,7 @@ class Poulpe {
 
   /**
    * @param e { pos, quat (corps -> monde), vel (repère corps), grounded, groundY, slopeX, slopeZ, pitch,
-   *   weapon, type, move, glide ('surf' | 'dive' | 'climb' | null), wall, hook (Vector3 repère corps ou null), hooking, charge, aiming }
+   *   weapon, type, move, glide ('surf' | 'climb' | null), wall, hook (Vector3 repère corps ou null), hooking, charge, aiming }
    */
   update(dt, e) {
     dt = Math.min(dt, .1);
@@ -561,7 +561,7 @@ class Poulpe {
     pos.y += (height - 1) * .1 + wall * .3; pos.z += wall * .42;
 
     let scale = HOLD_SCALE * this.size * (TAILLE[e.type] || 1);
-    if (e.type === 11) { // marteau : manche dressé, rangé contre le corps en plongée ou au mur ; le geste balaie de droite à gauche
+    if (e.type === 11) { // marteau : manche dressé, rangé contre le corps au mur ; le geste balaie de droite à gauche
       const [ly, rz, tx, dx, dz] = gesteMarteau(this.swing || 0);
       this.weaponQuat.multiply(_q.setFromEuler(_e.set(-.5 + tx, ly, -.18 + rz)));
       pos.x += dx; pos.z += dz; pos.y += .06;

@@ -387,7 +387,7 @@
 .gp-move__nom { display: flex; align-items: center; gap: .4375rem; margin-top: .375rem; font-size: 1.125rem; }
 .gp-move__key { background: #fff; color: var(--navy); text-shadow: none; }
 .gp-water[data-state=ally] { opacity: 0; }
-.gp-water:is([data-state=surf], [data-state=dive], [data-state=climb]) { background: var(--navy); color: #fff; }
+.gp-water:is([data-state=surf], [data-state=climb]) { background: var(--navy); color: #fff; }
 .gp-hints { padding: .625rem 1.125rem; border-radius: 1.75rem; } .gp-hints .gp-key { background: #fff; color: var(--navy); }
 .gp-death { border-radius: 2.25rem; padding: 1rem 1.75rem; }
 .gp-death__count .gp-ring { --on: var(--sun); --off: var(--navy-soft); }
@@ -485,3 +485,12 @@
   .gp-page--prep .gp-atout { margin-top: auto; }
 }
 .is-touch .gp-move.has-pips .gp-move__pips { top: auto; }
+
+/* nuage d'encre : plus petit, commun à tous */
+.gp-move--encre { --disc: 4rem; }
+.gp-move--encre .gp-move__cuve i { background-image: linear-gradient(#C9D6FF, #C9D6FF); } .gp-move--encre .gp-move__cuve svg { fill: #C9D6FF; }
+.gp-move--encre:not(.is-empty) .gp-move__disc { box-shadow: 0 0 0 .25rem var(--navy), 0 0 0 .4375rem #C9D6FF; }
+.gp-move--encre .gp-move__nom { font-size: 1rem; }
+@media (max-width: 1099px), (max-height: 519px) { .gp-move--encre { --disc: 3rem; } }
+.is-touch .gp-move--encre { --disc: 4rem; right: 12rem; bottom: 1.625rem; }
+@media (max-width: 30rem) { .is-touch .gp-move--encre { right: 1.75rem; bottom: 16.125rem; } }

@@ -31,7 +31,7 @@ const KF_STREAK = [{ opacity: 0, transform: 'rotate(-7deg) scale(.7)' }, { opaci
 const KF_ROW = [{ opacity: 0, transform: 'translateX(24px)' }, { opacity: 1, transform: 'none' }];
 const KF_NUM = [{ opacity: 1, transform: 'translateY(0) scale(1.15)' }, { opacity: 1, transform: 'translateY(-14px)', offset: 0.55 }, { opacity: 0, transform: 'translateY(-26px)' }];
 
-const TOUCH_BTNS = [['fire', 'Tir'], ['jump', 'Saut'], ['tech', 'Technique'], ['atout', 'Capacité'], ['grapple', 'Corde'], ['surf', 'Surf'], ['dive', 'Plongée']];
+const TOUCH_BTNS = [['fire', 'Tir'], ['jump', 'Saut'], ['tech', 'Technique'], ['atout', 'Capacité'], ['grapple', 'Corde'], ['surf', 'Surf'], ['encre', 'Encre']];
 const TABLE = `<table class="gp-table"><thead><tr><th scope="col" class="gp-c-name"></th><th scope="col" class="gp-c-num">Élim<span class="gp-long">inations</span><span class="gp-short">.</span></th><th scope="col" class="gp-c-num">Morts</th><th scope="col" class="gp-c-num">Meilleure série</th><th scope="col" class="gp-c-num gp-c-ping">Ping</th></tr></thead><tbody></tbody></table>`;
 
 const HTML = `<div class="gp-hud">
@@ -86,18 +86,23 @@ const HTML = `<div class="gp-hud">
   </div>
 
   <ul class="gp-hints" data-ref="hints" aria-label="Rappel des commandes">
-    <li><kbd class="gp-key">Clic</kbd>tirer</li><li><kbd class="gp-key" data-k="surf"></kbd>surfer sur ton eau</li><li><kbd class="gp-key" data-k="dive"></kbd>plonger dedans</li><li><kbd class="gp-key" data-k="jump"></kbd>sauter, grimper</li><li><kbd class="gp-key">Clic droit</kbd><span data-ref="droit">se balancer</span></li><li><kbd class="gp-key" data-k="tech"></kbd>technique</li><li><kbd class="gp-key" data-k="atout"></kbd>capacité de l’arme</li><li><kbd class="gp-key">Tab</kbd>scores</li><li><kbd class="gp-key">Échap</kbd>pause</li>
+    <li><kbd class="gp-key">Clic</kbd>tirer</li><li><kbd class="gp-key" data-k="surf"></kbd>surfer sur ton eau</li><li><kbd class="gp-key" data-k="encre"></kbd>nuage d’encre</li><li><kbd class="gp-key" data-k="jump"></kbd>sauter, grimper</li><li><kbd class="gp-key">Clic droit</kbd><span data-ref="droit">se balancer</span></li><li><kbd class="gp-key" data-k="tech"></kbd>technique</li><li><kbd class="gp-key" data-k="atout"></kbd>capacité de l’arme</li><li><kbd class="gp-key">Tab</kbd>scores</li><li><kbd class="gp-key">Échap</kbd>pause</li>
   </ul>
 
   <div class="gp-touch">
     <div class="gp-joy" aria-hidden="true"><i></i></div>
-    ${TOUCH_BTNS.map(([n, lab]) => `<button type="button" tabindex="-1" class="gp-tb gp-tb--${n}" data-touch="${n}" aria-label="${lab}">${n === 'tech' || n === 'atout' ? '' : `${icon(n)}<span>${lab}</span>`}</button>`).join('')}
+    ${TOUCH_BTNS.map(([n, lab]) => `<button type="button" tabindex="-1" class="gp-tb gp-tb--${n}" data-touch="${n}" aria-label="${lab}">${n === 'tech' || n === 'atout' || n === 'encre' ? '' : `${icon(n)}<span>${lab}</span>`}</button>`).join('')}
     <button type="button" class="gp-tb gp-tb--pause" data-ref="pauseBtn" aria-label="Pause">${icon('pause')}</button>
   </div>
 
   <div class="gp-water" data-ref="water" data-state="none"><span data-ref="waterT"></span></div>
 
   <div class="gp-kit">
+    <div class="gp-move gp-move--encre" data-ref="encre">
+      <div class="gp-move__disc">${ringHTML()}<span class="gp-move__cuve"><i data-ref="cuveE"><svg viewBox="0 0 240 120" aria-hidden="true"><path d="M0 8q15-9 30 0t30 0 30 0 30 0 30 0 30 0 30 0 30 0v112H0z"/></svg></i></span><span class="gp-move__ic" data-ref="encreIc"></span></div>
+      <div class="gp-move__pips" data-ref="pipsE"><i></i><i></i><i></i></div>
+      <p class="gp-move__nom"><kbd class="gp-key gp-move__key" data-k="encre"></kbd><span data-ref="encreNom"></span></p>
+    </div>
     <div class="gp-move" data-ref="move">
       <div class="gp-move__disc">${ringHTML()}<span class="gp-move__cuve"><i data-ref="cuve"><svg viewBox="0 0 240 120" aria-hidden="true"><path d="M0 8q15-9 30 0t30 0 30 0 30 0 30 0 30 0 30 0 30 0v112H0z"/></svg></i></span><span class="gp-move__ic" data-ref="moveIc"></span></div>
       <div class="gp-move__pips" data-ref="pips"><i></i><i></i><i></i></div>
@@ -151,6 +156,7 @@ export class Hud {
     this.disques = [
       { box: r.move, ic: r.moveIc, nom: r.moveNom, cuve: r.cuve, pips: [...r.pips.children], ring: ringParts(r.move), k: {} },
       { box: r.atout, ic: r.atoutIc, nom: r.atoutNom, cuve: r.cuveA, pips: [...r.pipsA.children], ring: ringParts(r.atout), k: {} },
+      { box: r.encre, ic: r.encreIc, nom: r.encreNom, cuve: r.cuveE, pips: [...r.pipsE.children], ring: ringParts(r.encre), k: {} },
     ];
     this.chargeRing = ringParts(r.charge);
     this.deathRing = ringParts(r.dCount);
@@ -180,7 +186,7 @@ export class Hud {
     layer.classList.add('gp-hud--prime');
     this.root.after(layer);
     const move = { ...NO_MOVE, name: ' ', id: 'volt-a', max: 2, cd: 1, cdMax: 3 };
-    const state = { pressure: 0.65, health: 84, weaponIndex: 5, hero: 0, spread: 0.2, move, atout: { ...move, id: 'roulade' } };
+    const state = { pressure: 0.65, health: 84, weaponIndex: 5, hero: 0, spread: 0.2, move, atout: { ...move, id: 'roulade' }, encre: { ...move, id: 'encre' } };
     sample.update(state);
     sample.damageNumber(18);
     sample.hitmarker(false);
@@ -276,6 +282,7 @@ export class Hud {
     this._water(s);
     this._disque(this.disques[0], s.move || { ...NO_MOVE, ...techOf(hero, this.ui.techOf(hero)) });
     if (s.atout) this._disque(this.disques[1], s.atout);
+    if (s.encre) this._disque(this.disques[2], s.encre);
 
     // Viseur
     const spr = Math.round(clamp01(s.spread || 0) * 40);
@@ -340,7 +347,7 @@ export class Hud {
     if (state === this.c.wet) return;
     this.c.wet = state;
     this.r.water.dataset.state = state;
-    const t = { surf: 'Surf', dive: 'Plongée', climb: 'Ascension', enemy: 'Eau adverse', ally: 'Ton eau' }[state];
+    const t = { surf: 'Surf', climb: 'Ascension', enemy: 'Eau adverse', ally: 'Ton eau' }[state];
     if (t) this.r.waterT.textContent = t;
   }
 
@@ -355,7 +362,7 @@ export class Hud {
     const max = Math.min(3, m.max || 1);
     const n = Math.min(max, m.charges | 0);
     if (max !== c.max || n !== c.n) {
-      if (n > c.n && !this.reduced) this._play('ready' + (d.box === this.r.atout), d.ic, KF_POP, 260);
+      if (n > c.n && !this.reduced) this._play('ready' + this.disques.indexOf(d), d.ic, KF_POP, 260);
       c.max = max; c.n = n;
       for (let i = 0; i < 3; i++) { const cl = d.pips[i].classList; cl.toggle('is-on', i < n); cl.toggle('is-off', i >= max); }
       d.box.classList.toggle('is-empty', n === 0);

@@ -37,7 +37,7 @@ export class HeroPicker {
 /* ------------------------------------------------------------------ technique E */
 
 /** Les gestes que tous les poulpes partagent, rappelés sous le choix de la technique. */
-export const COMMON = [['surf', 'glisser'], ['dive', 'plonger'], ['jump', 'grimper'], [null, 'se balancer']];
+export const COMMON = [['surf', 'glisser'], ['encre', 'nuage d’encre'], ['jump', 'grimper'], [null, 'se balancer']];
 
 export class TechPicker {
   constructor(onPick, { compact = false, key = (n) => n } = {}) {

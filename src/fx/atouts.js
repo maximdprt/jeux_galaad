@@ -4,7 +4,7 @@ import { BLANC, rgb } from './encre.js';
 import { NAPPE } from './eau.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), TAU = Math.PI * 2, rnd = Math.random;
-const _d = V(), _r = V();
+const _d = V(), _r = V(), NOIR = [.012, .012, .035];
 const tint = (c) => (c.rgbSrc === c.color ? c.rgb : (c.rgbSrc = c.color, c.rgb = rgb(c.color)));
 
 /** Effet de départ. `sol` : hauteur du sol sous le poulpe. */
@@ -40,6 +40,11 @@ export function depart(fx, id, phase, qui, pos, dir, sol) {
       for (let i = 0; i < 18; i++) { const u = i / 18, a = u * 7 - t * 18, r = .42 * (1 - u * .55) * (1 - k * .6), s = .13 * (1 - u * .5) * (1 - k * .5); fx.water.bead.put(p.x + (q.x - p.x) * u + Math.cos(a) * r, sol + h * u, p.z + (q.z - p.z) * u + Math.sin(a) * r, 0, 1, 0, s, s, s * 2.6, ...(i % 3 ? c : BLANC), 1); }
     });
     for (let i = 1; i < 4; i++) E.apres(i * .09, () => { const q = ou(); if (!moi) E.anneau(q.clone(), .25, 1.3, .35, i % 2 ? BLANC : c); });
+  } else if (id === 'encre') { // un jet noir vers l'avant, le nuage gonfle à sa place
+    const av = plat.clone().negate();
+    if (!moi) { E.anneau(p.clone(), .2, 1.5, .3, c, av); E.etoile(p.clone().addScaledVector(av, .5), .7, NOIR); }
+    fx._spray(p.clone().addScaledVector(av, moi ? 1.3 : .4), av, 26, 9, 2, .1, .6, 7, NOIR, 1);
+    if (!moi) E.suite(.36, (t, dt) => { const q = ou(); if (rnd() < dt * 90) E.goutte(q.x + (rnd() - .5) * .6, q.y - .2 + rnd() * .4, q.z + (rnd() - .5) * .6, -plat.x * 3, rnd() * 1.5, -plat.z * 3, .5, .1, 7, rnd() < .3 ? c : NOIR); });
   } else if (id === 'plane') { if (!moi) { E.anneau(p, .3, 1.5, .35, c); fx._spray(p, UP, 10, 3, 1.4, .06, .5, 9, c, 1); } }
   else if (id === 'grenade') { if (!moi) E.etoile(p.clone().addScaledVector(dir, .8), .4, c); }
   else if (id === 'houle') { E.couronne?.(V(p.x + plat.x, sol + .02, p.z + plat.z), .4, 1.8, 1, .4, c); gerbe(V(p.x + plat.x, sol + .1, p.z + plat.z), 10, 4, 5, .12, 1, c, sol); }
@@ -97,6 +102,15 @@ export function portail(fx, p, t, duree) {
     for (let b = 0; b < 3; b++) for (let i = 0; i < 7; i++) { const u = i / 7, a = b * TAU / 3 + u * 2.6 + t * 9 * s, r = R * (1 - u * .85), q = .075 * (1 - u * .5) * vie; w.bead.put(o.x + Math.cos(a) * r, o.y + .05, o.z + Math.sin(a) * r, -Math.sin(a), 0, Math.cos(a), q, q * .5, q * 2.4, ...(b ? c : BLANC), 1); }
     fx.eau.nappe(NAPPE.HELICE, V(o.x, o.y, o.z), V(0, 0, 1), j ? .15 : .3, R * 1.05, .9 * vie * (j ? 1 : 1 - k * .6), c, .75 * vie, t * 6 * s, 0);
   }
+}
+
+/** Nuage d'encre : voir fx/nuage.js. `plein` : 1 opaque pour l'adversaire, moins pour ses alliés. */
+export function nuage(fx, n, age, def, plein) {
+  if (age < 0 || age >= def.time) return;
+  fx.nuage.put(n.pos, def.radius, age, def.time, n.rgb ??= rgb(n.color), plein, n.graine);
+  if (plein === 1) return;
+  const o = 1 - Math.pow(1 - Math.min(1, age * 4.5), 3), R = def.radius * .95 * o; // son équipe voit au travers, et au sol le cercle qu'il couvre
+  fx.water.ring.put(n.pos.x, n.pos.y - 1, n.pos.z, 0, 1, 0, R, R, R * .5, ...n.rgb, 1, 0, .35, age);
 }
 
 /** Bulle bouclier autour de lui : elle rougit quand elle s'use. */

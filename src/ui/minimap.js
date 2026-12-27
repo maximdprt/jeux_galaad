@@ -73,6 +73,7 @@ export class Minimap {
     // poulpes : une goutte qui pointe où il regarde ; soi-même en dernier, avec son champ de vue
     for (const c of [...jeu.combatants.filter((c) => c !== moi), moi]) {
       if (!c.alive || c.dummy) continue;
+      if (c.team !== moi.team && jeu.atouts?.voile(moi.eye, c.renderPos, moi.team)) continue; // caché par l'encre
       const px = X(c.renderPos), py = Y(c.renderPos), a = Math.atan2(c.look.z * s, c.look.x * s), r = (c === moi ? 6.2 : 5) * u, allie = c.team === moi.team;
       if (c === moi) { x.fillStyle = 'rgba(255,255,255,.26)'; x.beginPath(); x.moveTo(px, py); x.arc(px, py, 11 * k, a - .62, a + .62); x.fill(); }
       x.save(); x.translate(px, py); x.rotate(a);

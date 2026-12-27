@@ -7,10 +7,10 @@ Brief complet du propriétaire : `Claude-Eau/PROMPT.md`. Maquette validée : `do
 FPS d'arène 5 contre 5 où des poulpes se battent au jet d'eau sous pression, au-dessus d'aquariums géants. Thème de la jam : gravité et poulpe.
 
 ## 2. La boucle fun
-Repérer → mouiller sa piste → surfer ou plonger dessus → tirer juste → grimper, se balancer ou lancer sa technique pour s'échapper. Une série de 3, 5 ou 8 éliminations (Courant, Déferlante, Léviathan) se voit et s'entend, sans bonus de puissance.
+Repérer → mouiller sa piste → surfer dessus → tirer juste → grimper, se balancer ou lancer sa technique pour s'échapper. Une série de 3, 5 ou 8 éliminations (Courant, Déferlante, Léviathan) se voit et s'entend, sans bonus de puissance.
 
 ## 3. Contrôles
-ZQSD ou WASD, souris, clic gauche tirer, Maj surf, C plongée, Espace saut, double saut et ascension, clic droit balancier, E technique, F signaler, Tab scores, Échap pause. Surf, plongée, saut, technique et signal se remappent.
+ZQSD ou WASD, souris, clic gauche tirer, Maj surf, C nuage d'encre, F capacité de l'arme, V signaler, Espace saut, double saut et ascension, clic droit balancier, E technique, Tab scores, Échap pause. Surf, encre, saut, technique, capacité et signal se remappent.
 
 ## 4. Pilotes et mouvements (src/game/moves.js)
 | Pilote | Atout | A | B | C |
@@ -36,7 +36,7 @@ Charte « Marée » (`src/ui/maree.css`, planche Claude Design « Gravipoulpe, n
 
 Mobilité (validée par Maxim le 22/12, brief « Gravipoulpe — Mobilité »)
 - Zones mouillées : `src/world/wet.js`, un champ 3D (une case tous les 50 cm, un canal par équipe) lu à la fois par le jeu et par les matériaux (`src/render/wet.js`). Ce qu'on voit est ce sur quoi on glisse. La dernière eau gagne, 8 s, puis elle sèche. L'eau ne fait pas de dégâts et ne compte pas au score
-- Gestes de tous, dans `src/game/body.js` : surf +40 % avec 0,25 s de grâce, plongée (corps de 30 cm, x1,2, recharge x3, le tir fait émerger d'abord), ascension 6,4 m/s et passage du rebord, balancier (corde tendue, 4 s au plus). L'eau adverse coupe le surf et ralentit de 28 %
+- Gestes de tous, dans `src/game/body.js` : surf +40 % avec 0,25 s de grâce, recharge x3 en surfant, nuage d'encre (`ENCRE` dans `moves.js`, vue coupée par `Atouts.voile` : bots, étiquettes, minicarte), ascension 6,4 m/s et passage du rebord, balancier (corde tendue, 4 s au plus). L'eau adverse coupe le surf et ralentit de 28 %
 - Techniques E, dans `src/game/moves.js` : Volt Demi-tour 3 s ou Tornade 8 s, Perle Déferlante 16 s (10 m à 10,5 m/s, ni dégât ni passager) ou Tunnel d'eau 12 s, Atlas Plongeon météore 8 s ou Rebond hydraulique 6 s, Nimbus Propulsion dorsale 6 s, Raja Ventouses 5 s. Une technique impossible est refusée avec la raison et garde sa charge
 - Capacités d'arme (F), même fichier (`ATOUTS`), jouées par un second `Mover` (`body.atout`) ; leurs effets dans le monde sont dans `src/game/atouts.js`, leur dessin dans `src/fx/atouts.js`
 - Saut mural pour tous : `Body._sautMural`, trois de suite au plus, puis il faut toucher le sol
@@ -60,6 +60,6 @@ Effets : chaque arme a sa couleur (src/fx/palette.js), départ et impact viennen
 - 2026-12-27 : en ligne, le tireur décide de ses touches et les envoie (`ht`, protocole 6). Avant, la machine de la victime rejouait le tir : 7 touches sur 74 passaient avec 40 à 90 ms de latence. Contrôle : `node qa/degats.mjs`.
 - 2026-12-27 : dégâts exacts. Les coefficients cachés (×0,64 ou ×0,81 selon le mode, −18 % pour Atlas) ont disparu : 100 PV pour tous, tête et corps séparés (`TETE`), l'Espadon ne tue d'un coup qu'à la tête. Contrôle : `qa/tirs-regles.mjs`, 60 cas.
 - 2026-12-27 : une capacité par arme, saut mural, kill cam (`src/game/killcam.js` rejoue les deux dernières secondes vues par le tueur), une élimination par arme (`KO_STYLE`), tête du poulpe animée à part (os `Tete` ajouté au chargement), peinture d'équipe dans les réservoirs et sur l'arme. Protocole 7.
-- 2026-12-27 : la plongée reste en place tant que Maxim n'a pas choisi ce qui la remplace.
+- 2026-12-27 : la plongée est retirée. Maxim a choisi le nuage d'encre parmi trois propositions (camouflage, boule, encre). La recharge x3 passe au surf. Les départs de capacités voyagent comme des tirs (`reportShot`, charge ≤ −100), protocole 8.
 - 2026-12-27 : lot A des prises Match. Déferlante, Tunnel, Plongée, Tornade et Météore dessinés par des nappes d'eau continues (`NAPPE` dans `src/fx/eau.js`, un seul appel de rendu), à la couleur de l'équipe. Le lot B attend le choix de Maxim. Contrôle : `node qa/techniques.mjs`.
 - 2026-12-22 : « Atlas visuel » du propriétaire appliqué (dômes sous-marins, faune, tirs, sillages, passifs, attitudes). Collisions, trajets et réglages d'armes inchangés.

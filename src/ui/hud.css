@@ -166,7 +166,7 @@
 .gp-water { position: absolute; left: 50%; bottom: 22%; padding: .25rem .875rem; border-radius: 1rem; background: var(--cream); color: var(--navy); font-size: 1rem; font-weight: 700; transform: translateX(-50%); transition: opacity .12s; }
 .gp-water[data-state=none] { opacity: 0; }
 .gp-water[data-state=ally] { opacity: .78; }
-.gp-water:is([data-state=surf], [data-state=dive], [data-state=climb], [data-state=ride]) { background: var(--teal); color: var(--ink); }
+.gp-water:is([data-state=surf], [data-state=climb], [data-state=ride]) { background: var(--teal); color: var(--ink); }
 .gp-water[data-state=enemy] { background: var(--orange); color: var(--ink); }
 .gp-tank__top { display: flex; justify-content: space-between; align-items: center; }
 .gp-tank__top img { width: 4.875rem; height: 2.5rem; object-fit: contain; }
@@ -222,8 +222,8 @@
 .gp-tb--tech { --s: 4.75rem; --x: 7rem; --y: 7.375rem; }
 .gp-tb--grapple { --s: 4.125rem; --x: 1.6875rem; --y: 11.5rem; }
 .gp-tb--surf { --s: 4rem; --x: 12rem; --y: 6.25rem; }
-.gp-tb--dive { --s: 4rem; --x: 12rem; --y: 1.625rem; }
-@media (max-width: 30rem) { .gp-tb--surf { --x: 6.875rem; --y: 12.5rem; } .gp-tb--dive { --x: 1.75rem; --y: 16.125rem; } }
+.gp-tb--encre { --s: 4rem; --x: 12rem; --y: 1.625rem; }
+@media (max-width: 30rem) { .gp-tb--surf { --x: 6.875rem; --y: 12.5rem; } .gp-tb--encre { --x: 1.75rem; --y: 16.125rem; } }
 .gp-tb--pause { top: .625rem; bottom: auto; --s: 3rem; --x: .625rem; border-radius: 1rem; }
 .gp-tb.is-down { background: var(--water); }
 

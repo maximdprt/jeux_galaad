@@ -1,4 +1,4 @@
-// Volumes d'eau de la mobilité : dômes (plongée, bulle de rebond), petite crête du surf et nappes des techniques.
+// Volumes d'eau de la mobilité : dômes (bulles), petite crête du surf et nappes des techniques.
 // Redessinés à chaque image depuis des listes : trois appels de rendu au plus, aucune allocation durable.
 import * as THREE from 'three';
 import { onShaderFailure } from '../render/shaderGuard.js';

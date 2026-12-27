@@ -16,7 +16,8 @@ Pour jouer sans le lanceur, ouvre dist/index.html dans Chrome ou Edge après com
 
 - ZQSD ou WASD pour courir, souris pour viser, clic gauche pour tirer
 - Tes tirs laissent de l'eau à ta couleur au sol et aux murs pendant 8 s
-- Maj maintenu : surfer sur ton eau, 40 % plus vite. C maintenu : plonger dedans, moins visible, la pression remonte trois fois plus vite
+- Maj maintenu : surfer sur ton eau, 40 % plus vite, et la pression remonte trois fois plus vite
+- C : lâcher un nuage d’encre et filer 7 m en arrière. L’adversaire ne voit rien au travers pendant 4 s, ton équipe si. Recharge 9 s
 - Espace pour sauter, une deuxième fois en vol pour changer de direction. Maintenu contre un mur mouillé, tu grimpes
 - Clic droit maintenu : se balancer à une ancre ou un plafond, relâcher pour partir avec l'élan
 - Avec l’Espadon, clic droit vise dans la lunette et A sert au balancier

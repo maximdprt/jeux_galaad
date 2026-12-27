@@ -2,7 +2,7 @@
 //
 // Un seul champ 3D sert au jeu et à l'image : une case tous les 50 cm, un canal par équipe. La surface
 // est mouillée là où le champ dépasse 0,5 ; l'eau la plus récente chasse l'autre. Ce que le joueur voit
-// est donc exactement ce sur quoi il peut glisser, plonger ou grimper.
+// est donc exactement ce sur quoi il peut glisser ou grimper.
 import { HALF_X, HALF_Z } from './plans.js';
 
 export const WET_LIFE = 8;

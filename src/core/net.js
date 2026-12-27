@@ -15,7 +15,7 @@
  *   v: 3, r: nonce de session, n: nom (≤ 14), c: couleur perso, t0: arrivée (ms epoch), ph: 'lobby'|'play',
  *   wp: arme principale, sk: skin, hero: pilote 0..4, va: technique E 0..1, k, d, sr: série en cours
  *   s:  [px,py,pz, vx,vy,vz, ux,uy,uz, lx,ly,lz, hp, alive, grapple(0..3), gx,gy,gz, grounded, fl, ch, ...mouvement]
- *        fl = bit 4 en charge, 8 surf, 16 plongée, 32 ascension ; ch = charge 0..1
+ *        fl = bit 4 en charge, 8 surf, 16 libre (ancienne plongée), 32 ascension, 64 bulle ; ch = charge 0..1
  *        gx,gy,gz = point du grappin, ou sortie visée pendant un Tunnel d'eau
  *        mouvement = [code, progression 0..1, cap (rad), dy], omis hors mouvement
  *        code = numéro 1..8 + 16 × phase + 32 × (côté + 1) ; l'instant de départ se déduit de la progression et de ts
@@ -47,7 +47,7 @@ export const ONLINE_UNAVAILABLE_MESSAGE =
 const ROOM_TIMEOUT_MESSAGE =
   'Le service de salons ne répond pas pour l’instant. Réessaie dans un moment, ou joue contre des bots.';
 
-const PROTO = 7; // 7 : capacités d'arme (dix-sept gestes), bulle bouclier, dégâts exacts ; 6 : mode Duel ; 5 : le tireur décide de ses touches et les envoie (`ht`)
+const PROTO = 8; // 8 : nuage d'encre à la place de la plongée ; 7 : capacités d'arme (dix-sept gestes), bulle bouclier, dégâts exacts ; 6 : mode Duel ; 5 : le tireur décide de ses touches et les envoie (`ht`)
 const VERSION_MESSAGE = 'Ce salon utilise une autre version du jeu. Recharge la page, et demande à l’hôte de faire pareil.';
 const ROOM_RE = /^[a-z0-9][a-z0-9_.-]{0,47}$/;
 const PRESENCE_LIMIT = 4096; // limite de la plateforme (JSON UTF-8 de l'objet fusionné)
@@ -76,14 +76,11 @@ const MAX_COLORS = 10;
 const wpOk = (x, def = 0) => (Number.isInteger(x) && MAIN_WEAPONS.includes(x) ? x : def);
 const GRAPPLE_STATES = ['idle', 'shoot', 'attached', 'retract'];
 const GRAPPLE_CODE = { idle: 0, shoot: 1, attached: 2, retract: 3 };
-const FL_CHARGE = 4, FL_SURF = 8, FL_DIVE = 16, FL_CLIMB = 32, FL_SHIELD = 64;
-const LOW_RADIUS = .3; // silhouette en plongée
+const FL_CHARGE = 4, FL_SURF = 8, FL_CLIMB = 32, FL_SHIELD = 64;
 /** Gestes communs d'un poulpe distant, lus par les modèles, les tirs et les bots. */
 export function setGlide(b, fl) {
   b.surf = (fl & FL_SURF) !== 0;
-  b.dive = (fl & FL_DIVE) !== 0;
   b.climb = (fl & FL_CLIMB) !== 0;
-  b.radius = b.dive ? LOW_RADIUS : TUNE.radius;
 }
 
 const MAPS_COUNT = () => (Array.isArray(WORLD.MAPS) && WORLD.MAPS.length ? WORLD.MAPS.length : 1);
@@ -1078,7 +1075,7 @@ function flagsOf(c) {
   let f = 0;
   if (c.charging === true || (c.charging === undefined && isNum(c.charge) && c.charge > 0)) f |= FL_CHARGE;
   const b = c.body;
-  if (b) f |= (b.surf ? FL_SURF : 0) | (b.dive ? FL_DIVE : 0) | (b.climb ? FL_CLIMB : 0);
+  if (b) f |= (b.surf ? FL_SURF : 0) | (b.climb ? FL_CLIMB : 0);
   if (c.shield > 0) f |= FL_SHIELD;
   return f;
 }

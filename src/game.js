@@ -21,7 +21,7 @@ import { Vestiaire } from './render/vestiaire.js';
 import { Viewmodel } from './game/viewmodel.js';
 import { BotBrain, prepareNavigation } from './game/courtBot.js';
 import { Combatant } from './game/combatant.js';
-import { ATOUTS, TECHS, techById } from './game/moves.js';
+import { ATOUTS, ENCRE, TECHS, techById, techByNumber, techNumber } from './game/moves.js';
 import { compter } from './game/rang.js';
 import { Waves } from './game/waves.js';
 import { Atouts } from './game/atouts.js';
@@ -37,7 +37,7 @@ import { Rope } from './game/rope.js';
 import { loadSkins, equippedSkin, chooseSkin, awardMatch, skinInfo } from './game/skins.js';
 
 const STEP = 1 / 120;
-const ATOUT_IDS = new Set(Object.values(ATOUTS).map((a) => a.id));
+const ATOUT_IDS = new Set([...Object.values(ATOUTS), ENCRE].map((a) => a.id));
 /** Élimination propre à chaque arme : numéro dans fx/eliminations.js. */
 const KO_STYLE = { 0: 6, 1: 8, 2: 4, 5: 0, 10: 5, 11: 9, 12: 3, 13: 7, 14: 1 };
 const SETTINGS_KEY = 'gravipoulpe.settings.v1';
@@ -1001,15 +1001,15 @@ export class Game {
     const b = c.body;
     if (held && c.move.id === 'ventouses') { b.mover.cancel(); c.drawT = .12; } // le tir décroche d'abord
     // sous l'eau ou dans un tunnel, on émerge avant de tirer
-    if (b.dive || c.move.id === 'tunnel' || c.move.id === 'portail' || (c.move.id === 'roulade' && c.move.t < .75)) c.drawT = .1;
+    if (c.move.id === 'tunnel' || c.move.id === 'portail' || (c.move.id === 'roulade' && c.move.t < .75)) c.drawT = .1;
     c.drawT = Math.max(0, (c.drawT || 0) - h);
-    if (c.drawT > 0) { held = false; if (b.dive) c.charge = 0; }
+    if (c.drawT > 0) { held = false; }
     // détente tenue = on tire encore : sinon les armes lentes se rechargeraient entre deux coups
     if (held && c.pressure >= pressureCost(w)) c.pressureT = Math.max(c.pressureT, TUNE.pressureDelay);
-    if (w.kind === 'melee') { // un clic suffit, même plongé : on remonte, puis le coup part
+    if (w.kind === 'melee') { // un clic suffit, il attend la fin du geste précédent
       if ((edge && input.firePressed) || held) c.strikeT = .3;
       c.strikeT = Math.max(0, (c.strikeT || 0) - h);
-      if (c.strikeT > 0 && c.fireCd <= 0 && c.drawT <= 0 && !b.dive) { c.strikeT = 0; this._shoot(c, c.weaponType); }
+      if (c.strikeT > 0 && c.fireCd <= 0 && c.drawT <= 0) { c.strikeT = 0; this._shoot(c, c.weaponType); }
     } else if (c.fireCd <= 0) {
       if (w.chargeTime) {
         if (held) c.charge = clamp(c.charge + h / w.chargeTime, 0, clamp((c.pressure - pressureCost(w)) / w.chargeCost, 0, 1));
@@ -1020,10 +1020,7 @@ export class Game {
       } else if (held) this._shoot(c, c.weaponType);
     }
     c.charging = !!w.chargeTime && c.charge > 0;
-    if (b.dive && b.under === c.team) { // plongé dans son eau : recharge immédiate et trois fois plus rapide
-      c.pressureT = Math.min(c.pressureT, 0);
-      c.pressure = Math.min(1, c.pressure + h * (TUNE.diveRefill - 1) / TUNE.pressureFill);
-    }
+    if (b.surf && b.under === c.team && c.pressureT <= 0) c.pressure = Math.min(1, c.pressure + h * (TUNE.surfRefill - 1) / TUNE.pressureFill); // il se remplit en glissant sur son eau
     if (refillPressure(c, h) && c.isLocal) this.audio.play('pressureFull');
   }
 
@@ -1033,10 +1030,15 @@ export class Game {
   }
 
   /** Départ ou changement de phase d'une technique, pour tout le monde : effets, vague, souffle, flaque. */
-  _moveFx(c, id, phase) {
+  _moveFx(c, id, phase, vu = null) {
     const pos = c.renderPos;
     if (ATOUT_IDS.has(id)) {
-      this.atouts.joue(c, id, phase);
+      if (!phase && !c.isRemote && this.online) { // envoyé comme un tir : un geste d'un quart de seconde ne se perd pas entre deux instantanés
+        const d = c.move.dir;
+        if (id === 'portail') _w.subVectors(c.body.grapple.point, c.body.pos); else _w.copy(d).multiplyScalar(100);
+        this.net?.reportShot(c.id, c.weaponType, c.body.pos, _w, -100 - techNumber(id));
+      }
+      this.atouts.joue(c, id, phase, vu);
       this._sound('move-' + id, 'inkLaunch', c.isLocal ? { volume: .85 } : { position: pos, volume: .55 });
       if (c.isLocal) { this.fovKick = Math.max(this.fovKick, id === 'bond' ? 12 : id === 'ruee' ? 10 : 3); if (id === 'bond' || id === 'ruee') this.trauma = Math.min(1, this.trauma + .12); }
       return;
@@ -1131,10 +1133,6 @@ export class Game {
           this._sound('launch', 'jump', c.isLocal ? undefined : { position: b.pos, volume: .5 });
           if (c.isLocal) this.fovKick = 8;
           break;
-        case 'dive': case 'emerge':
-          this.fx.land(b.pos, b.up, .45);
-          this._sound(e.type, 'inkLaunch', c.isLocal ? { volume: .7 } : { position: b.pos, volume: .4 });
-          break;
         case 'moveDenied':
           if (c.isLocal && this.time - (this.deniedAt ?? -9) > .6) {
             this.deniedAt = this.time;
@@ -1192,7 +1190,7 @@ export class Game {
       step.jumpHeld = input.jumpHeld;
       step.techHeld = input.techHeld;
       step.surfHeld = input.surfHeld;
-      step.diveHeld = input.diveHeld;
+      step.encrePressed = edge && input.encrePressed;
       step.fireHeld = (!!(input.fireHeld || c.charging) && c.pressure >= .04) || c.strikeT > 0 || !!c.swing;
       step.grappleHeld = input.grappleHeld;
       step.jumpPressed = edge && input.jumpPressed;
@@ -1204,7 +1202,7 @@ export class Game {
       if (WEAPONS[c.weaponType].pace) step.speedMul *= WEAPONS[c.weaponType].pace; // le marteau court plus vite : il doit arriver au contact
       if (c.shockT > 0) { // paralysé : il vise et tire encore, mais ne bouge presque plus
         step.speedMul *= WEAPONS[c.shockW].shock.slow;
-        step.jumpPressed = step.jumpHeld = step.techPressed = step.atoutPressed = step.grapplePressed = step.surfHeld = step.diveHeld = false;
+        step.jumpPressed = step.jumpHeld = step.techPressed = step.atoutPressed = step.grapplePressed = step.surfHeld = step.encrePressed = false;
         const k = Math.exp(-9 * h); b.vel.x *= k; b.vel.z *= k;
       }
       b.step(step, this.arena, h);
@@ -1311,7 +1309,7 @@ export class Game {
       n++;
     }
     if (!n && this.matchState === 'playing') {
-      this.pendingEdges = ['techPressed','atoutPressed','jumpPressed','firePressed','grapplePressed'].filter(k => inp[k]);
+      this.pendingEdges = ['techPressed','atoutPressed','encrePressed','jumpPressed','firePressed','grapplePressed'].filter(k => inp[k]);
     }
     if (n >= maxSteps) this.acc = 0;
     this.alpha = this.acc / STEP;
@@ -1404,7 +1402,7 @@ export class Game {
 
   /** Lunette de l'Espadon : clic droit (ou tir tenu au doigt). `c.scope` va de 0 à 1 en un dixième de seconde. */
   _scope(inp, dt) {
-    const c = this.local, on = c?.alive && WEAPONS[c.weaponType]?.scope && !this.paused && !c.body.dive && !c.move.id;
+    const c = this.local, on = c?.alive && WEAPONS[c.weaponType]?.scope && !this.paused && !c.move.id;
     this.input.scoped = !!(c && WEAPONS[c.weaponType]?.scope);
     const want = on && (inp.aimHeld || (this.input.isTouch && c.charge > .15)) ? 1 : 0;
     this.scope = clamp((this.scope || 0) + clamp(want - (this.scope || 0), -dt / .12, dt / .12), 0, 1);
@@ -1467,7 +1465,6 @@ export class Game {
       // interpolate simulated bodies between fixed steps
       if (c.isBot) _v.lerpVectors(c.body.prevPos, c.body.pos, alpha);
       else _v.copy(c.renderPos);
-      if (c.body.dive) _v.addScaledVector(c.body.up, TUNE.radius - c.body.radius); // le modèle se pose depuis le gabarit debout
       this.actorBounds.center.copy(_v);
       const visible=this.frustum.intersectsSphere(this.actorBounds);
       const distance=this.camera.position.distanceTo(_v);
@@ -1491,7 +1488,7 @@ export class Game {
       pose.charge = c.gesture || c.charge;
       pose.ground = null;
       pose.move = c.move;
-      pose.glide = c.body.dive ? 'dive' : c.body.climb ? 'climb' : c.body.surf ? 'surf' : null;
+      pose.glide = c.body.climb ? 'climb' : c.body.surf ? 'surf' : null;
       pose.wall = c.body.climb ? c.body.wallN : null;
       pose.protect = c.protectT > 0;
       pose.aiming = c.charging || c.fireCd > 0;
@@ -1501,7 +1498,7 @@ export class Game {
       if (c.model.tag) {
         const d = this.camera.position.distanceTo(_v);
         const visible = d < 55 && this.arena.lineOfSight(this.camera.position, _w.copy(_v).addScaledVector(c.body.up, 1));
-        c.model.tag.visible = visible && this.mode === 'match' && !(c.body.dive && c.team !== this.local?.team);
+        c.model.tag.visible = visible && this.mode === 'match' && (c.team === this.local?.team || !this.atouts.voile(this.camera.position, _v, this.local?.team));
         c.model.tag.material.opacity = clamp(1.4 - d / 45, 0.25, 1);
       }
     }
@@ -1518,7 +1515,7 @@ export class Game {
       // view bob, landing dip (spring)
       const sp = clamp(Math.hypot(c.body.vel.x, c.body.vel.y, c.body.vel.z) / TUNE.runSpeed, 0, 1.5);
       if (c.body.grounded) v.bobT += dt * (6 + sp * 6);
-      const steady = !c.body.grounded || c.move.id !== null || c.body.surf || c.body.dive; // image stable pendant un geste
+      const steady = !c.body.grounded || c.move.id !== null || c.body.surf; // image stable pendant un geste
       const bob = !steady ? Math.sin(v.bobT * 2) * 0.035 * Math.min(1, sp) : 0;
       const sway = !steady ? Math.cos(v.bobT) * 0.02 * Math.min(1, sp) : 0;
       v.dipV += (-v.dip) * 120 * dt;
@@ -1635,7 +1632,7 @@ export class Game {
       dead: !c.alive || this.matchState === 'results',
       move: c.move,
       scope: this.scope,
-      low: c.body.dive ? 1 : c.body.climb ? .45 : 0,
+      low: c.body.climb ? .45 : 0,
       pressure: c.pressure,
       ammoFrac: c.pressure,
       inkFrac: c.pressure,
@@ -1656,7 +1653,7 @@ export class Game {
     let aimName = null, aimColor = null, grapple = 'none';
     if (c.alive) {
       const ap = this._aimPoint(c.eye, c.look, c, 90);
-      if (ap.target && this.arena.lineOfSight(c.eye, ap.target.renderPos)) { aimName = ap.target.name; aimColor = ap.target.color; }
+      if (ap.target && this.arena.lineOfSight(c.eye, ap.target.renderPos) && !this.atouts.voile(c.eye, ap.target.renderPos, c.team)) { aimName = ap.target.name; aimColor = ap.target.color; }
       const gs = c.body.grapple.state;
       if (gs === 'attached' || gs === 'shoot') grapple = 'hooked';
       else if (c.body.grapple.cooldown <= 0) {
@@ -1675,7 +1672,7 @@ export class Game {
       maxHealth: TUNE.maxHealth,
       pressure: c.pressure, pressureLow: low, ink: c.pressure, inkLow: low,
       charge: w.chargeTime ? c.charge : null,
-      move: this._hudMove(c), atout: this._hudAtout(c), shield: c.shield, shieldMax: 50, stun: c.shockT > 0, streak: c.streak,
+      move: this._hudMove(c), atout: this._hudAtout(c), encre: this._hudEncre(c), shield: c.shield, shieldMax: 50, stun: c.shockT > 0, streak: c.streak,
       weaponIndex:c.weaponType, timeLeft:this.timeLeft, teamColors:this.teamColors, myTeam:c.team,
       team1:this.hudRows[0], team2:this.hudRows[1],
       range:this.range,rangeHits:this.rangeHits,
@@ -1692,7 +1689,7 @@ export class Game {
       players: this.combatants.length,
       weaponName: w.name,
       water: c.alive && !c.body.climb && c.body.under ? (c.body.under === c.team ? 'ally' : 'enemy') : null,
-      glide: c.body.dive ? 'dive' : c.body.climb ? 'climb' : c.body.surf ? 'surf' : null,
+      glide: c.body.climb ? 'climb' : c.body.surf ? 'surf' : null,
     });
     if (c.alive && c.health < 30 && this.realTime - this._lastHeartbeat > 0.9) {
       this._lastHeartbeat = this.realTime;
@@ -1700,9 +1697,10 @@ export class Game {
     }
   }
 
-  /** Même fiche, pour la capacité de l'arme. */
-  _hudAtout(c) {
-    const m = this._atoutHud ??= {}, a = c.body.atout;
+  /** Même fiche, pour la capacité de l'arme et pour le nuage d'encre. */
+  _hudAtout(c) { return this._fiche(this._atoutHud ??= {}, c.body.atout); }
+  _hudEncre(c) { return this._fiche(this._encreHud ??= {}, c.body.nuage); }
+  _fiche(m, a) {
     m.name = a.def.name; m.id = a.def.id; m.charges = a.charges; m.max = a.max; m.cd = a.cd; m.cdMax = a.cdMax;
     return m;
   }
@@ -1934,6 +1932,11 @@ export class Game {
       if(owner.team===this.local.team||this.net?.isHost)this._mark(owner.team,pos);
       return;
     }
+    if (charge <= -100) { // capacité d'arme ou nuage d'encre
+      const def = techByNumber(-100 - charge);
+      if (def && ATOUT_IDS.has(def.id)) this._moveFx(owner, def.id, 0, { pos, dir: def.id === 'portail' ? vel : vel.clone().normalize() });
+      return;
+    }
     owner.protectT = 0;
     this._launch(owner, weapon, pos, vel, charge);
   }
@@ -1960,7 +1963,7 @@ export class Game {
     s.dir.copy(m.dir);
     if (key !== c.moveKey) {
       c.moveKey = key;
-      if (key && c.alive) this._moveFx(c, m.id, m.phase);
+      if (key && c.alive && (m.phase || !ATOUT_IDS.has(m.id))) this._moveFx(c, m.id, m.phase); // le départ d'une capacité arrive à part (netRemoteShot)
     }
   }
 
