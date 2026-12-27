@@ -1,6 +1,7 @@
 // Encre épaisse : bras de liquide, boule trouée, fantôme, et une petite file d'événements dans le temps.
 // Sert aux éliminations et aux compétences, en jeu comme dans l'atelier (atelier-vfx.html).
 import * as THREE from 'three';
+import { Arche } from './arche.js';
 import { Batch } from './water.js';
 import { onShaderFailure } from '../render/shaderGuard.js';
 
@@ -56,6 +57,7 @@ export class Encre {
     this.fx = fx;
     this.scene = scene;
     this.jets = new Float32Array(JETS * J); this.n = 0;
+    this.tubes = new Arche(scene, 1500, 8, 2); // les bras sont de vrais filets d'eau, pas des perles
     this.lot = new Batch(scene, new THREE.SphereGeometry(1, 11, 8), JETS * MAILLONS, {}, 0);
     this.lot.near = .13; // une éclaboussure qui passe devant l'œil ne bouche pas l'écran
     const sphere = new THREE.IcosahedronGeometry(1, 12);
@@ -152,6 +154,10 @@ export class Encre {
         const last = --this.n * J; if (last !== o) j.copyWithin(o, last, last + J); i--; continue;
       }
       const fin = 1 - Math.max(0, t / vie - .6) / .4, taille = j[o + 9] * fin * Math.min(1, t * 12 + .25), pas = j[o + 14];
+      const e = Batch.eye, loin = e ? Math.hypot(x - e.x, y - e.y, z - e.z) : 9, gros = Math.min(taille, loin * .1); // devant l'œil, il s'affine
+      const pts = [[x, y, z, gros * 1.25]];
+      for (let k = 1; k <= MAILLONS; k++) { const u = t - k * pas; if (u <= 0) break; pts.push([j[o] + j[o + 3] * u, j[o + 1] + j[o + 4] * u - g * u * u / 2, j[o + 2] + j[o + 5] * u, gros * (1 - k * .13)]); }
+      if (pts.length > 1 && loin > .5) { this.tubes.trace(pts, [j[o + 10], j[o + 11], j[o + 12]], i * 3.7); if (loin > 1.2) { const s = gros * 1.15, L = Math.hypot(j[o + 3], j[o + 4] - g * t, j[o + 5]) || 1; lot.put(x, y, z, j[o + 3] / L, (j[o + 4] - g * t) / L, j[o + 5] / L, s, s, s * 1.25, j[o + 10], j[o + 11], j[o + 12], 1); } continue; }
       let px = x, py = y, pz = z;
       for (let k = 1; k <= MAILLONS; k++) {
         const u = Math.max(0, t - k * pas), qx = j[o] + j[o + 3] * u, qy = j[o + 1] + j[o + 4] * u - g * u * u / 2, qz = j[o + 2] + j[o + 5] * u;
@@ -163,6 +169,7 @@ export class Encre {
       }
     }
     lot.flush();
+    this.tubes.flush(this.temps);
     for (const b of this.boules) {
       if (b.t >= b.vie) { b.m.visible = false; continue; }
       b.t += dt;

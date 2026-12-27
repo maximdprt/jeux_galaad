@@ -26,6 +26,7 @@ export class Input {
     this.wheel = 0;
     this.locked = false;
     this.lockFailed = false;
+    this.brut = false; this.saute = false; this.dernier = 0;
     this.dragLook = false;
     this.enabled = true;
     this.lastDevice = 'kbm';
@@ -56,14 +57,20 @@ export class Input {
     });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('mousemove', (e) => {
-      if (this.locked || this.dragLook) {
-        this.lookDX += e.movementX || 0;
-        this.lookDY += e.movementY || 0;
-      }
+      if (!this.locked && !this.dragLook) return;
+      if (this.saute) { this.saute = false; return; } // le premier mouvement après la capture contient le trajet du curseur
+      const x = e.movementX || 0, y = e.movementY || 0;
+      // sans mouvement brut, certains navigateurs recentrent le curseur et envoient d'un coup une demi-fenêtre : jamais une main
+      if (!this.brut && (Math.abs(x) > innerWidth * .4 || Math.abs(y) > innerHeight * .4) && Math.hypot(x, y) > 12 * (this.dernier + 8)) return;
+      this.dernier = Math.hypot(x, y);
+      this.lookDX += x;
+      this.lookDY += y;
     });
     canvas.addEventListener('wheel', (e) => { this.wheel += Math.sign(e.deltaY); }, { passive: true });
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === canvas;
+      this.saute = this.locked; this.dernier = 0;
+      if (this.locked) this.lockFailed = false; else this.lookDX = this.lookDY = 0;
       if (!this.locked && this.onPauseRequest && this.wantLock) this.onPauseRequest();
     });
     document.addEventListener('pointerlockerror', () => { this.lockFailed = true; });
@@ -74,12 +81,18 @@ export class Input {
   requestLock() {
     this.wantLock = true;
     if (this.locked) return;
-    try {
-      const p = this.canvas.requestPointerLock?.({ unadjustedMovement: false });
-      if (p && p.catch) p.catch(() => { this.lockFailed = true; });
-    } catch {
-      this.lockFailed = true;
-    }
+    // mouvement brut d'abord : sans l'accélération du système, un geste rapide et un geste lent tournent pareil
+    const demande = (brut) => {
+      try {
+        const p = this.canvas.requestPointerLock?.(brut ? { unadjustedMovement: true } : undefined);
+        this.brut = brut && !!p?.then;
+        p?.catch?.((e) => {
+          if (brut && e?.name === 'NotSupportedError') demande(false);
+          else if (!this.locked) this.lockFailed = true;
+        });
+      } catch { if (brut) demande(false); else this.lockFailed = true; }
+    };
+    demande(true);
   }
 
   releaseLock() {

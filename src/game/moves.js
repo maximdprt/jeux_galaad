@@ -38,24 +38,25 @@ export const ATOUTS = {
   5: T('grenade', 'Grenade à eau', 'Lance une grenade qui rebondit une fois puis éclate : jusqu’à 60 dégâts sur 3 m.', 5, .24, { aim: true }),
   10: T('houle', 'Houle', 'Une vague part devant toi sur 12 m. Elle pousse et fait 30 dégâts.', 9, .3, { aim: true, distance: 12, speed: 12.5, damage: 30, push: 9 }),
   1: T('plane', 'Vol plané', 'En l’air, garde Espace : tes ailes s’ouvrent et tu planes jusqu’à 3 s.', 3, 3, { hold: true, fall: 1.7, speed: 9.4 }),
-  2: T('bond', 'Bond de l’Espadon', 'Un saut énorme, à 9 m de haut, vers où tu vas.', 7, .3, { jump: 20.6, run: 9 }),
+  2: T('sonar', 'Sonar', 'Une onde part de toi : toute ton équipe voit les adversaires à travers les murs pendant 4 s, jusqu’à 28 m.', 12, .3, { radius: 28, time: 4, speed: 34 }),
   11: T('ruee', 'Ruée', 'Fonce de 6 m droit devant. Enchaîne avec un coup.', 4, .26, { speed: 23 }),
   12: T('portail', 'Portail', 'Vise le sol à 20 m au plus : un portail s’ouvre sous toi et te ressort là-bas.', 12, 1.1, { aim: true, distance: 20 }),
   13: T('bouclier', 'Bulle bouclier', 'Une bulle absorbe 50 dégâts pendant 4 s.', 12, .3, { shield: 50, time: 4 }),
-  14: T('jet', 'Jet droit', 'Un jet d’eau tout droit sur 16 m : 30 dégâts à tout ce qu’il traverse.', 7, .42, { aim: true, reach: 16, damage: 30, width: .45 }),
+  14: T('jet', 'Jet droit', 'Un jet d’eau tout droit sur 16 m : 30 dégâts à tout ce qu’il traverse.', 7, .42, { aim: true, reach: 16, damage: 30, width: .34 }),
+  15: T('gorgee', 'Grande gorgée', 'Avale toute l’eau autour de toi : une rafale pleine part aussitôt, sans charger.', 11, .3),
 };
 export const atoutOf = (weapon) => ATOUTS[weapon] ?? ATOUTS[5];
 
 /** Fuite du poulpe, commune à tous (C) : il lâche un nuage d'encre à sa place et file en arrière. Troisième `Mover`. */
 export const ENCRE = T('encre', 'Nuage d’encre', 'Lâche un nuage noir et file 7 m en arrière. Les adversaires ne voient rien au travers pendant 4 s.', 9, .36, { speed: 21, radius: 2.7, time: 4 });
 
-const LIST = [...TECHS.flat(), ...[0, 5, 10, 1, 2, 11, 12, 13, 14].map((w) => ATOUTS[w]), ENCRE]; // l'ordre est celui du réseau
+const LIST = [...TECHS.flat(), ...[0, 5, 10, 1, 2, 11, 12, 13, 14, 15].map((w) => ATOUTS[w]), ENCRE]; // l'ordre est celui du réseau
 /** Technique d'un pilote ; un choix inconnu donne celle par défaut. */
 export function techOf(hero, choice = 0) {
   const list = TECHS[hero] ?? TECHS[0];
   return list[choice] ?? list[0];
 }
-/** Numéro réseau d'une technique (1 à 8) ou d'un atout (9 à 17), 18 pour l'encre, 0 sinon. */
+/** Numéro réseau d'une technique (1 à 8) ou d'un atout (9 à 18), 19 pour l'encre, 0 sinon. */
 export const techNumber = (id) => LIST.findIndex((m) => m.id === id) + 1;
 export const techByNumber = (n) => LIST[n - 1] ?? null;
 export const techById = (id) => LIST.find((m) => m.id === id) ?? null;
@@ -157,7 +158,7 @@ export class Mover {
     state.id = def.id;
     state.t = 0;
     body.climb = false;
-    if (def.id !== 'tunnel' && def.id !== 'grenade' && def.id !== 'jet' && def.id !== 'bouclier') body.releaseGrapple();
+    if (def.id !== 'tunnel' && def.id !== 'grenade' && def.id !== 'jet' && def.id !== 'bouclier' && def.id !== 'sonar' && def.id !== 'gorgee') body.releaseGrapple();
     body.events.push({ type: 'move', id: def.id, phase: 0 });
   }
 
@@ -266,6 +267,8 @@ export class Mover {
   _grenade(inp, arena, def, dir) { return this._vise(inp, dir); }
   _jet(inp, arena, def, dir) { return this._vise(inp, dir); }
   _bouclier() { return true; }
+  _sonar() { return true; }
+  _gorgee() { return true; }
 
   _houle(inp, arena, def, dir) {
     if (!this.body.grounded && !arena.raycast(this.body.pos, DOWN, 2.4)) return this._deny('Houle : trop haut, rapproche-toi du sol');
@@ -278,17 +281,6 @@ export class Mover {
   _plane() {
     const { body } = this;
     if (body.grounded || body.climb || body.grapple.state === 'attached') return false;
-    return true;
-  }
-
-  _bond(inp, arena, def, dir) {
-    const { body } = this;
-    body.vel.y = def.jump;
-    if (inp.wishLen > .1) { body.vel.x = inp.wish.x * def.run; body.vel.z = inp.wish.z * def.run; }
-    body.leaveGround();
-    body.launched = true; // ni écourté, ni freiné par le relâchement d'Espace
-    body.airUsed = body.extraUsed = false;
-    dir.set(inp.wishLen > .1 ? inp.wish.x : inp.fwd.x, 0, inp.wishLen > .1 ? inp.wish.z : inp.fwd.z).normalize();
     return true;
   }
 

@@ -157,13 +157,16 @@ export class BotBrain {
     if (corps && enemy) input.fireHeld = dist < 3.2 && this.lockTime > REACTION[skill] * .5; // il arme son coup en arrivant
     if (dist > WEAPONS[c.weaponType].reach * 1.15 + (corps ? 1.2 : 0)) input.fireHeld = false; // hors de portée, l'eau retombe avant la cible
     if (WEAPONS[c.weaponType].chargeTime && c.charge > .9 && this._pret) input.fireHeld = false;
-    if (this.empty ? c.pressure < .45 : c.pressure < .08) { this.empty = true; input.fireHeld = false; } // laisse remonter la pression
+    if (WEAPONS[c.weaponType].kind === 'rafale') { // il boit en marchant, garde sa réserve, et la lâche dès qu'il tient quelqu'un
+      const vu = enemy && this.lockTime > REACTION[skill] && dist < WEAPONS[c.weaponType].reach && this._pret;
+      input.fireHeld = !(vu && c.charge > (dist < 8 ? .3 : .6)) && !(c.charge === 0 && !enemy && body.under !== c.team);
+    } else if (this.empty ? c.pressure < .45 : c.pressure < .08) { this.empty = true; input.fireHeld = false; } // laisse remonter la pression
     else this.empty = false;
     // en route et sans adversaire, il mouille sa piste devant lui par courtes rafales
     if (!enemy && !center && !this.empty && c.pressure > .5 && body.grounded && (t + this.phase) % 3.1 < .75 && !WEAPONS[c.weaponType].chargeTime && body.under !== c.team) input.fireHeld = true;
 
     // bloqué par un mur : il le mouille devant lui, puis l'escalade
-    if (this.wallT > 0 && !enemy) { this.wallT -= dt; aim.copy(dir).setY(.35); input.fireHeld = c.pressure > .1; }
+    if (this.wallT > 0 && !enemy) { this.wallT -= dt; aim.copy(dir).setY(.35); input.fireHeld = c.pressure > .1 && WEAPONS[c.weaponType].kind !== 'rafale'; }
     // ---- sauts
     this.jumpCd -= dt;
     input.jumpPressed = false;
@@ -288,7 +291,8 @@ export class BotBrain {
     } else if (id === 'grenade') { go = vise && dist > 4 && dist < 15; if (go) { aim.subVectors(enemy.renderPos, c.eye).addScaledVector(enemy.body.vel, dist / 24); aim.y += dist * dist * .02 - 1.2; aim.normalize(); c.look.lerp(aim, .8).normalize(); } }
     else if (id === 'houle') go = vise && body.grounded && dist > 2 && dist < 11 && Math.abs(enemy.renderPos.y - c.renderPos.y) < 1.4 && !blocked;
     else if (id === 'plane') { go = false; if (!body.grounded && body.vel.y < -1.2 && c.renderPos.y > 2.4) input.jumpHeld = true; }
-    else if (id === 'bond') go = body.grounded && ((this.touche && dist < 12) || (enemy && dist < 7) || (blocked && !enemy));
+    else if (id === 'sonar') go = !enemy && Math.random() < dt * .3;
+    else if (id === 'gorgee') go = vise && dist < 17 && this._pret && c.charge < .25 && !c.rafaleN;
     else if (id === 'ruee') go = vise && dist > 2.2 && dist < 8.5 && !blocked;
     else if (id === 'portail') { // il fuit un corps à corps, ou coupe la route vers un adversaire lointain
       if (body.grounded && ((this.touche && dist < 7) || (!enemy && Math.random() < dt * .25))) {

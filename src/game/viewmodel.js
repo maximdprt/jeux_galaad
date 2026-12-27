@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Tuyau } from '../fx/tuyau.js';
 import { marine, skin, PEINTURE } from './fleet.js';
 import { WEAPON_MESH_BY_TYPE, fitInstruments, batchWeapon, isArsenal } from './weaponMeshes.js';
 import { gesteMarteau } from './poissons.js';
@@ -16,7 +17,7 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const damp = (lambda, dt) => 1 - Math.exp(-lambda * dt);
 
-const TYPES = [0, 1, 2, 5, 10, 11, 12, 13, 14];
+const TYPES = [0, 1, 2, 5, 10, 11, 12, 13, 14, 15];
 /*
  * Pose et caractère de chaque arme.
  * pos/rot/scale : repos, en espace caméra. queue : échelle de la queue ou de la crosse (0 = repliée hors champ).
@@ -32,6 +33,7 @@ const POSES = {
   12: { pos: [.25, -.215, -.62], rot: [.02, .06, 0], scale: 1.02, queue: 0, recul: [.055, .2, 24, .5] },
   13: { pos: [.33, -.28, -.55], rot: [.02, .22, 0], scale: .7, queue: 0, recul: [-.09, .34, 12, .55] },
   14: { pos: [.16, -.1, -.74], rot: [.14, .55, 0], scale: .74, queue: 0, recul: [-.16, -.85, 9, .6] },
+  15: { pos: [.33, -.2, -.66], rot: [.03, .3, 0], scale: .74, queue: 0, recul: [.02, .035, 40, .8] },
 };
 const RAFALE = .075; // écart des trois tirs de l'Hippocampe (game.js)
 
@@ -49,6 +51,7 @@ export class Viewmodel {
     this._lampe(0x4fe6ff, 2.2, -1, .55, -1.4);  // contre-jour cyan
     this._lampe(0xcfeaff, .8, .3, .1, 1);       // débouchage côté joueur
     this.scene.environmentIntensity = .75;
+    this.tuyau = new Tuyau(this.scene, 1); this.sorti = 0;
 
     this.root = new THREE.Group();
     this.corps = new THREE.Group();
@@ -342,6 +345,10 @@ export class Viewmodel {
       pose.rot[1] * this.ax * (1 - vis * .3) + x[LAC] - x[RX] * 2.1 - bobX * .9 + range * .25 + main * .1 + el * .12,
       pose.rot[2] - x[RX] * 1.7 + bobX * 1.7 + x[LAC] * .5 - range * .35 + main * .16 - cote * .55 - tour * .18,
     );
+    // ---- le tuyau de l'Orque descend sous l'écran, vers l'eau
+    this.sorti += ((s.boit ? 1 : 0) - this.sorti) * damp(s.boit ? 16 : 12, dt);
+    if (this.sorti > .03 && ud.embout) { g.updateWorldMatrix(true, true); ud.embout.getWorldPosition(_v); this.tuyau.put(_v, _w.set(_v.x - .4, -.72, _v.z - .5), this.sorti, s.boit === 2 ? (this.encreTuyau ??= new THREE.Color()).set(this.color) : null, .036, t); }
+    this.tuyau.flush();
     if (duo) this._poserPistolets(w, ud);
     if (TYPES[this.shown] === 11) this._marteau(g, ch);
     this.corps.updateMatrixWorld(true);

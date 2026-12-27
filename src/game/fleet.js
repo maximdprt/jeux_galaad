@@ -36,7 +36,7 @@ export async function loadFleet(){
    assets.set((file.includes('/hd/')?'HD':'')+file.split('/').pop().slice(0,-4),model);
  }));
 }
-/** Modèles Blender. Les armes 11 à 14 sont modelées dans poissons.js. */
+/** Modèles Blender. Les armes 11 à 15 sont modelées dans poissons.js. */
 export const species={0:'Dauphins',1:'Manta',2:'Espadon',5:'Requin',10:'Hippocampe'};
 export const limits=[0,0,0];
 let save={};
@@ -197,7 +197,7 @@ function build(name,fps){
  for(const m of [tank.eau,tank.verre])if(m){m.position.copy(k.marks.Reservoir.pos);if(k.marks.Reservoir.travers)m.rotation.y=Math.PI/2;g.add(m)}
  const gripRear=mark(g,'gripRear',k.marks.GripRear),muzzle=mark(g,'muzzle',k.marks.Muzzle);
  const gripFront=k.marks.GripFront?mark(g,'gripFront',k.marks.GripFront):null;
- return {g,parts,tank,gripRear,gripFront,muzzle};
+ return {g,parts,tank,gripRear,gripFront,muzzle,embout:k.marks.Embout?mark(g,'embout',k.marks.Embout):null};
 }
 /**
  * Arme Blender d'un type, ou null si le modèle manque.
@@ -207,7 +207,7 @@ function build(name,fps){
 export function marine(id,n=0,fps=false){
  const poisson=POISSONS[id],name=poisson?`poisson-${id}-${n}${fps?'':'-loin'}`:files[id]+'-'+(species[id]?'ABC'[n]:'A');
  if(!poisson&&!assets.has(name))return null;
- const impulse=({0:.028,1:.034,2:.053,5:.019,10:.022,11:.03,12:.016,13:.05,14:.04})[id];
+ const impulse=({0:.028,1:.034,2:.053,5:.019,10:.022,11:.03,12:.016,13:.05,14:.04,15:.014})[id];
  const g=new T.Group();g.name=name;
  const guns=[build(name,fps)];
  if(id===0){guns.push(build(name,fps));guns[1].g.position.x=-.86}
@@ -215,7 +215,7 @@ export function marine(id,n=0,fps=false){
  const [main,twin]=guns,water=main.tank.eau;
  let level=1,sloshing=0,spin=0;const etat={};
  g.userData={marine:true,skin:n,muzzle:main.muzzle,muzzles:guns.map(w=>w.muzzle),gripRear:main.gripRear,gripFront:twin?twin.gripRear:main.gripFront,
- pistolets:twin?guns.map(w=>w.g):null,guns,parts:main.parts,tanks:guns.map(w=>w.tank),
+ embout:main.embout,pistolets:twin?guns.map(w=>w.g):null,guns,parts:main.parts,tanks:guns.map(w=>w.tank),
  ink:water,inkMats:[],ownMats:guns.map(w=>w.tank.eau.material),
  grips:[{pos:main.gripRear.position.clone(),axis:UP.clone().applyQuaternion(main.gripRear.quaternion)}],
  /** Couleur d'équipe : la peinture du réservoir. */
@@ -228,6 +228,7 @@ export function marine(id,n=0,fps=false){
    sloshing*=Math.exp(-dt*3);spin+=dt*(1.6+charge*9);
    for(const w of guns){
      w.tank.animer(dt,Math.min(1,sloshing+kick*.6),slope);
+     if(id===15)w.tank.niveau(.1+.86*charge); // la cuve montre ce qu'il a bu, et se vide en tirant
      if(poisson)animerPoisson(id,w.parts,etat,dt,t,charge,kick);
    }
    if(fps)return; // la vue FPS a son propre ressort de recul

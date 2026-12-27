@@ -18,3 +18,4 @@ date	phase	decision	pourquoi	preuve	resultat
 2026-12-22T14:01:24Z	ajouter	Eau d'équipe, surf, plongée, ascension, balancier, huit techniques E	brief Mobilité et planches 01 à 12	qa/mobilite.test, qa/mobilite, p2p	vert
 2026-12-27T05:00:00Z	ajouter	Capacités d'arme, dégâts exacts, saut mural, kill cam, tirs refaits	demande de Maxim du 27/12	qa/tirs-regles, degats, p2p, equilibre, skins	vert
 2026-12-27T05:10:00Z	remplacer	Plongée retirée, nuage d'encre à la place	choix de Maxim	qa/mobilite, mobilite.test, degats, p2p, equilibre	vert
+2026-12-27T06:00:00Z	ajouter	Orque Turbo, sonar à la place du bond, bestiaire d'eau, zones de touche sur le squelette, sensibilité constante	demandes de Maxim du 27/12 à 05:03 et 05:14	qa/camera, orque, degats, p2p, techniques, crew, equilibre	vert

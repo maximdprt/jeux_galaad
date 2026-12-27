@@ -10,11 +10,12 @@ const FICHES = {
   0: ['Dauphins', 'Deux pistolets', 'Les deux canons tirent chacun leur tour. Une ligne droite propre jusqu’à 17 m. F : deux roulades dans la direction où tu vas.'],
   10: ['Hippocampe', 'Salve de trois', 'Trois billes roses à la suite, presque au même endroit. L’arme la plus précise des automatiques. F : une vague qui pousse et fait 30 dégâts.'],
   1: ['Manta', 'Éventail court', 'Sept gouttes larges d’un coup. Énorme au contact, les gouttes se défont à 7,5 m. Espace tenu en l’air : elle plane.'],
-  2: ['Espadon', 'Tir chargé', 'Le plus proche d’un hitscan : 170 m/s, presque aucune chute. Une charge pleine élimine d’un coup, à la tête seulement. F : un saut de 9 m.'],
+  2: ['Espadon', 'Tir chargé', 'Le plus proche d’un hitscan : 170 m/s, presque aucune chute. Une charge pleine élimine d’un coup, à la tête seulement. F : un sonar qui montre les adversaires à travers les murs.'],
   11: ['Marteau', 'Ton modèle : embuscade', 'Tu fonces et tu frappes sur le côté : 85 dégâts à 1,9 m. L’eau écrasée gicle jusqu’à 3 m, pour 35. F : une ruée de 6 m.'],
   12: ['Huître', 'Ton modèle : fronde', 'Tu tends, la perle vient vers toi, tu lâches. Un tir court tombe tout de suite, un tir à fond file droit puis plonge. La perle peint un fil sous elle. F : un portail jusqu’à 20 m.'],
   13: ['Méduse', 'Ton modèle : de près', 'La méduse file presque droit jusqu’à 16 m. Au contact, elle paralyse une seconde, puis laisse 2,4 s de répit. F : une bulle qui absorbe 50 dégâts.'],
   14: ['Nautile', 'Ton modèle : le seau', 'Tu balances le seau et un seul grand trait d’eau part par-dessus les murets. Chacun n’est touché qu’une fois par trait. F : un jet droit de 16 m.'],
+  15: ['Orque Turbo', 'Ton modèle : la mitrailleuse', 'Tu tiens : le tuyau descend et boit l’encre sous toi. Tu lâches : tout ce qu’il a bu part en rafale, 45 tirs au plus. F : une grande gorgée, la rafale pleine part aussitôt.'],
 };
 const cache = new Map();
 /** Trajectoire d'un tir à plat, à hauteur d'œil ; sert au graphique et aux chiffres. */
@@ -48,9 +49,9 @@ export function chiffres(type) {
   };
 }
 
-const COULEUR = { 5: '#1f8fe0', 0: '#0fa7c4', 10: '#e0447c', 1: '#7b5be0', 2: '#d99a12', 11: '#2f6f8f', 12: '#d0679b', 13: '#8a45d6', 14: '#12a07c' };
+const COULEUR = { 5: '#1f8fe0', 0: '#0fa7c4', 10: '#e0447c', 1: '#7b5be0', 2: '#d99a12', 11: '#2f6f8f', 12: '#d0679b', 13: '#8a45d6', 14: '#12a07c', 15: '#1c2558' };
 
-export const ARMES = [5, 0, 10, 1, 2, 11, 12, 13, 14].map((type) => {
+export const ARMES = [5, 0, 10, 1, 2, 11, 12, 13, 14, 15].map((type) => {
   const w = WEAPONS[type], [nom, tag, texte] = FICHES[type], R = Math.min(w.reach, 46);
   const loin = type === 11 ? 9 : type === 13 ? 7 : Math.min(26, Math.max(5, R * .82)), pres = type === 13 ? 4 : Math.min(9, Math.max(3.4, R * .38)), cible = RAYON + .1;
   return {

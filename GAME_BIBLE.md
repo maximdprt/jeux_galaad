@@ -39,6 +39,9 @@ Mobilité (validée par Maxim le 22/12, brief « Gravipoulpe — Mobilité »)
 - Gestes de tous, dans `src/game/body.js` : surf +40 % avec 0,25 s de grâce, recharge x3 en surfant, nuage d'encre (`ENCRE` dans `moves.js`, vue coupée par `Atouts.voile` : bots, étiquettes, minicarte), ascension 6,4 m/s et passage du rebord, balancier (corde tendue, 4 s au plus). L'eau adverse coupe le surf et ralentit de 28 %
 - Techniques E, dans `src/game/moves.js` : Volt Demi-tour 3 s ou Tornade 8 s, Perle Déferlante 16 s (10 m à 10,5 m/s, ni dégât ni passager) ou Tunnel d'eau 12 s, Atlas Plongeon météore 8 s ou Rebond hydraulique 6 s, Nimbus Propulsion dorsale 6 s, Raja Ventouses 5 s. Une technique impossible est refusée avec la raison et garde sa charge
 - Capacités d'arme (F), même fichier (`ATOUTS`), jouées par un second `Mover` (`body.atout`) ; leurs effets dans le monde sont dans `src/game/atouts.js`, leur dessin dans `src/fx/atouts.js`
+- Zones de touche (`src/game/hitbox.js`) : tête et corps en ellipsoïdes portés par les os, huit bras en capsules, lus sur le squelette affiché. Un tir touche ce qu'on voit, dans tous les mouvements
+- Sensibilité (`Game.sensibilite`) : radians par point de souris, constante ; vérifiée par `qa/camera.mjs`
+- Orque Turbo : `Game._rafale` (charge puis rafale), tuyau `src/fx/tuyau.js`, vérifiée par `qa/orque.mjs`. Bestiaire d'eau des capacités : `src/fx/betes.js`
 - Saut mural pour tous : `Body._sautMural`, trois de suite au plus, puis il faut toucher le sol
 - Tunnel : sortie dans son eau, à 10 m au plus, un étage d'écart au plus, dégagée, jamais dans la base adverse
 - Réseau : protocole 3. L'eau n'est pas envoyée, chacun la recalcule depuis les mêmes tirs ; elle sèche en 8 s, donc un écart ne dure pas

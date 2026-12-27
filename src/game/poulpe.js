@@ -7,6 +7,7 @@ import * as T from 'three';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {assets} from './fleet.js';
 import {gesteMarteau} from './poissons.js';
+import {reference} from './hitbox.js';
 import {clamp, damp, lerp, smoothstep} from '../util/math.js';
 
 const NAMES = ['Volt', 'Perle', 'Atlas', 'Nimbus', 'Raja'];
@@ -20,7 +21,7 @@ const TAU = Math.PI * 2;
 export const HOLD_SCALE = 1.1;
 // Taille de chaque arme dans les bras, par rapport à son modèle : deux petits dauphins, une grosse raie à pompe,
 // un espadon plus long que le poulpe, un marteau plus haut que lui.
-export const TAILLE = {0: .82, 5: 1.15, 10: 1.12, 1: 1.42, 2: 1.5, 11: 2.6, 12: 2.1, 13: 1.5, 14: 1.5};
+export const TAILLE = {0: .82, 5: 1.15, 10: 1.12, 1: 1.42, 2: 1.5, 11: 2.6, 12: 2.1, 13: 1.5, 14: 1.5, 15: 1.45};
 
 /* ------------------------------------------------------------ réglages */
 
@@ -42,6 +43,7 @@ const HOLD = {
   12: {x: .38, y: .16, z: -.66, kick: .06},
   13: {x: .39, y: -.09, z: -.50, kick: .1},
   14: {x: .36, y: -.09, z: -.50, kick: .1},
+  15: {x: .42, y: -.04, z: -.40, kick: .03},
   10: {x: .37, y: -.09, z: -.50, kick: .055},
 };
 const HOLD_DEFAULT = {x: .37, y: -.07, z: -.46, kick: .04};
@@ -96,7 +98,8 @@ const POSES = {
   roulade: track([0, {stretch: .8, ball: .6}], [.15, {ball: 1, stretch: .78, spin: .12, lift: -.1}], [.85, {ball: 1, stretch: .78, spin: .95, lift: -.1}], [1, {spin: 1, stretch: .9}]),
   // Capacités d'arme.
   encre: track([0, {stretch: .7, ball: .5}], [.18, {lean: 1.15, trail: 1, stretch: 1.4}], [.75, {lean: .9, trail: 1, stretch: 1.25}], [1, {lean: .2, open: .7, stretch: .9}]),
-  bond: track([0, {stretch: .62, open: .5}], [.16, {stretch: 1.5, trail: 1, haut: .5}], [.6, {stretch: 1.34, trail: 1}], [1, {stretch: 1.1, trail: .7, spin: 0}]),
+  sonar: track([0, {stretch: .7, ball: .4}], [.3, {stretch: 1.28, open: 1, haut: .5}], [1, {stretch: 1}]),
+  gorgee: track([0, {stretch: 1.1}], [.3, {stretch: .6, ball: .3, open: .6}], [.7, {stretch: 1.26, open: .4}], [1, {stretch: 1}]),
   plane: track([0, {stretch: .9, open: .4}], [.05, {stretch: .7, open: 1, lean: .5, trail: .25}], [1, {stretch: .7, open: 1, lean: .5, trail: .25}]),
   portail: track([0, {stretch: .72, open: .5}], [.12, {stretch: 1.3, haut: 1, lift: .2}], [.42, {stretch: 1.25, haut: 1, lift: -1.15}], [1, {stretch: 1, haut: 1, lift: -1.3}]),
   'portail:1': track([0, {stretch: 1.2, haut: 1, lift: -1.3}], [.5, {stretch: 1.3, haut: 1, lift: -1.2}], [.72, {stretch: 1.42, trail: 1, lift: .55}], [.86, {stretch: 1.05, open: 1, lift: .3}], [1, {stretch: .8, open: .6}]),
@@ -208,6 +211,37 @@ function poserTete(scene, detail) {
   detail?.updateMatrixWorld(true);
   detail?.traverse(o => { if (o.isSkinnedMesh) repeint(o, o.skeleton); });
   for (const o of peaux) { const sk = o.skeleton; repeint(o, sk); o.bind(etend(sk), o.bindMatrix); }
+  scene.userData.mesures = mesurer(scene, peaux.find(o => o.material.name === 'Peau humide'), corps, tete);
+}
+
+/** Tailles réelles de l'animal, lues sur sa peau au repos : crâne, bas du corps, épaisseur des bras à chaque os. */
+function mesurer(scene, peau, corps, tete) {
+  const g = peau.geometry, P = g.attributes.position, J = g.attributes.skinIndex, W = g.attributes.skinWeight, sk = peau.skeleton, v = new T.Vector3(), M = new T.Matrix4();
+  const rang = sk.bones.map(b => b.name.match(/^Bras\.?([LR])(\d)\.?(\d)$/)), lots = {tete: [], corps: []}, bras = [[], [], [], [], []];
+  const iC = sk.bones.indexOf(corps), iT = sk.bones.indexOf(tete), inv = {corps: corps.matrixWorld.clone().invert(), tete: tete.matrixWorld.clone().invert()};
+  M.copy(sk.bones[iC].matrixWorld).multiply(sk.boneInverses[iC]).multiply(peau.bindMatrix);
+  const a = new T.Vector3(), b = new T.Vector3();
+  let bout = .2;
+  for (let i = 0; i < P.count; i++) {
+    let s = 0; for (let q = 1; q < 4; q++) if (W.getComponent(i, q) > W.getComponent(i, s)) s = q;
+    const os = J.getComponent(i, s); v.fromBufferAttribute(P, i).applyMatrix4(M);
+    if (os === iT) lots.tete.push(v.clone().applyMatrix4(inv.tete)); else if (os === iC) lots.corps.push(v.clone().applyMatrix4(inv.corps));
+    else if (rang[os]) {
+      const j = +rang[os][3], o = sk.bones[os], fin = o.children.find(x => x.isBone);
+      a.setFromMatrixPosition(o.matrixWorld);
+      if (fin) b.setFromMatrixPosition(fin.matrixWorld); else b.set(0, TIP[+rang[os][2]] ?? .24, 0).applyMatrix4(o.matrixWorld);
+      const l = b.sub(a).lengthSq(), k = clamp(v.sub(a).dot(b) / l, 0, 1);
+      bras[j].push(v.addScaledVector(b, -k).length());
+    }
+  }
+  const oeuf = l => { // boîte de la peau : l'ellipsoïde qui la remplit
+    const c = [], r = [];
+    for (const k of ['x', 'y', 'z']) { const t = l.map(p => p[k]).sort((x, y) => x - y), bas = t[0], haut = t[t.length - 1]; c.push((bas + haut) / 2); r.push((haut - bas) / 2); }
+    return {c, r};
+  };
+  const mi = l => { l.sort((x, y) => x - y); return l[Math.floor(l.length * .7)] ?? .1; };
+  bout = TIP[0];
+  return {tete: oeuf(lots.tete), corps: oeuf(lots.corps), bras: bras.map(mi), bout, cou: tete.getWorldPosition(v).y - scene.position.y, socle: corps.getWorldPosition(v).y - scene.position.y};
 }
 
 /* ------------------------------------------------------------ poulpe */
@@ -222,6 +256,8 @@ class Poulpe {
   constructor(id, scene, detailed) {
     this.id = id;
     this.root = clone(scene);
+    this.mesures = scene.userData.mesures; // zones de touche (hitbox.js)
+    if (this.mesures) reference(this.mesures);
     this.root.updateMatrixWorld(true);
     this._bindMeshes(detailed);
     this._bindBones();
@@ -285,6 +321,7 @@ class Poulpe {
     });
     this.arms = [];
     this.legs = [];
+    this.corps = corps; this.chaines = [...chains.values()];
     this.corpsInv = corps.getWorldQuaternion(new T.Quaternion()).invert();
     for (const c of chains.values()) {
       const at = c.bones.map(b => b.getWorldPosition(V()));
@@ -892,6 +929,17 @@ class Poulpe {
   }
 
   /** Flash d'impact, 0..1. */
+  /** Repéré au sonar : une silhouette pleine, dessinée seulement là où un mur le cache. */
+  reperer(on) {
+    if (!on && !this.ombres) return;
+    if (!this.ombres) {
+      const m = this.matRepere = new T.MeshBasicMaterial({ depthFunc: T.GreaterDepth, depthWrite: false, fog: false });
+      this.ombres = this.parts.map(({ mesh }) => { const o = new T.SkinnedMesh(mesh.geometry, m); o.bind(mesh.skeleton, mesh.bindMatrix); o.frustumCulled = false; o.renderOrder = 1; o.matrixAutoUpdate = mesh.matrixAutoUpdate; o.matrix.copy(mesh.matrix); o.position.copy(mesh.position); o.quaternion.copy(mesh.quaternion); o.scale.copy(mesh.scale); mesh.parent.add(o); return { o, mesh }; });
+    }
+    this.matRepere.color.set('#ffd42e'); // jaune soleil : ni l'une ni l'autre des équipes
+    for (const { o, mesh } of this.ombres) { o.visible = on; o.geometry = mesh.geometry; mesh.renderOrder = on ? 2 : 0; }
+  }
+
   setFlash(k) { this.skin?.emissive.setScalar(k * .75); if (this.skin) this.skin.emissiveIntensity = 1; }
 
   dispose() {

@@ -28,9 +28,10 @@ const IMPACT = {
   12: [.26, 4, 3.4, 1, .5],   // Huître
   13: [.8, 14, 6, 2, .6],     // Méduse
   14: [.6, 7, 5, 1, .55],     // Nautile
+  15: [.34, 3, 4, 1, .8],     // Orque
 };
 /** Souffle à la bouche : [rayon, gouttes, anneaux]. */
-const MUZZLE = { 5: [.09, 2, 1], 0: [.11, 3, 1], 1: [.22, 6, 1], 2: [.2, 6, 2], 10: [.1, 2, 1], 12: [.12, 2, 1], 13: [.3, 9, 2], 14: [.16, 5, 2] };
+const MUZZLE = { 5: [.09, 2, 1], 0: [.11, 3, 1], 1: [.22, 6, 1], 2: [.2, 6, 2], 10: [.1, 2, 1], 12: [.12, 2, 1], 13: [.3, 9, 2], 14: [.16, 5, 2], 15: [.12, 1, 1] };
 
 /**
  * Techniques E et gestes communs : [anneaux, rayon, couronne, gouttes, vitesse, dispersion, montée].

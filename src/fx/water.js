@@ -51,7 +51,7 @@ void main() {
 
   float foe = smoothstep(0.7, 0.95, vFx.y); // accent plein = tir adverse
   vec3 core = mix(vec3(0.00, 0.62, 1.05), vTint * 0.95 + 0.02, max(vFx.x, foe * 0.78));
-  vec3 deep = mix(vec3(0.00, 0.045, 0.36), vTint * 0.2, vFx.x);
+  vec3 deep = mix(vec3(0.00, 0.045, 0.36), vTint * 0.46, vFx.x); // une peinture vive, jamais brune
   deep = mix(deep, vTint * 0.3, foe);
   vec3 foam = vec3(1.05, 1.28, 1.4);
 
@@ -65,6 +65,7 @@ void main() {
     col = mix(col, vTint * 1.2 + 0.02, tail * vFx.y);
   #endif
 
+  col += vTint * 0.35 * vFx.x * smoothstep(0.35, 0.95, up) * smoothstep(0.9, 0.3, edge); // la lumière glisse dessus
   // Liseré blanc ; un tir adverse (accent plein) porte en plus un large bord à sa couleur.
   col = mix(col, foam, smoothstep(0.74, 0.82, edge));
   col = mix(col, vTint * 1.25 + 0.02, smoothstep(0.62, 0.68, edge) * foe);
@@ -176,13 +177,15 @@ export class Water {
 
   constructor(scene) {
     this.drop = new Batch(scene, dropGeometry(), 220, { TAIL: 1 }, .011);
-    this.lance = new Batch(scene, lanceGeometry(), 24, { TAIL: 1 }, .007);
+    this.lance = new Batch(scene, lanceGeometry(), 140, { TAIL: 1 }, .007);
     this.ring = new Batch(scene, new THREE.TorusGeometry(1, .13, 6, 28), 140, { RING: 1 }, 0);
     this.crown = new Batch(scene, crownGeometry(), 56, { CROWN: 1 }, 0);
     this.bead = new Batch(scene, new THREE.SphereGeometry(1, 9, 7), 760, {}, .0016);
     this.bead.hide = .8;
     this.bead.near = .05; // une goutte reste une goutte, même collée à la caméra
-    this.batches = [this.drop, this.lance, this.ring, this.crown, this.bead];
+    this.bete = new Batch(scene, new THREE.SphereGeometry(1, 14, 10), 620, {}, 0); // le bestiaire : gros volumes, jamais rétrécis par la distance
+    this.bete.near = .6; this.bete.hide = .35;
+    this.batches = [this.drop, this.lance, this.ring, this.crown, this.bead, this.bete];
   }
   begin() { for (const b of this.batches) b.count = 0; }
   end() { for (const b of this.batches) b.flush(); }

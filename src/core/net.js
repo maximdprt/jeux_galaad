@@ -47,7 +47,7 @@ export const ONLINE_UNAVAILABLE_MESSAGE =
 const ROOM_TIMEOUT_MESSAGE =
   'Le service de salons ne répond pas pour l’instant. Réessaie dans un moment, ou joue contre des bots.';
 
-const PROTO = 8; // 8 : nuage d'encre à la place de la plongée ; 7 : capacités d'arme (dix-sept gestes), bulle bouclier, dégâts exacts ; 6 : mode Duel ; 5 : le tireur décide de ses touches et les envoie (`ht`)
+const PROTO = 9; // 9 : Orque Turbo et sonar ; 8 : nuage d'encre à la place de la plongée ; 7 : capacités d'arme (dix-sept gestes), bulle bouclier, dégâts exacts ; 6 : mode Duel ; 5 : le tireur décide de ses touches et les envoie (`ht`)
 const VERSION_MESSAGE = 'Ce salon utilise une autre version du jeu. Recharge la page, et demande à l’hôte de faire pareil.';
 const ROOM_RE = /^[a-z0-9][a-z0-9_.-]{0,47}$/;
 const PRESENCE_LIMIT = 4096; // limite de la plateforme (JSON UTF-8 de l'objet fusionné)
@@ -65,13 +65,13 @@ const MAX_PLAYERS = 10;
 const TEAM_SIZE = 5;
 const MAX_BOTS_SENT = 12;
 const HT_KEEP = 24, HT_MAX_AGE = 1500; // touches : renvoyées jusqu'à 1,5 s, dédoublonnées par numéro
-const SH_KEEP = 10, DT_KEEP = 4, BS_KEEP = 16, BD_KEEP = 6;
+const SH_KEEP = 14, DT_KEEP = 4, BS_KEEP = 24, BD_KEEP = 6;
 const SH_MAX_AGE = 2500, BS_MAX_AGE = 2500, DT_MAX_AGE = 15000, BD_MAX_AGE = 15000;
 const SNAP_KEEP = 32;
 const POS_LIM = 5000, VEL_LIM = 600;
 const OFF_CREEP = 0.01; // dérive autorisée de l'estimation de décalage d'horloge (10 ms/s)
-const W_MAX = 14; // index d'arme le plus grand accepté pour un tir (0..6)
-const MAIN_WEAPONS = [0,1,2,5,10,11,12,13,14];
+const W_MAX = 15; // index d'arme le plus grand accepté pour un tir (0..6)
+const MAIN_WEAPONS = [0,1,2,5,10,11,12,13,14,15];
 const MAX_COLORS = 10;
 const wpOk = (x, def = 0) => (Number.isInteger(x) && MAIN_WEAPONS.includes(x) ? x : def);
 const GRAPPLE_STATES = ['idle', 'shoot', 'attached', 'retract'];

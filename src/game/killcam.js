@@ -98,7 +98,7 @@ export class KillCam {
     this.double.setHero(moi.hero);
     this.double.setWeaponType(moi.weaponType, moi.skin ?? 0);
     Object.assign(this.cible, { alive: true, team: moi.team, hero: moi.hero, color: moi.color });
-    for (const c of g.combatants) if (c.model && c.model.deathT >= 0) c.model.revive();
+    for (const c of g.combatants) if (c.model) { c.model.poseT = -9; if (c.model.deathT >= 0) c.model.revive(); } // les modèles jouent le film : ils ne servent plus de zones de touche
     for (const s of this.rejoue) s.fait = s.t < this.t;
     this.eye.set(0, 0, 0);
     this.neuf = true;

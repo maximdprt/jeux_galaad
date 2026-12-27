@@ -56,7 +56,7 @@ await p.evaluate(()=>__game.renderer.setAnimationLoop(null));
 assert.equal(await p.evaluate(()=>__game.local.skin),1,'le skin équipé est porté en match');
 // FPS view, every family, all 3 skins (?skins=all)
 await p.goto(new URL('../dist/index.html?qa&skins=all',import.meta.url).href);await p.waitForFunction(()=>window.__game);
-const fams=[[5,'requin'],[0,'dauphins'],[1,'manta'],[2,'espadon'],[10,'hippocampe'],[11,'marteau'],[12,'huitre'],[13,'meduse'],[14,'nautile']];
+const fams=[[5,'requin'],[0,'dauphins'],[1,'manta'],[2,'espadon'],[10,'hippocampe'],[11,'marteau'],[12,'huitre'],[13,'meduse'],[14,'nautile'],[15,'orque']];
 const perf=[];
 for(const [type,name] of fams)for(const skin of [0,1,2]){
   const r=await p.evaluate(([type,skin])=>{

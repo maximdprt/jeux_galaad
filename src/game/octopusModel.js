@@ -240,6 +240,14 @@ export class OctopusModel {
   }
 
   /** Bouche du canon en coordonnées monde. main : 1 = arme de gauche des Dauphins. */
+  /** Départ du tuyau de l'Orque, dans le monde. */
+  emboutWorld(out) {
+    const w = this.weaponByType[this.weaponIndex], node = w?.userData.embout;
+    if (!node) return null;
+    w.updateWorldMatrix(true, false);
+    return out.setFromMatrixPosition(relativeMatrix(node, w, _m)).applyMatrix4(w.matrixWorld);
+  }
+
   muzzleWorld(out, main = 0) {
     const w = this.weaponByType[this.weaponIndex], ud = w.userData;
     const node = ud.muzzles?.[main] || ud.muzzle;

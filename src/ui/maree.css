@@ -167,7 +167,7 @@
   .gp-page--prep[data-tab=arme]::before { content: ''; position: absolute; left: calc(44% - 1.75rem); top: 0; width: 3.5rem; height: 130%; background: var(--navy); clip-path: polygon(50% 0, 34% 3%, 22% 6%, 20% 9%, 26% 12%, 40% 15%, 56% 18%, 70% 21%, 78% 24%, 76% 27%, 64% 30%, 48% 33%, 34% 36%, 22% 39%, 20% 42%, 26% 45%, 40% 48%, 56% 51%, 70% 54%, 78% 57%, 76% 60%, 64% 63%, 48% 66%, 34% 69%, 22% 72%, 20% 75%, 26% 78%, 40% 81%, 56% 84%, 70% 87%, 78% 90%, 76% 93%, 64% 96%, 50% 100%, 100% 100%, 100% 0); z-index: 1; }
   .gp-page--prep[data-tab=arme] .gp-stage__bg, .gp-page--prep[data-tab=arme] .gp-dock { display: none; }
   .gp-page--prep[data-tab=arme] .gp-stage__3d { left: -3.5rem; top: 9.5rem; width: 40rem; height: 27rem; }
-  .gp-page--prep .gp-wpick__grid { position: absolute; right: 2.6875rem; top: 2rem; z-index: 3; grid-auto-rows: 8.875rem; gap: .75rem; width: 38.5rem; }
+  .gp-page--prep .gp-wpick__grid { position: absolute; right: 2.6875rem; top: 2rem; z-index: 3; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 8.875rem; gap: .75rem; width: 38.5rem; }
   .gp-page--prep .gp-wcard { padding: .625rem .5rem .75rem; background: #1B3283; color: #fff; }
   .gp-page--prep .gp-wcard:has(:checked) { color: var(--navy); }
   .gp-page--prep .gp-wcard__name { font-size: 1.1875rem; }

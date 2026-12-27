@@ -76,7 +76,7 @@ Les modèles sont construits en three.js dans src/game/arsenal.js. Les vignettes
 
 ## Équipage et arsenal
 
-Chaque poulpe peut utiliser les neuf armes. Volt recharge ses mouvements 15 % plus vite. Perle se soigne deux fois plus vite hors combat. Atlas ne se laisse bousculer par rien. Nimbus peut sauter trois fois. Raja récupère 35 % de pression par élimination. La pression d’eau remonte seule après 0,65 s sans tir et se remplit en 1,8 s.
+Chaque poulpe peut utiliser les dix armes. Volt recharge ses mouvements 15 % plus vite. Perle se soigne deux fois plus vite hors combat. Atlas ne se laisse bousculer par rien. Nimbus peut sauter trois fois. Raja récupère 35 % de pression par élimination. La pression d’eau remonte seule après 0,65 s sans tir et se remplit en 1,8 s.
 
 Tout le monde a exactement 100 PV et le chiffre affiché est celui que la cible perd, sans coefficient caché. La tête prend plus que le corps avec toutes les armes ; un seul tir tue d’un coup : l’Espadon chargé à fond, en pleine tête.
 
@@ -86,10 +86,13 @@ Tout le monde a exactement 100 PV et le chiffre affiché est celui que la cible 
 | Requin | 12 / 18, l’eau retombe dès 5 m | Grenade à eau, jusqu’à 60, toutes les 5 s |
 | Hippocampe | 3 × 18 / 27 | Houle : une vague qui pousse et fait 30 |
 | Manta | 7 × 13 / 18, plus rien à 7,5 m | Vol plané, Espace tenu en l’air |
-| Espadon | 75 / 150 à pleine charge | Bond de 9 m |
+| Espadon | 75 / 150 à pleine charge | Sonar : toute l’équipe voit les adversaires à travers les murs, 28 m, 4 s |
 | Marteau | 85, et 35 par l’éclaboussure au sol | Ruée de 6 m |
 | Huître | 70 / 98 à pleine tension | Portail jusqu’à 20 m |
 | Méduse | 40 / 56, paralyse 1 s puis 2,4 s de répit | Bulle bouclier : 50 dégâts absorbés |
 | Nautile | 55 / 72, une fois par trait | Jet droit de 16 m, 30 dégâts |
+| Orque Turbo | 8 / 11 par tir, 45 tirs au plus. Tiens pour boire l’encre sous toi (1 s sur ton eau, 2,2 s ailleurs), lâche pour tirer tout ce qui a été bu | Grande gorgée : une rafale pleine tout de suite |
+
+La sensibilité ne dépend que des réglages : ni la vitesse, ni un dash, ni le champ de vision du moment ne la changent. La lunette de l’Espadon a son propre réglage.
 
 Les sources signalées par des losanges turquoise rechargent le réservoir. Docks Corail propose deux tremplins latéraux supplémentaires. Sur Prisme Abyssal, le cercle violet segmenté délimite la zone de faible gravité.

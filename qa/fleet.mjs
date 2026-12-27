@@ -32,7 +32,7 @@ await p.evaluate(()=>{
  for(let i=0;i<500;i++)g._adaptResolution(1/75);
  if(g.renderScale<=before||g.post.target.width!==g.renderer.domElement.width)throw Error('resolution recovery');
  // Mode libre (brief de reprise) : les trois skins de chaque famille sont choisissables d'office.
- for(const id of [5,0,10,1,2,11,12,13,14]){
+ for(const id of [5,0,10,1,2,11,12,13,14,15]){
  g.local.weaponType=id;
  g.ui.soloWeapon.set(id);
  const locks=[...g.ui.soloWeapon.skinRow.querySelectorAll('button[data-skin]')].map(btn=>Number(btn.disabled)).join('');
@@ -41,7 +41,7 @@ await p.evaluate(()=>{
 });
 await p.reload();await stop();
 await p.getByText('Contre les bots',{exact:true}).first().click();
-for(const id of [5,0,10,1,2,11,12,13,14]){
+for(const id of [5,0,10,1,2,11,12,13,14,15]){
  for(let n=0;n<3;n++){
  await p.evaluate(([id,n])=>{
  const g=__game;g.ui.soloWeapon.set(id);g.ui.soloWeapon.skinRow.querySelectorAll('button[data-skin]')[n].click();

@@ -410,9 +410,87 @@ export function brinsFronde(couleur) {
   return o;
 }
 
+/* ------------------------------------------------------------------ Orque Turbo : la mitrailleuse à eau (planche « 01 Orque Turbo ») */
+const ORQUE = [
+  { nom: 'Banquise', a: '#1c2558', b: '#101638', ventre: '#f7f2f2', vif: '#12c3cc', bague: '#ff8a1c', arc: '#ffd522', gomme: '#1c2558', oeil: '#12b8c6', metal: '#e6ecf5', eau: 'ff6d5e' },
+  { nom: 'Lave', a: '#3a1420', b: '#1c0810', ventre: '#ffe7cf', vif: '#ff5a2a', bague: '#ffc02e', arc: '#fff0a0', gomme: '#3a1420', oeil: '#ff7a2a', metal: '#ffe0b8', eau: 'ffb02e' },
+  { nom: 'Aurore', a: '#f3f6ff', b: '#c3cdf5', ventre: '#5b3bd0', vif: '#ff6fb5', bague: '#38dcb8', arc: '#c8fff0', gomme: '#5b3bd0', oeil: '#7a4bff', metal: '#ffffff', eau: '7a5cff' },
+];
+const ORQUE_AXE = [-.012, -.36]; // hauteur de l'axe des canons, plan de la gueule
+function orque(n) {
+  const P = ORQUE[n], [Y] = ORQUE_AXE, S = .00074, pz = (x) => (x - 830) * S, py = (y) => -.115 + (430 - y) * S;
+  // corps en goutte trapue : [z, demi-largeur, demi-hauteur, centre]. La gueule ouverte est au bout, coupée en biais.
+  const fut = table([[-.062, .083, .088, .014], [-.1, .098, .103, .006], [-.16, .113, .121, -.006], [-.23, .121, .13, -.012], [-.3, .12, .127, -.012], [-.36, .112, .117, -.01], [-.4, .102, .107, -.008]]);
+  const biais = (z, a) => { const k = Math.min(1, Math.max(0, (-z - .2) / .2)); return z - k * k * .062 * Math.sin(a) + k * k * .012 * Math.cos(a) ** 2; };
+  const peau = (z, a, e = 0) => { const [rx, ry, dy] = fut(z); return V(Math.cos(a) * (rx + e), dy + Math.sin(a) * (ry + e), biais(z, a)); };
+  // frontière noir / blanc : ventre blanc qui remonte jusqu'au coin de la gueule
+  const bord = table([[-.062, -.95], [-.12, -.8], [-.19, -.62], [-.25, -.34], [-.31, .06], [-.36, .36], [-.4, .52]]);
+  for (const haut of [true, false]) nappe((u, v) => {
+    const z = -.062 - u * .338, k = Math.asin(Math.max(-.97, Math.min(.97, bord(z)[0]))), a = haut ? k - .05 + v * (Math.PI - 2 * k + .1) : Math.PI - k + v * (Math.PI + 2 * k);
+    return peau(z, a, haut ? 0 : .003 * Math.min(1, Math.min(v, 1 - v) * 20)).toArray();
+  }, 44, 40, haut ? (p) => mix(P.b, P.a, .35 + (p.y + .06) * 5) : P.ventre, PORCELAINE);
+  // lèvre blanche épaisse tout autour de la gueule, puis le gosier sombre
+  { const pts = Array.from({ length: 64 }, (_, i) => peau(-.4, i / 64 * Math.PI * 2, -.004)); poser(new T.TubeGeometry(new T.CatmullRomCurve3(pts, true), seg(120), .0125, seg(10, 5), true), P.ventre, PORCELAINE); }
+  nappe((u, v) => { const a = v * Math.PI * 2, z = -.4 + u * .11, [rx, ry, dy] = fut(-.4), k = 1 - .12 * u; return [Math.cos(a) * rx * k * .97, dy + Math.sin(a) * ry * k * .97, biais(-.4, a) * (1 - u) + z * u]; }, 8, 40, P.b, GOMME, true);
+  poser(new T.CircleGeometry(.093, seg(36)), mix(P.b, '#000000', .35), GOMME, 0, Y, -.3, [0, Math.PI, 0]);
+  // couronne orange fixe et ses trois agrafes
+  poser(new T.TorusGeometry(.084, .0115, seg(9, 4), seg(44)), P.bague, PORCELAINE, 0, Y, -.392, null, [1, 1, 1.5]);
+  for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + i * Math.PI / 2, q = new T.Quaternion().setFromAxisAngle(V(0, 0, 1), a); poser(new RoundedBoxGeometry(.03, .034, .042, seg(4, 1), .008), mix(P.bague, '#ffffff', .1), PORCELAINE, Math.cos(a) * .088, Y + Math.sin(a) * .088, -.394, q); }
+  // aileron dorsal, nageoires pectorales, taches blanches et yeux
+  nageoire([[-.052, -.012], [-.022, .03], [-.018, .07], [-.036, .092], [.01, .078], [.045, .034], [.066, -.012], [-.052, -.012]].map(([x, y]) => [x, y]), .017, P.a, PORCELAINE, 0, .108, -.225);
+  for (const s of [-1, 1]) {
+    boule(1, P.a, PORCELAINE, s * .118, -.128, -.205, [.017, .062, .036], [.75, 0, s * .5], 22);
+    const colle = (z, a, e) => peau(z, s > 0 ? a : Math.PI - a, e), o = colle(-.262, .62, -.004), nr = (z, a) => { const c = colle(z, a, 0), d = colle(z, a, .02).sub(c).normalize(); const X = UP.clone().cross(d).normalize(); return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(X, d.clone().cross(X), d)); }; // X le long du flanc
+    poser(new T.SphereGeometry(1, seg(24), seg(14)), P.ventre, PORCELAINE, o.x, o.y, o.z, nr(-.262, .62).multiply(new T.Quaternion().setFromAxisAngle(V(0, 0, 1), s * .24)), [.06, .03, .009]);
+    const e = colle(-.322, .56, -.001), q = nr(-.322, .56), at = (x, y, z) => V(x, y, z).applyQuaternion(q).add(e);
+    poser(new T.SphereGeometry(1, seg(24), seg(14)), P.oeil, PORCELAINE, e.x, e.y, e.z, q, [.032, .037, .013]);
+    { const p = at(0, .003, .004); poser(new T.SphereGeometry(1, seg(22), seg(12)), '#0b1030', PORCELAINE, p.x, p.y, p.z, q, [.0275, .031, .0125]); }
+    { const p = at(s * .006, .013, .0135); poser(new T.SphereGeometry(1, seg(12), seg(8)), '#ffffff', LUEUR, p.x, p.y, p.z, q, [.0095, .0115, .004]); }
+    { const p = at(s * -.009, -.011, .0138); poser(new T.SphereGeometry(1, seg(10), seg(7)), P.vif, LUEUR, p.x, p.y, p.z, q, [.006, .007, .003]); }
+    // manomètre : disque turquoise, bague orange, cadran nuit, sept segments
+    const gx = s * .108, gy = -.022, gz = -.132, r = .056, Q = new T.Quaternion().setFromAxisAngle(UP, s * Math.PI / 2), f = (g, c, fi, h) => { g.applyQuaternion(Q); poser(g, c, fi, gx + s * h, gy, gz); };
+    f(new T.CylinderGeometry(r * 1.2, r * 1.26, .04, seg(40)).rotateX(Math.PI / 2), P.vif, PORCELAINE, -.012);
+    f(new T.TorusGeometry(r * .95, r * .19, seg(10, 4), seg(44)), P.bague, PORCELAINE, .011);
+    f(new T.CircleGeometry(r * .92, seg(36)), P.b, PORCELAINE, .013);
+    for (let i = 0; i < 7; i++) f(new T.RingGeometry(r * .44, r * .76, seg(5, 2), 1, Math.PI * (1.12 - (i + 1) * .165) + .03, Math.PI * .165 - .06), mix(P.arc, P.bague, i / 6), LUEUR, .0142);
+  }
+  // cerclages turquoise, bride et son bouton, cuve et capot arrière
+  for (const [z, r, l] of [[-.064, .096, .026], [.074, .096, .024]]) { poser(new T.CylinderGeometry(r, r, l, seg(44)), P.vif, PORCELAINE, 0, .015, z, [Math.PI / 2, 0, 0]); for (const k of [-1, 1]) anneau(r - .003, .006, P.vif, PORCELAINE, 0, .015, z + k * l * .5); }
+  poser(new RoundedBoxGeometry(.1, .044, .066, seg(5, 2), .014), P.vif, PORCELAINE, 0, .112, -.074);
+  for (const s of [-1, 1]) { poser(new RoundedBoxGeometry(.03, .062, .062, seg(5, 2), .012), P.vif, PORCELAINE, s * .072, .086, -.074, [0, 0, s * -.5]); boule(.0145, P.metal, PORCELAINE, s * .087, .094, -.074, [.7, 1, 1], [0, 0, s * .5]); }
+  poser(new RoundedBoxGeometry(.075, .024, .15, seg(4, 1), .01), P.vif, PORCELAINE, 0, -.082, .006); // berceau sous la cuve
+  nappe((u, v) => { const a = -v * Math.PI * 2, k = Math.cos(u * Math.PI * .5) ** .55; return [Math.cos(a) * .0935 * k, .015 + Math.sin(a) * .0935 * k, .084 + .083 * Math.sin(u * Math.PI * .5)]; }, 18, 40, (p) => mix(P.a, P.b, (p.z - .08) * 5), PORCELAINE, true);
+  poser(new T.CylinderGeometry(.031, .035, .03, seg(28)), P.vif, PORCELAINE, 0, .015, .176, [Math.PI / 2, 0, 0]); anneau(.0275, .0065, P.vif, PORCELAINE, 0, .015, .19);
+  // anse et ses trois bourrelets
+  tube([[0, .118, -.088], [0, .15, -.088], [0, .186, -.068], [0, .197, -.03], [0, .197, .02], [0, .19, .062], [0, .16, .088], [0, .1, .1]], .0195, P.a, PORCELAINE, 60, 14);
+  for (let i = 0; i < 3; i++) poser(new T.CapsuleGeometry(.0262, .012, seg(6, 3), seg(20)), P.vif, GOMME, 0, .197, -.034 + i * .032, [Math.PI / 2, 0, 0], [1, 1, 1]);
+  poser(new T.SphereGeometry(.03, seg(18), seg(12)), P.a, PORCELAINE, 0, .1, .1, null, [1, .8, 1]);
+  // poignée marine à joues blanches, détente turquoise
+  poser(new RoundedBoxGeometry(.05, .145, .066, seg(6, 2), .02), P.gomme, GOMME, 0, -.142, .028, [-.24, 0, 0]);
+  poser(new RoundedBoxGeometry(.056, .125, .036, seg(6, 2), .015), P.ventre, PORCELAINE, 0, -.138, .012, [-.24, 0, 0]);
+  poser(new RoundedBoxGeometry(.046, .026, .11, seg(5, 2), .012), P.ventre, PORCELAINE, 0, -.09, -.03);
+  tube([[0, -.094, -.052], [0, -.12, -.046], [0, -.138, -.056]], .0125, P.vif, PORCELAINE, 16, 10);
+  // embout du tuyau, sous le ventre
+  poser(new T.CylinderGeometry(.031, .025, .03, seg(26)), P.vif, PORCELAINE, 0, -.138, -.135); poser(new T.CylinderGeometry(.02, .02, .03, seg(20)), P.b, GOMME, 0, -.156, -.135);
+  anneau(.0245, .006, P.bague, PORCELAINE, 0, -.152, -.135, [Math.PI / 2, 0, 0]);
+  // six canons sur leur moyeu : le barillet tourne
+  courant = 'Barillet';
+  for (let i = 0; i < 6; i++) {
+    const a = (i + .5) / 6 * Math.PI * 2, x = Math.cos(a) * .0485, y = Y + Math.sin(a) * .0485;
+    nappe((u, v) => { const k = [[.0205, -.3], [.0205, -.455], [.0225, -.463], [.0235, -.474], [.0215, -.483], [.0165, -.484], [.0135, -.478], [.0125, -.44]], q = u * 7, j = Math.min(6, q | 0), w = q - j, r = k[j][0] + (k[j + 1][0] - k[j][0]) * w, z = k[j][1] + (k[j + 1][1] - k[j][1]) * w, b = v * Math.PI * 2; return [x + Math.cos(b) * r, y + Math.sin(b) * r, z]; }, 7, 20, (p) => p.z > -.476 && Math.hypot(p.x - x, p.y - y) < .0145 ? '#0a2b3f' : P.vif, PORCELAINE, true);
+    poser(new T.CircleGeometry(.0128, seg(16)), '#06182a', GOMME, x, y, -.445, [0, Math.PI, 0]);
+  }
+  poser(new T.CylinderGeometry(.07, .074, .03, seg(36)), P.b, GOMME, 0, Y, -.318, [Math.PI / 2, 0, 0]); boule(.022, P.bague, PORCELAINE, 0, Y, -.41, [1, 1, 1.4], null, 18); tige([0, Y, -.31], [0, Y, -.41], .016, .016, P.b, GOMME);
+  // aiguilles : elles montent avec la charge
+  for (const [nom, s] of [['AiguilleD', 1], ['AiguilleG', -1]]) { courant = nom; const x = s * .1245; poser(new T.ConeGeometry(.0085, .04, seg(10)), P.metal, PORCELAINE, x, -.022 + .015, -.132, null, [.45, 1, 1]); boule(.0098, P.metal, PORCELAINE, x, -.022, -.132, [.5, 1, 1], null, 12); }
+  const marks = { GripRear: { pos: V(0, -.135, .024), axe: [0, .97, -.24], rayon: .042 }, GripFront: { pos: V(-.035, -.13, -.262), axe: [.2, .1, .97], rayon: .036 }, Reservoir: { pos: V(0, .015, .005), rayon: .086, longueur: .29, couleur: P.eau }, Muzzle: { pos: V(0, Y, -.49) }, Embout: { pos: V(0, -.17, -.135) } };
+  return { marks, pivots: { Barillet: [0, Y, -.39], AiguilleD: [.1245, -.022, -.132], AiguilleG: [-.1245, -.022, -.132] } };
+}
+
 export const POISSONS = {
   11: { id: 'marteau', nom: 'Marteau', faire: marteau, finis: MARTEAU }, 12: { id: 'huitre', nom: 'Huître', faire: huitre, finis: HUITRE },
   13: { id: 'meduse', nom: 'Méduse', faire: meduse, finis: MEDUSE }, 14: { id: 'nautile', nom: 'Nautile', faire: nautile, finis: NAUTILE, taille: 1.25 },
+  15: { id: 'orque', nom: 'Orque Turbo', faire: orque, finis: ORQUE },
 };
 export const FINITIONS = Object.fromEntries(Object.entries(POISSONS).map(([t, p]) => [t, p.finis.map((f) => f.nom)]));
 
@@ -452,5 +530,10 @@ export function animerPoisson(type, parts, s, dt, t, charge, kick) {
   } else if (type === 14) { // l'eau baisse avec la pression, et bascule vers le bec quand on lance
     const n = s.niveau ?? 1, o = parts.Onde; o.position.y = o.userData.pivot[1] - .045 * (1 - n) - .02 * Math.min(1, kick);
     o.rotation.set(.05 * Math.sin(t * 3.1) + .35 * Math.min(1, kick), 0, .06 * Math.sin(t * 2.3)); o.scale.set(1 - .12 * (1 - n), 1, 1 - .12 * (1 - n));
+  } else if (type === 15) { // Orque : le barillet s'emballe avec la charge, les aiguilles la mesurent
+    s.tours = (s.tours || 0) + ((kick > .05 ? 34 : charge * 15) - (s.tours || 0)) * Math.min(1, dt * 7);
+    parts.Barillet.rotation.z += s.tours * dt; parts.Barillet.position.z = parts.Barillet.userData.pivot[2] + .006 * Math.min(1, kick);
+    s.aig = (s.aig || 0) + (charge - (s.aig || 0)) * Math.min(1, dt * 18);
+    const a = 1.95 - 3.75 * s.aig + .03 * Math.sin(t * 50) * Math.min(1, s.tours * .05); parts.AiguilleD.rotation.x = -a; parts.AiguilleG.rotation.x = -a;
   }
 }

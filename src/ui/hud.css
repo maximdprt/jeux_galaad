@@ -105,6 +105,7 @@
 .gp-charge { left: -2.4375rem; top: -2.4375rem; width: 4.875rem; height: 4.875rem; opacity: 0; }
 .gp-charge .gp-ring { --w: .4375rem; --on: var(--water); --off: rgb(12 23 64 / .55); }
 .is-charging .gp-charge { opacity: 1; }
+.gp-balles { position: absolute; left: 50%; top: calc(100% + .25rem); transform: translateX(-50%); font: 700 1.375rem/1 'Fredoka Variable', Fredoka, sans-serif; font-variant-numeric: tabular-nums; color: #fff; -webkit-text-stroke: .28rem #0c1740; paint-order: stroke fill; }
 .is-charged .gp-charge .gp-ring { --on: var(--orange); }
 .gp-dmg__arc { position: absolute; left: -9.375rem; top: -9.375rem; width: 18.75rem; height: 18.75rem; opacity: 0; fill: none; stroke-linecap: round; }
 .gp-dmg__arc path { stroke: var(--ink); stroke-width: 10; }

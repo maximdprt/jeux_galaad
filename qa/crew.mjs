@@ -23,7 +23,7 @@ assert.ok(diff.y+diff.height<=foot.y||diff.x+diff.width<=foot.x,'Difficulty obsc
 await p.getByText("C'est parti",{exact:true}).first().click();
 await p.evaluate(()=>{__game.renderer.setAnimationLoop(null);__game._applySettings({quality:'low'},false)});
 assert.deepEqual(await p.evaluate(()=>[__game.local.hero,__game.local.weaponType]),[3,12]);
-for(const id of [12,11,13,14]){
+for(const id of [12,11,13,14,15]){
 console.log(await p.evaluate(id=>{
  const g=__game;
  if(id!==12)g.startSolo({weapon:id,mapIndex:id%3,hero:id%5});
@@ -70,7 +70,7 @@ const report=await p.evaluate(()=>{
  c.hero=1;c.pressure=0;c.pressureT=.65;let full=0;
  while(c.pressure<1&&full<900){tick();full++;if(full===76&&c.pressure>0)throw Error('Early refill')}
  const autonomy={};
- for(const id of [10,0,1,2,5,11,12,13,14]){
+ for(const id of [10,0,1,2,5,11,12,13,14,15]){
    c.weaponType=id;c.pressure=1;c.pressureT=0;c.charge=0;c.fireCd=0;let n=0,shots=0;const shoot=g._shoot;
    g._shoot=function(...a){shots++;return shoot.apply(this,a)};
    while(c.pressure>=.2&&n<3000){tick({fireHeld:!(c.charge>=.999)});n++;g.projectiles.clear()}

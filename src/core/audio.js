@@ -1089,6 +1089,7 @@ export class AudioEngine {
 // Recettes de tir. clic [Hz, niveau] ; grave [Hz, Hz fin, s, niveau] ;
 // souffle [Hz, Hz fin, Q, s, niveau] ; humide [retard s, Hz, Hz fin, s, niveau].
 const TIRS = {
+  orque: { gain: 1.7, clic: [3600, 0.16], grave: [205, 92, 0.05, 0.4], souffle: [2300, 1000, 1.2, 0.05, 0.36], humide: [0.016, 1700, 800, 0.04, 0.2] },
   requin: { gain: 1.68, clic: [5200, 0.2], grave: [240, 95, 0.05, 0.34], souffle: [2700, 900, 1.1, 0.055, 0.4], humide: [0.022, 1500, 700, 0.045, 0.24] },
   dauphins: { gain: 1.35, clic: [4300, 0.22], grave: [310, 120, 0.075, 0.36], souffle: [1900, 620, 1.4, 0.08, 0.4], humide: [0.034, 2100, 1100, 0.06, 0.26] },
   manta: { gain: 0.98, clic: [3000, 0.24], grave: [170, 58, 0.17, 0.46], souffle: [3000, 420, 0.8, 0.24, 0.42], humide: [0.05, 1100, 480, 0.12, 0.3], bulles: 4 },
@@ -1111,7 +1112,7 @@ const MOVES = {
   vague: [260, 1100, 500, 0.9, 0.5, 110, 220, 2], tunnel: [500, 900, 260, 0.5, 0.36, 420, 160, 4],
   meteore: [1400, 500, 160, 0.4, 0.44, 300, 60, 1], rebond: [350, 1200, 700, 0.44, 0.34, 130, 330, 2],
   propulsion: [700, 2600, 2200, 0.7, 0.34, 220, 440, 1],
-  roulade: [600, 2400, 500, 0.3, 0.34, 260, 180, 2], ruee: [500, 3200, 700, 0.32, 0.46, 150, 320, 1], bond: [260, 2600, 1500, 0.6, 0.5, 90, 520, 1],
+  roulade: [600, 2400, 500, 0.3, 0.34, 260, 180, 2], ruee: [500, 3200, 700, 0.32, 0.46, 150, 320, 1], sonar: [900, 1500, 400, 0.9, 0.16, 1180, 1160, 1], gorgee: [240, 1500, 3000, 0.5, 0.5, 110, 620, 5],
   plane: [900, 1500, 1300, 0.5, 0.2, 420, 500, 1], grenade: [1200, 700, 500, 0.16, 0.26, 360, 240, 1], houle: [180, 1200, 380, 1.1, 0.56, 80, 200, 2],
   encre: [2600, 700, 180, 0.5, 0.5, 190, 60, 4],
   portail: [420, 1500, 300, 0.9, 0.42, 520, 130, 5], bouclier: [700, 1900, 1100, 0.45, 0.34, 330, 660, 3], jet: [900, 3000, 1200, 0.55, 0.56, 170, 90, 1], ventouses: [1500, 500, 900, 0.22, 0.24, 300, 200, 4],
@@ -1395,6 +1396,17 @@ const SFX = {
       e._tone(v, t, { f: 280 * p, f1: 560 * p, dur: 0.28, peak: 0.12, attack: 0.05, release: 0.1, vib: 6, vibRate: 18 });
       e._noise(v, t, { type: 'bandpass', f: 700 * p, f1: 2000 * p, q: 3, dur: 0.26, peak: 0.1, attack: 0.08, release: 0.08 });
     },
+  },
+  pompe: { // une gorgée remonte le tuyau de l'Orque ; de plus en plus aigu
+    wet: 0.05, vary: true, prio: 1,
+    fn(e, v, t, p) {
+      e._tone(v, t, { f: 150 * p, f1: 330 * p, dur: 0.09, peak: 0.2, attack: 0.012 });
+      e._noise(v, t + 0.01, { type: 'bandpass', f: 500 * p, f1: 1400 * p, q: 2.4, dur: 0.1, peak: 0.16, attack: 0.02, release: 0.05 });
+    },
+  },
+  ping: { // le sonar trouve quelqu'un
+    wet: 0.4, prio: 2,
+    fn(e, v, t, p) { e._bell(v, t, 1568 * p, 0.16, 0.5); e._tone(v, t, { f: 1568 * p, dur: 0.3, peak: 0.05 }); },
   },
   chargeFull: { // « ting » : charge pleine
     wet: 0.2,

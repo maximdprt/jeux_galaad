@@ -41,7 +41,7 @@ try {
    a.dispose();
  }
  for(const [i,title] of ['A    STANDARD','B    DÉBLOCABLE','C    DÉBLOCABLE'].entries())label(title,565+i*556,603,28,i?'#6de8ee':'#ffc559');
- for(const [row,id] of [5,0,10,1,2,11,12,13,14].entries()){
+ for(const [row,id] of [5,0,10,1,2,11,12,13,14,15].entries()){
    const y=635+row*266;
    ctx.fillStyle=row%2?'#ffffff06':'#ffffff0d';ctx.fillRect(36,y,1928,261);
    label('0'+(row+1),72,y+112,28,'#60fff1','left');label(species[id],72,y+155,34,'#fff','left');

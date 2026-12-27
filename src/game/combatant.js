@@ -37,7 +37,7 @@ export class Combatant {
     this.pressure = 1;
     this.pressureT = 0; // s avant que la pression remonte
     this.fireCd = 0;
-    this.charge = 0;
+    this.charge = this.rafaleN = 0;
     this.charging = false;
     this.shockT = this.shockN = 0; // Méduse : temps de choc, décharges restantes
     this.strikeT = 0; // Marteau : clic en attente de la remontée
@@ -86,7 +86,7 @@ export class Combatant {
     this.pressure = 1;
     this.pressureT = 0;
     this.fireCd = 0;
-    this.charge = 0;
+    this.charge = this.rafaleN = 0;
     this.charging = false; this.swing = null;
     this.shield = this.shieldT = 0;
     this.body.atout.equip(atoutOf(this.weaponType));

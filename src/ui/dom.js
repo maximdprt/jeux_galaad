@@ -60,6 +60,7 @@ export const WEAPONS = [
   { idx: 12, id: 'huitre', name: 'Huître', tip: 'Fronde : tends, vise, lâche. La perle peint sa route.' },
   { idx: 13, id: 'meduse', name: 'Méduse', tip: 'La méduse file droit et paralyse une seconde.' },
   { idx: 14, id: 'nautile', name: 'Nautile', tip: 'Seau : un grand trait d’eau par-dessus les murs.' },
+  { idx: 15, id: 'orque', name: 'Orque Turbo', tip: 'Tiens pour boire l’encre sous toi, lâche : tout part en rafale.' },
 ];
 const BY_IDX = new Map(WEAPONS.map((w) => [w.idx, w]));
 const BY_NAME = new Map(WEAPONS.map((w) => [w.name.toLowerCase(), w]));

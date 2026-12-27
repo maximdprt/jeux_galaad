@@ -24,7 +24,7 @@ const NAME_MAX = 14;
 const DEFAULT_NAME = 'Poulpe';
 const TEAM_SIZE = 5;
 const DEFAULT_MAPS = [{ id: 'lagon', name: 'Quai Azur' }, { id: 'recif', name: 'Docks Corail' }, { id: 'siphon', name: 'Prisme Abyssal' }];
-const DEFAULT_SETTINGS = { sensitivity: 1, invertY: false, fov: 90, master: 0.8, music: 0.55, sfx: 0.9, showFps: false, name: '', moves: [0, 0, 0, 0, 0] };
+const DEFAULT_SETTINGS = { sensitivity: 1, scopeSens: 1, invertY: false, fov: 90, master: 0.8, music: 0.55, sfx: 0.9, showFps: false, name: '', moves: [0, 0, 0, 0, 0] };
 const SCREENS = ['loading', 'title', 'ranked', 'solo', 'online', 'lobby', 'settings', 'controls', 'pause', 'results'];
 
 const fmtNum = (v, d) => v.toFixed(d).replace('.', ',');
@@ -714,7 +714,7 @@ export class UI {
     s.append(tpl(`<form class="gp-page gp-page--plain" data-ref="form" novalidate autocomplete="off">
   ${this._head('Réglages')}
   <div class="gp-body gp-settings">
-    <section class="gp-card"><h3 class="gp-h3">Caméra</h3>${range('sensitivity', 'Sensibilité', 0.2, 3, 0.05)}${range('fov', 'Champ de vision', 60, 100, 1)}${sw('invertY', 'Inverser l’axe vertical')}</section>
+    <section class="gp-card"><h3 class="gp-h3">Caméra</h3>${range('sensitivity', 'Sensibilité', 0.2, 3, 0.01)}${range('scopeSens', 'Sensibilité dans la lunette', 0.3, 2, 0.01)}${range('fov', 'Champ de vision', 60, 100, 1)}${sw('invertY', 'Inverser l’axe vertical')}</section>
     <section class="gp-card"><h3 class="gp-h3">Son</h3>${range('master', 'Volume général', 0, 1, 0.01)}${range('music', 'Musique', 0, 1, 0.01)}${range('sfx', 'Effets', 0, 1, 0.01)}</section>
     <section class="gp-card"><h3 class="gp-h3">Affichage</h3>${sw('showFps', 'Afficher les images par seconde')}</section>
   </div>
@@ -722,7 +722,7 @@ export class UI {
 </form>`));
     const r = this.setR = refs(s);
     const pct = (v) => Math.round(v * 100) + '\u202f%';
-    this._fmtSet = { sensitivity: (v) => fmtNum(v, 2), fov: (v) => Math.round(v) + '°', master: pct, music: pct, sfx: pct };
+    this._fmtSet = { sensitivity: (v) => fmtNum(v, 2), scopeSens: (v) => '× ' + fmtNum(v, 2), fov: (v) => Math.round(v) + '°', master: pct, music: pct, sfx: pct };
     for (const key of Object.keys(this._fmtSet)) {
       r[key].addEventListener('input', () => {
         this.settings[key] = +r[key].value;

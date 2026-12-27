@@ -67,7 +67,7 @@ const HTML = `<div class="gp-hud">
 
   <div class="gp-center">
     <div class="gp-dmg" data-ref="dmg">${'<svg class="gp-dmg__arc" viewBox="-100 -100 200 200" aria-hidden="true"><path d="M-40 -85.5A94.4 94.4 0 0 1 40 -85.5"/><path d="M-40 -85.5A94.4 94.4 0 0 1 40 -85.5"/></svg>'.repeat(6)}</div>
-    <div class="gp-charge" data-ref="charge">${ringHTML()}</div>
+    <div class="gp-charge" data-ref="charge">${ringHTML()}<b class="gp-balles" data-ref="balles" hidden></b></div>
     <svg class="gp-arc" data-ref="arc" viewBox="-60 -60 120 120" aria-hidden="true"><path d="M-38 26A46 46 0 0 0 38 26"/><path data-ref="arcEau" pathLength="100" d="M-38 26A46 46 0 0 0 38 26"/></svg>
     <div class="gp-xh" data-ref="xh"><i class="gp-xh__l" style="--r:0deg"></i><i class="gp-xh__l" style="--r:90deg"></i><i class="gp-xh__l" style="--r:180deg"></i><i class="gp-xh__l" style="--r:270deg"></i><i class="gp-xh__dot"></i></div>
     <div class="gp-grap" data-ref="grap" data-state="none"></div>
@@ -289,6 +289,7 @@ export class Hud {
     if (spr !== c.spr) { c.spr = spr; r.xh.style.setProperty('--spread', spr / 40); }
     const charging = s.charge != null && s.charge > 0;
     this._flag('chg', charging, 'is-charging');
+    const bal = charging ? s.balles : null; if (bal !== c.bal) { c.bal = bal; r.balles.hidden = bal == null; if (bal != null) r.balles.textContent = bal; }
     if (charging) { setRing(this.chargeRing, s.charge); this._flag('full', s.charge >= 1, 'is-charged'); }
     const g = s.grapple || 'none';
     if (g !== c.g) { c.g = g; r.grap.dataset.state = g; }

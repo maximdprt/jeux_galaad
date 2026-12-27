@@ -4,8 +4,8 @@ import { WEAPONS } from '../game/weapons.js';
 function brut(w) {
   const jets = w.fan || w.burst || w.drops || 1, part = w.drops ? .55 : 1; // toutes les gouttes ne touchent pas
   return {
-    power: (w.damage + (w.chargeDamage || 0)) * jets * part,
-    rate: w.chargeTime ? 1 / (w.chargeTime + (w.kind === 'sling' ? w.interval : 0)) : 1 / w.interval,
+    power: w.balles ? w.damage * 5 : (w.damage + (w.chargeDamage || 0)) * jets * part,
+    rate: w.balles ? 1 / w.interval : w.chargeTime ? 1 / (w.chargeTime + (w.kind === 'sling' ? w.interval : 0)) : 1 / w.interval,
     range: w.reach,
   };
 }

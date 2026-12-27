@@ -26,12 +26,12 @@ try{
   const ids=await Promise.all(pages.map(p=>p.evaluate(()=>{const g=__game;g._balanceBots=()=>{};for(const c of [...g.combatants])if(c.isBot)g._removeCombatant(c);g.fx.update=()=>{};g.post.render=()=>{};return g.local.id;})));
   await b.evaluate(()=>{const g=__game,L=g.local,V=L.renderPos.constructor;window.__pris=0;window.__n=0;g._applyDamage=function(c,d){if(c===L){__pris+=d;__n++}};L.alive=true;L.health=100;L.body.placeAt(new V(-4,.55,26),new V(0,1,0));g.view.fwd.set(1,0,0);
     let s=1;g.renderer.setAnimationLoop(null);setInterval(()=>{const x=L.body.pos.x;if(x>5)s=-1;if(x<-5)s=1;L.protectT=0;L.alive=true;g.view.fwd.set(s,0,0);g.qaInput={moveY:1};g._frame(performance.now())},16);});
-  for(const [arme,nom] of [[5,'Requin'],[2,'Espadon']]){
+  for(const [arme,nom] of [[5,'Requin'],[2,'Espadon'],[15,'Orque']]){
     await b.evaluate(()=>{__pris=0;__n=0});
     const vu=await a.evaluate(async([id,arme])=>{const g=__game,L=g.local,V=L.renderPos.constructor;let vus=0,n=0;const f=g.ui.hud.hitmarker;g.ui.hud.hitmarker=()=>{};const o=g.onProjectileHit.bind(g);g.onProjectileHit=(p,c,d,r)=>{if(p.owner===L.id&&c.id===id&&c.alive&&c.protectT<=0){vus+=d;n++}o(p,c,d,r)};
-      g.renderer.setAnimationLoop(null);L.weaponType=arme;const fin=performance.now()+9000;
+      g.renderer.setAnimationLoop(null);L.weaponType=arme;const fin=performance.now()+(arme===15?11000:9000);
       await new Promise(ok=>{const t=setInterval(()=>{const c=g.combatants.find(x=>x.id===id);L.alive=true;L.pressure=1;L.protectT=0;L.body.placeAt(new V(0,.55,33),new V(0,1,0));if(c){const d=c.renderPos.clone().sub(L.updateEye());const temps=d.length()/(arme===2?150:82);d.addScaledVector(c.body.vel,temps).normalize();g.view.fwd.set(d.x,0,d.z).normalize();g.view.pitch=Math.asin(d.y);}
-        const reste=fin-performance.now();g.qaInput={fireHeld:reste>1500&&(arme!==2||Math.floor(performance.now()/420)%3!==2)};g._frame(performance.now());if(reste<0){clearInterval(t);ok()}},16)});
+        const reste=fin-performance.now();g.qaInput={fireHeld:reste>(arme===15?3600:1500)&&(arme===15?Math.floor(performance.now()/420)%6<2:arme!==2||Math.floor(performance.now()/420)%3!==2)};g._frame(performance.now());if(reste<0){clearInterval(t);ok()}},16)});
       g.onProjectileHit=o;g.ui.hud.hitmarker=f;return [vus,n];},[ids[1],arme]);
     const pris=await b.evaluate(()=>[__pris,__n]);console.log(nom,'vu par le tireur',vu,'reçu par la victime',pris);
     assert.ok(vu[1]>=4,nom+' : trop peu de touches pour juger');assert.equal(pris[1],vu[1],nom+' : touches perdues');assert.ok(Math.abs(pris[0]-vu[0])<vu[1]*.1);
@@ -46,7 +46,7 @@ try{
     const vus=await a.evaluate(()=>__vus),pris=await b.evaluate(()=>__pris);console.log(nom,vus,pris);
     assert.ok(vus===pris&&vus>=veut[0]&&vus<=veut[1],nom+' : '+vus+' vus, '+pris+' pris');
   }
-  for(const [arme,geste] of [[0,'roulade0'],[11,'ruee0'],[2,'bond0'],[13,'bouclier0'],[12,"portail1"],[5,"encre0"]]){
+  for(const [arme,geste] of [[0,'roulade0'],[11,'ruee0'],[2,'sonar0'],[13,'bouclier0'],[12,"portail1"],[5,"encre0"]]){
     await b.evaluate(([arme,g2])=>{const g=__game,L=g.local,V=L.renderPos.constructor;L.weaponType=arme;L.resetForSpawn();L.body.placeAt(new V(0,.55,20),new V(0,1,0));g.view.fwd.set(0,0,1);g.view.pitch=-.12;window.__q=g2?{encrePressed:true}:{atoutPressed:true,atoutHeld:true};setTimeout(()=>{__q={}},60)},[arme,geste==='encre0']);
     await a.waitForTimeout(1700);const vu=await a.evaluate(()=>[__acts.splice(0),__game.combatants.find(c=>c.isRemote).shieldT>0,+__game.combatants.find(c=>c.isRemote).renderPos.z.toFixed(1)]);console.log(geste,JSON.stringify(vu));
     assert.ok(vu[0].includes(geste),geste+' invisible chez l’autre');if(arme===13)assert.ok(vu[1],'bulle invisible chez l’autre');if(arme===12)assert.ok(vu[2]>25,'sortie du portail');

@@ -7,7 +7,7 @@ import { onShaderFailure } from '../render/shaderGuard.js';
 
 const TW = 2048, TH = 1848;
 /** Rang de l'arme dans la texture, et couleurs de la planche 04-Tirs. */
-export const ROW = { 0: 0, 1: 1, 2: 2, 5: 3, 10: 8, 12: 8, 13: 5, 14: 5 };
+export const ROW = { 0: 0, 1: 1, 2: 2, 5: 3, 10: 8, 12: 8, 13: 5, 14: 5, 15: 3 };
 /** Formes des passifs : anneau, disque, hexagone, croix de soin, éclair, grand cercle, halo. */
 export const ICON = { ring: 0, dot: 1, hex: 2, cross: 3, bolt: 4, circle: 5, glow: 6 };
 const HERO = [0xff7418, 0x4df8b7, 0x396aff, 0xbb9cff, 0xff699b];

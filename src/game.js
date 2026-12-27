@@ -4,7 +4,7 @@ import {PvP,RULES,GOALS,out, DUEL} from './game/pvp.js';
 import { CourtFloor } from './world/courtPaint.js';
 import * as THREE from 'three';
 import { TUNE, FLAGS, DEBUG, URLP } from './config.js';
-import { clamp, damp, makeTangent, transportVector, raySphere } from './util/math.js';
+import { clamp, damp, makeTangent, transportVector } from './util/math.js';
 import { GLOBAL_UNIFORMS } from './render/shaderMods.js';
 import { Post } from './render/post.js';
 import { Environment } from './world/environment.js';
@@ -25,6 +25,7 @@ import { ATOUTS, ENCRE, TECHS, techById, techByNumber, techNumber } from './game
 import { compter } from './game/rang.js';
 import { Waves } from './game/waves.js';
 import { Atouts } from './game/atouts.js';
+import { cadence, touche } from './game/hitbox.js';
 import { KillCam } from './game/killcam.js';
 import { uploadWet } from './render/wet.js';
 import { pressureCost, refillPressure } from './game/pressure.js';
@@ -39,10 +40,10 @@ import { loadSkins, equippedSkin, chooseSkin, awardMatch, skinInfo } from './gam
 const STEP = 1 / 120;
 const ATOUT_IDS = new Set([...Object.values(ATOUTS), ENCRE].map((a) => a.id));
 /** Élimination propre à chaque arme : numéro dans fx/eliminations.js. */
-const KO_STYLE = { 0: 6, 1: 8, 2: 4, 5: 0, 10: 5, 11: 9, 12: 3, 13: 7, 14: 1 };
+const KO_STYLE = { 15: 2, 0: 6, 1: 8, 2: 4, 5: 0, 10: 5, 11: 9, 12: 3, 13: 7, 14: 1 };
 const SETTINGS_KEY = 'gravipoulpe.settings.v1';
 const DEFAULT_SETTINGS = {
-  sensitivity: 1, invertY: false, fov: 90, master: 0.8, music: 0.55, sfx: 0.9,
+  sensitivity: 1, scopeSens: 1, invertY: false, fov: 90, master: 0.8, music: 0.55, sfx: 0.9,
   showFps: false, name: 'Poulpe',
   moves: [0, 0, 0, 0, 0], // anciennes variantes de Shift, conservées telles quelles
   techs: [0, 0, 0, 0, 0], // technique de la touche E par pilote
@@ -432,7 +433,7 @@ export class Game {
     this._botMix = Math.floor(Math.random() * 3); // d'un match à l'autre, les bots changent de variantes
     // Équipes en miroir : les mêmes cinq armes et les mêmes cinq pilotes des deux côtés, joueur compris.
     const melange = (l) => { for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
-    const moi = this.local?.weaponType ?? DEFAULT_WEAPON, tir = melange([0, 5, 10, 1, 2].filter((w) => w !== moi)), pres = melange([11, 12, 13, 14].filter((w) => w !== moi));
+    const moi = this.local?.weaponType ?? DEFAULT_WEAPON, tir = melange([0, 5, 10, 1, 2, 15].filter((w) => w !== moi)), pres = melange([11, 12, 13, 14].filter((w) => w !== moi));
     this._armes = [moi, tir[0], pres[0], tir[1], [11, 12, 13, 14].includes(moi) ? tir[2] : pres[1]];
     const pilote = this.local?.hero ?? 0;
     if (this.pvp.rule === DUEL) this._armes[4] = melange(MAIN_WEAPONS.slice())[0]; // un adversaire différent à chaque duel
@@ -950,7 +951,7 @@ export class Game {
     if (hit) t = hit.t;
     for (const o of this.combatants) {
       if (o === self || !o.alive) continue;
-      const tt = raySphere(eye, look, o.renderPos, o.body.radius + 0.1);
+      const h = touche(o, eye, _heroPos.copy(eye).addScaledVector(look, maxDist), .03, this.time), tt = h ? h.t * maxDist : Infinity; // le viseur s'allume exactement sur le poulpe
       if (tt < t) { t = tt; target = o; }
     }
     return { t, target };
@@ -1006,7 +1007,8 @@ export class Game {
     if (c.drawT > 0) { held = false; }
     // détente tenue = on tire encore : sinon les armes lentes se rechargeraient entre deux coups
     if (held && c.pressure >= pressureCost(w)) c.pressureT = Math.max(c.pressureT, TUNE.pressureDelay);
-    if (w.kind === 'melee') { // un clic suffit, il attend la fin du geste précédent
+    if (w.kind === 'rafale') this._rafale(c, w, held, h);
+    else if (w.kind === 'melee') { // un clic suffit, il attend la fin du geste précédent
       if ((edge && input.firePressed) || held) c.strikeT = .3;
       c.strikeT = Math.max(0, (c.strikeT || 0) - h);
       if (c.strikeT > 0 && c.fireCd <= 0 && c.drawT <= 0) { c.strikeT = 0; this._shoot(c, c.weaponType); }
@@ -1019,9 +1021,32 @@ export class Game {
         }
       } else if (held) this._shoot(c, c.weaponType);
     }
-    c.charging = !!w.chargeTime && c.charge > 0;
+    c.charging = !!w.chargeTime && c.charge > 0 && !c.rafaleN;
     if (b.surf && b.under === c.team && c.pressureT <= 0) c.pressure = Math.min(1, c.pressure + h * (TUNE.surfRefill - 1) / TUNE.pressureFill); // il se remplit en glissant sur son eau
     if (refillPressure(c, h) && c.isLocal) this.audio.play('pressureFull');
+  }
+
+  /** Orque Turbo : tant qu'on tient, le tuyau boit ; quand on lâche, toute la réserve bue part d'un trait. */
+  _rafale(c, w, held, h) {
+    const b = c.body;
+    if (c.rafaleN > 0) {
+      while (c.fireCd <= 0 && c.rafaleN > 0 && c.drawT <= 0) {
+        const retard = c.fireCd;
+        this._shoot(c, c.weaponType);
+        c.fireCd = retard + (--c.rafaleN ? w.interval : w.repos);
+      }
+      c.charge = c.rafaleN / w.balles;
+    } else if (held && c.fireCd <= 0) {
+      const eau = b.under === c.team && b.grounded;
+      let d = Math.min(1 - c.charge, h / (eau ? w.chargeTime : w.chargeTime * w.sec));
+      if (!eau && d > 0) { d = Math.min(d, c.pressure / w.chargeCost); c.pressure = Math.max(0, c.pressure - d * w.chargeCost); }
+      const plein = c.charge < 1;
+      c.charge = Math.min(1, c.charge + d);
+      if (plein && c.charge >= 1 && c.isLocal) this.audio.play('chargeFull');
+    } else if (c.charge > 0) {
+      c.rafaleN = Math.round(c.charge * w.balles);
+      if (c.rafaleN) c.fireCd = w.elan; else c.charge = 0;
+    }
   }
 
   /** Joue `name`, ou `fallback` tant que le moteur audio ne connaît pas ce son. */
@@ -1033,6 +1058,7 @@ export class Game {
   _moveFx(c, id, phase, vu = null) {
     const pos = c.renderPos;
     if (ATOUT_IDS.has(id)) {
+      if (id === 'gorgee' && !phase && !c.isRemote) { c.rafaleN = WEAPONS[15].balles; c.charge = 1; c.fireCd = .24; }
       if (!phase && !c.isRemote && this.online) { // envoyé comme un tir : un geste d'un quart de seconde ne se perd pas entre deux instantanés
         const d = c.move.dir;
         if (id === 'portail') _w.subVectors(c.body.grapple.point, c.body.pos); else _w.copy(d).multiplyScalar(100);
@@ -1040,7 +1066,7 @@ export class Game {
       }
       this.atouts.joue(c, id, phase, vu);
       this._sound('move-' + id, 'inkLaunch', c.isLocal ? { volume: .85 } : { position: pos, volume: .55 });
-      if (c.isLocal) { this.fovKick = Math.max(this.fovKick, id === 'bond' ? 12 : id === 'ruee' ? 10 : 3); if (id === 'bond' || id === 'ruee') this.trauma = Math.min(1, this.trauma + .12); }
+      if (c.isLocal) { this.fovKick = Math.max(this.fovKick, id === 'ruee' ? 10 : 3); if (id === 'ruee') this.trauma = Math.min(1, this.trauma + .12); }
       return;
     }
     if (this.fx.move) this.fx.move(id, phase, pos, c.move.dir, c.color, c.isRemote ? c.renderPos : c.body.pos, this.arena.raycast(pos, _u.set(0, -1, 0), 14)?.point.y, id === 'tunnel' ? c.body.grapple.point : null, c);
@@ -1191,14 +1217,14 @@ export class Game {
       step.techHeld = input.techHeld;
       step.surfHeld = input.surfHeld;
       step.encrePressed = edge && input.encrePressed;
-      step.fireHeld = (!!(input.fireHeld || c.charging) && c.pressure >= .04) || c.strikeT > 0 || !!c.swing;
+      step.fireHeld = (!!(input.fireHeld || c.charging) && c.pressure >= .04) || c.strikeT > 0 || !!c.swing || c.rafaleN > 0;
       step.grappleHeld = input.grappleHeld;
       step.jumpPressed = edge && input.jumpPressed;
       step.techPressed = edge && input.techPressed;
       step.grapplePressed = edge && input.grapplePressed;
       step.atoutPressed = edge && input.atoutPressed;
       step.atoutHeld = input.atoutHeld;
-      step.speedMul = c.charging || (c.isLocal && this.scope > .5) ? .55 : 1;
+      step.speedMul = c.weaponType === 15 ? (c.charging ? .72 : c.rafaleN ? .8 : 1) : c.charging || (c.isLocal && this.scope > .5) ? .55 : 1;
       if (WEAPONS[c.weaponType].pace) step.speedMul *= WEAPONS[c.weaponType].pace; // le marteau court plus vite : il doit arriver au contact
       if (c.shockT > 0) { // paralysé : il vise et tire encore, mais ne bouge presque plus
         step.speedMul *= WEAPONS[c.shockW].shock.slow;
@@ -1313,6 +1339,7 @@ export class Game {
     }
     if (n >= maxSteps) this.acc = 0;
     this.alpha = this.acc / STEP;
+    cadence(this.alpha);
     this.projectiles.update(dt);
     this.killcam.note(dt);
     this.killcam.update(dt);
@@ -1405,14 +1432,26 @@ export class Game {
     const c = this.local, on = c?.alive && WEAPONS[c.weaponType]?.scope && !this.paused && !c.move.id;
     this.input.scoped = !!(c && WEAPONS[c.weaponType]?.scope);
     const want = on && (inp.aimHeld || (this.input.isTouch && c.charge > .15)) ? 1 : 0;
+    this.vise = !!want;
     this.scope = clamp((this.scope || 0) + clamp(want - (this.scope || 0), -dt / .12, dt / .12), 0, 1);
     this.ui.hud.scope(this.scope > .55);
+  }
+
+  /**
+   * Radians par point de souris. Ne dépend que des réglages : ni la vitesse, ni un dash, ni le champ de vision du
+   * moment n'y touchent. Dans la lunette, un seul autre facteur, fixe : le même geste parcourt la même distance à l'écran.
+   */
+  sensibilite() {
+    const s = this.settings, base = s.sensitivity * .0022;
+    if (!this.vise) return base;
+    const t = (deg) => Math.tan(deg * Math.PI / 360);
+    return base * (s.scopeSens ?? 1) * t(s.fov * WEAPONS[2].scope) / t(s.fov);
   }
 
   _applyLook(inp, dt) {
     const v = this.view;
     const c = this.local;
-    const sens = this.settings.sensitivity * 0.0022 * (this.camera.fov / 90);
+    const sens = this.sensibilite();
     const yaw = -inp.lookX * sens;
     const pitchD = -inp.lookY * sens * (this.settings.invertY ? -1 : 1);
     // keep the view frame glued to gravity (parallel transport so we don't spin)
@@ -1493,6 +1532,7 @@ export class Game {
       pose.protect = c.protectT > 0;
       pose.aiming = c.charging || c.fireCd > 0;
       c.model.update(elapsed, _v, c.body.up, c.look, pose);
+      c.model.poseT = this.time;
       c.model.setHealth(c.health / TUNE.maxHealth);
       c.model.setWeaponType(c.weaponType,c.skin??0);
       if (c.model.tag) {
@@ -1632,6 +1672,7 @@ export class Game {
       dead: !c.alive || this.matchState === 'results',
       move: c.move,
       scope: this.scope,
+      boit: c.weaponType === 15 && c.charging ? (c.body.under === c.team && c.body.grounded ? 2 : 1) : 0,
       low: c.body.climb ? .45 : 0,
       pressure: c.pressure,
       ammoFrac: c.pressure,
@@ -1671,7 +1712,7 @@ export class Game {
       health: Math.max(0, Math.ceil(c.health)),
       maxHealth: TUNE.maxHealth,
       pressure: c.pressure, pressureLow: low, ink: c.pressure, inkLow: low,
-      charge: w.chargeTime ? c.charge : null,
+      charge: w.chargeTime ? c.charge : null, balles: w.balles ? Math.round(c.charge * w.balles) : null,
       move: this._hudMove(c), atout: this._hudAtout(c), encre: this._hudEncre(c), shield: c.shield, shieldMax: 50, stun: c.shockT > 0, streak: c.streak,
       weaponIndex:c.weaponType, timeLeft:this.timeLeft, teamColors:this.teamColors, myTeam:c.team,
       team1:this.hudRows[0], team2:this.hudRows[1],

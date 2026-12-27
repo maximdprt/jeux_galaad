@@ -20,6 +20,7 @@ export const FAMILIES = [
   { id: 'huitre', name: 'Huître', type: 12, skins: FINITIONS[12] },
   { id: 'meduse', name: 'Méduse', type: 13, skins: FINITIONS[13] },
   { id: 'nautile', name: 'Nautile', type: 14, skins: FINITIONS[14] },
+  { id: 'orque', name: 'Orque Turbo', type: 15, skins: FINITIONS[15] },
 ];
 export const FAMILY_BY_TYPE = Object.fromEntries(FAMILIES.map((f) => [f.type, f]));
 export const SKIN_LETTERS = ['A', 'B', 'C'];

@@ -2,12 +2,13 @@
 import * as THREE from 'three';
 import { onShaderFailure } from '../render/shaderGuard.js';
 
-const ANNEAUX = 440, COTES = 10, PAR = 4; // anneaux par image, côtés, anneaux entre deux gouttes
 const _a = new THREE.Vector3(), _t = new THREE.Vector3(), _n = new THREE.Vector3(), _b = new THREE.Vector3(), _p = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 const cr = (a, b, c, d, t) => .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
 
+/** anneaux par image, côtés, anneaux entre deux points */
 export class Arche {
-  constructor(scene) {
+  constructor(scene, ANNEAUX = 640, COTES = 10, PAR = 4) {
+    Object.assign(this, { ANNEAUX, COTES, PAR });
     const n = ANNEAUX * (COTES + 1), g = this.g = new THREE.BufferGeometry(), index = [];
     for (const [nom, k] of [['position', 3], ['normal', 3], ['aQ', 3], ['color', 3]]) { const a = new THREE.BufferAttribute(new Float32Array(n * k), k); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(nom, a); }
     for (let i = 0; i < ANNEAUX - 1; i++) for (let j = 0; j < COTES; j++) { const q = i * (COTES + 1) + j, r = q + COTES + 1; index.push(q, r, q + 1, r, r + 1, q + 1); }
@@ -37,6 +38,7 @@ void main(){
   }
   /** pts : [[x, y, z, rayon], …] de la tête à la queue ; c : couleur linéaire ; graine : décalage des veines. */
   trace(pts, c, graine) {
+    const { ANNEAUX, PAR } = this;
     const L = pts.length; if (L < 2) return;
     const N = (L - 1) * PAR + 1; if (this.n + N + 3 > ANNEAUX) return;
     const at = (i) => pts[Math.max(0, Math.min(L - 1, i))]; let long = graine;
@@ -54,6 +56,7 @@ void main(){
     this._anneau(_p, .001, c, long, false); // coupure entre deux arches
   }
   _anneau(p, r, c, long, plein) {
+    const { COTES } = this;
     const A = this.g.attributes, o = this.n++ * (COTES + 1);
     for (let j = 0; j <= COTES; j++) {
       const a = j / COTES * Math.PI * 2, s = Math.sin(a), k = Math.cos(a), i = o + j; _a.set(_n.x * k + _b.x * s, _n.y * k + _b.y * s, _n.z * k + _b.z * s);
@@ -61,6 +64,7 @@ void main(){
     }
   }
   flush(temps) {
+    const { COTES } = this;
     const m = this.mesh; m.visible = this.n > 1 && !this.mort;
     if (m.visible) { m.material.uniforms.uT.value = temps; this.g.setDrawRange(0, (this.n - 1) * COTES * 6); for (const a of Object.values(this.g.attributes)) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * (COTES + 1) * a.itemSize); a.needsUpdate = true; } }
     this.n = 0;

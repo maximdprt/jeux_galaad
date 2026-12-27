@@ -8,7 +8,7 @@ const lots=await Promise.all([0,1,2].map(async map=>{
   await p.goto(new URL(process.env.P2P_HTML||'../dist/index.html',import.meta.url).href+'?qa&quality=low');await p.waitForFunction(()=>window.__game?.ui?.currentScreen==='title');
   return p.evaluate(async([N,DIFF,RULE,map])=>{const g=__game,parties=[];g.renderer.setAnimationLoop(null);g.post.render=()=>{};
     for(let n=0;n<N;n++){
-      __QA__.seed(100*map+n+1);g.startSolo({mapIndex:map,rule:RULE,weapon:[5,0,10,1,2,11,12,13,14][(n*4+map)%9],hero:(n+map)%5,difficulty:DIFF});g.renderer.setAnimationLoop(null);
+      __QA__.seed(100*map+n+1);g.startSolo({mapIndex:map,rule:RULE,weapon:[5,0,10,1,2,11,12,13,14,15][(n*4+map)%10],hero:(n+map)%5,difficulty:DIFF});g.renderer.setAnimationLoop(null);
       const L=g.local,Brain=g.bots()[0].brain.constructor;L.botIndex=9;const auto=new Brain(L,g,DIFF);L.brainQA=auto;
       g.matchState='playing';const R={map,score:null,duree:0,kills:0,ttk:[],premier:null,armes:{},heros:{},equipes:[0,0],contact:0,pas:0,series:[]};
       const st=(k,o)=>R[k][o]??={k:0,d:0,dg:0,tirs:0,t:0};const debut=new Map();
@@ -30,7 +30,7 @@ const lots=await Promise.all([0,1,2].map(async map=>{
 await b.close();
 const P=lots.flat(),som=(f)=>P.reduce((a,x)=>a+f(x),0),med=l=>l.sort((a,b)=>a-b)[l.length>>1]||0;
 console.table(P.map(r=>({carte:r.map,duree:r.duree|0,kills:r.kills,'kills/min':+(r.kills/r.duree*60).toFixed(1),equipe1:r.equipes[0],equipe2:r.equipes[1],score:r.score.join('-'),'1er kill':+(r.premier||0).toFixed(1),'ttk méd.':+med(r.ttk).toFixed(2),'en combat %':Math.round(100*r.contact/r.pas),tirs:Object.values(r.armes).reduce((a,x)=>a+x.tirs,0)})));
-const NOM={5:'Requin',0:'Dauphins',10:'Hippocampe',1:'Manta',2:'Espadon',11:'Marteau',12:'Huître',13:'Méduse',14:'Nautile'},H=['Volt','Perle','Atlas','Nimbus','Raja'];
+const NOM={5:'Requin',0:'Dauphins',10:'Hippocampe',1:'Manta',2:'Espadon',11:'Marteau',12:'Huître',13:'Méduse',14:'Nautile',15:'Orque'},H=['Volt','Perle','Atlas','Nimbus','Raja'];
 for(const [k,noms] of [['armes',NOM],['heros',H]]){const T={};for(const r of P)for(const [o,x] of Object.entries(r[k])){const t=T[noms[o]]??={k:0,d:0,dg:0,tirs:0,t:0};for(const c in x)t[c]+=x[c];}
   console.table(Object.fromEntries(Object.entries(T).map(([n,x])=>[n,{'k/min':+(x.k/x.t*60).toFixed(2),'m/min':+(x.d/x.t*60).toFixed(2),'k/m':+(x.k/x.d).toFixed(2),'dégâts/min':Math.round(x.dg/x.t*60)}])));}
 console.log('équipes',som(r=>r.equipes[0]),som(r=>r.equipes[1]),'kills/min',(som(r=>r.kills)/som(r=>r.duree)*60).toFixed(1));

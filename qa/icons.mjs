@@ -26,10 +26,10 @@ try {
  scene.environment=new T.PMREMGenerator(r).fromScene(new RoomEnvironment(),.04).texture;
  scene.environmentIntensity=.36;
  const out={},pt=new T.Vector3(),mat=new T.Matrix4();
- for(const i of ONLY.length?ONLY:[5,0,1,2,10,11,12,13,14])for(let n=0;n<3;n++){
+ for(const i of ONLY.length?ONLY:[5,0,1,2,10,11,12,13,14,15])for(let n=0;n<3;n++){
  const w=marine(i,n,true);
  if(i===0)w.remove(w.userData.pistolets[1]);
- w.userData.setPressure(.72);w.userData.animate(3,1.3);
+ w.userData.setPressure(.72);for(let k=0;k<20;k++)w.userData.animate(.05,1.3,i===15?.62:0);
  const face=i===11||i===12;if(i===11)w.rotation.set(0,0,-.95); // armes qui se regardent de face
  w.updateMatrixWorld(true);
  const center=new T.Box3().setFromObject(w).getCenter(new T.Vector3());
