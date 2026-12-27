@@ -18,7 +18,7 @@ export async function open(b,view,{touch=false,query=''}={}){
   return p;
 }
 /** Lance un match solo puis fige la boucle de rendu (le HUD reste mesurable, la page reste réactive). */
-export async function match(p,{rule=0,weapon=7,frames=3,freeze=true}={}){
+export async function match(p,{rule=0,weapon=5,frames=3,freeze=true}={}){
   await p.evaluate(({rule,weapon})=>window.__QA__.start({mapIndex:0,rule,weapon,hero:0}),{rule,weapon});
   await p.waitForFunction(()=>window.__game.mode==='match'&&window.__game.ui.currentScreen==='none');
   if(freeze)await p.evaluate(n=>{const g=window.__game;g.renderer.setAnimationLoop(null);for(let i=0;i<n;i++)g._frame(g.last+32);},frames);

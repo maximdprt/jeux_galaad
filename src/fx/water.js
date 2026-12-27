@@ -69,6 +69,8 @@ void main() {
   col = mix(col, foam, smoothstep(0.74, 0.82, edge));
   col = mix(col, vTint * 1.25 + 0.02, smoothstep(0.62, 0.68, edge) * foe);
   gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
 }`;
 
 const profile = (points) => new THREE.LatheGeometry(
@@ -101,7 +103,7 @@ function crownGeometry() {
 }
 
 /** Lot d'instances réécrit à chaque image, sans allocation. Au-delà de `max`, on ignore. */
-class Batch {
+export class Batch {
   constructor(scene, geometry, max, defines, minSize) {
     this.max = max;
     this.near = .24; // taille maximale par mètre de distance à l'œil

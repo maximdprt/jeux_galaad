@@ -29,7 +29,7 @@ try{
  const subs=['Deux esquives à 1,5 s d’intervalle','Dans son encre, Perle récupère 60 PV par seconde.','Sa carapace absorbe 18 % des dégâts.','Un troisième bond en plein vol.','Chaque élimination rend 35 % d’encre.','Le vortex attire les adversaires, puis explose.','L’impulsion rebondit une fois sur le sol.','Un arc touche un deuxième adversaire proche.','Le disque chargé dévie vers sa cible.','Trois projectiles tracent un chemin d’encre.'];
  const arm=[7,8,9,10,7,9,7,8,9,10];
  const X=[-3.5,-1.7,-2.5,-1,-3.6,-6,-5,-5,-5,-5];
- g.startSolo({weapon:7,mapIndex:0});
+ g.startSolo({weapon:5,mapIndex:0});
  g._applySettings({quality:'high'},false);
  const r=g.renderer,cam=g.camera;
  r.setPixelRatio(1);r.setSize(W,H);

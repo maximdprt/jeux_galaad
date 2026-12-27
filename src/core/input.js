@@ -5,7 +5,7 @@
  */
 export const DEFAULT_KEYS = { surf: 'ShiftLeft', dive: 'KeyC', jump: 'Space', tech: 'KeyE', ping: 'KeyF' };
 /** Touches qu'on ne peut pas prendre : déplacement, scores, pause. */
-export const RESERVED_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'Escape', 'KeyP', 'MetaLeft', 'MetaRight'];
+export const RESERVED_KEYS = ['KeyQ', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'Escape', 'KeyP', 'MetaLeft', 'MetaRight'];
 /** Réglage lu : cinq touches distinctes et permises, sinon celles d'origine. */
 export function cleanKeys(k) {
   const out = { ...DEFAULT_KEYS };
@@ -174,8 +174,11 @@ export class Input {
     let lookX = this.lookDX, lookY = this.lookDY;
     let fireHeld = this.mouseButtons.has(0) && (this.locked || this.lockFailed);
     let firePressed = this.mousePressed.has(0) && (this.locked || this.lockFailed);
-    let grappleHeld = this.mouseButtons.has(2);
-    let grapplePressed = this.mousePressed.has(2);
+    // Clic droit : balancier. Avec une arme à lunette (`scoped`, écrit par game.js), il sert à viser ;
+    // le balancier reste alors sur A et sur le bouton latéral de la souris, qui marchent avec toutes les armes.
+    let aimHeld = this.scoped && this.mouseButtons.has(2);
+    let grappleHeld = (!this.scoped && this.mouseButtons.has(2)) || kd('KeyQ') || this.mouseButtons.has(3);
+    let grapplePressed = (!this.scoped && this.mousePressed.has(2)) || kp('KeyQ') || this.mousePressed.has(3);
     const K = this.map;
     // front montant : une pression, une technique
     let techPressed = kp(K.tech);
@@ -205,8 +208,9 @@ export class Input {
       firePressed ||= bp(7);
       surfHeld ||= b(4);
       diveHeld ||= b(1);
-      grappleHeld ||= b(6);
-      grapplePressed ||= bp(6);
+      if (this.scoped) aimHeld ||= b(6); else { grappleHeld ||= b(6); grapplePressed ||= bp(6); }
+      grappleHeld ||= b(3);
+      grapplePressed ||= bp(3);
       techHeld ||= b(2) || b(5);
       techPressed ||= bp(2) || bp(5);
       jumpHeld ||= b(0);
@@ -241,7 +245,7 @@ export class Input {
       moveX: mx, moveY: my,
       lookX, lookY,
       fireHeld, firePressed,
-      grappleHeld, grapplePressed,
+      grappleHeld, grapplePressed, aimHeld,
       jumpHeld, jumpPressed,
       techPressed, techHeld,
       surfHeld, diveHeld,

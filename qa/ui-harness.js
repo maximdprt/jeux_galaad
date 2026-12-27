@@ -43,7 +43,7 @@ function lobby(isHost) {
       { name: 'Galaad', team: 1, weapon: 1, isHost, isMe: true, ping: null },
       { name: 'Margaux', team: 1, weapon: 2, isHost: false, isMe: false, ping: 74 },
       { name: 'WWWWWWWWWWWWWW', team: 2, weapon: 0, isHost: !isHost, isMe: false, ping: 132 },
-      { name: '<b>Pirate</b>', color: 'red;background:url(x)', team: 2, weapon: 6, isHost: false, isMe: false, ping: 210 },
+      { name: '<b>Pirate</b>', color: 'red;background:url(x)', team: 2, weapon: 12, isHost: false, isMe: false, ping: 210 },
     ],
   });
 }

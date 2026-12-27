@@ -12,7 +12,7 @@ try {
  p.on('pageerror',e=>console.error(e.message));
  await p.goto(server.resolvedUrls.local[0]+'?qa');
  await p.waitForFunction(()=>window.__game?.ui?.currentScreen==='title');
- const icons=await p.evaluate(async()=>{
+ const icons=await p.evaluate(async(ONLY)=>{
  const g=window.__game;
  g.renderer.setAnimationLoop(null);
  const T=await import('/@id/three');
@@ -26,16 +26,18 @@ try {
  scene.environment=new T.PMREMGenerator(r).fromScene(new RoomEnvironment(),.04).texture;
  scene.environmentIntensity=.36;
  const out={},pt=new T.Vector3(),mat=new T.Matrix4();
- for(const i of [5,0,1,2,6,8,10,7,9])for(let n=0;n<(species[i]?3:1);n++){
+ for(const i of ONLY.length?ONLY:[5,0,1,2,10,11,12,13,14])for(let n=0;n<3;n++){
  const w=marine(i,n,true);
  if(i===0)w.remove(w.userData.pistolets[1]);
  w.userData.setPressure(.72);w.userData.animate(3,1.3);
+ const face=i===11||i===12;if(i===11)w.rotation.set(0,0,-.95); // armes qui se regardent de face
+ w.updateMatrixWorld(true);
  const center=new T.Box3().setFromObject(w).getCenter(new T.Vector3());
  w.position.sub(center);
  scene.add(w);w.updateMatrixWorld(true);
  for(const [W,H,name] of [[552,336,'icons/w'+i+(n?'-'+n:'')],...(species[i]?[[320,150,'skins/'+species[i].toLowerCase()+'-'+n]]:[])]){
  const cam=new T.OrthographicCamera(-1,1,1,-1,.01,12),ratio=H/W;
- cam.position.set(4,i===1?2.45:.73,i===1?-2.65:-.98);cam.lookAt(0,0,0);cam.updateMatrixWorld();
+ if(face)cam.position.set(-.9,.7,4);else cam.position.set(4,i===1?2.45:.73,i===1?-2.65:-.98);cam.lookAt(0,0,0);cam.updateMatrixWorld();
  const seen=new T.Box3();
  w.traverse(o=>{
    if(!o.isMesh)return;
@@ -53,7 +55,7 @@ try {
  scene.remove(w);
  }
  return out;
- });
+ },process.argv.slice(2).map(Number)); // node qa/icons.mjs 11 12 : seulement ces armes
  for(const [k,v] of Object.entries(icons))await writeFile('src/ui/'+k+'.webp',Buffer.from(v.split(',')[1],'base64'));
  console.log(Object.keys(icons).length,'vignettes');
 } finally {await browser.close();await server.close()}

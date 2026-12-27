@@ -17,7 +17,7 @@ try{
  const result=await p.evaluate(()=>{
    const g=__game;
    const check=(v,m)=>{if(!v)throw Error(m)};
-   const start=(rule,mapIndex=rule)=>{g.startSolo({rule,mapIndex,weapon:7});g.matchState='playing'};
+   const start=(rule,mapIndex=rule)=>{g.startSolo({rule,mapIndex,weapon:5});g.matchState='playing'};
    check(g.pvp.rule===2,'menu');
    g.matchState='playing';
    const enemy=g.combatants.find(a=>a.team===2);

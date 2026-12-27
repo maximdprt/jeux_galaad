@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { marine, skin } from './fleet.js';
 import { WEAPON_MESH_BY_TYPE, fitInstruments, batchWeapon, isArsenal } from './weaponMeshes.js';
+import { gesteMarteau } from './poissons.js';
 import { Bras, matieresBras } from './bras.js';
 
 /*
@@ -14,22 +15,22 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const damp = (lambda, dt) => 1 - Math.exp(-lambda * dt);
 
-const TYPES = [0, 1, 2, 5, 6, 7, 8, 9, 10];
+const TYPES = [0, 1, 2, 5, 10, 11, 12, 13, 14];
 /*
  * Pose et caractère de chaque arme.
  * pos/rot/scale : repos, en espace caméra. queue : échelle de la queue ou de la crosse (0 = repliée hors champ).
  * recul : [course en m, relevé en rad, pulsation, amortissement, coups] ; pic à environ 1/pulsation seconde.
  */
 const POSES = {
-  0: { pos: [.3, -.247, -.5], rot: [.05, .1, -.05], scale: .55, queue: 0, recul: [.032, .13, 27, .72] },
-  1: { pos: [.33, -.23, -.52], rot: [.05, .13, -.04], scale: .55, queue: 0, recul: [.05, .15, 21, .66] },
-  2: { pos: [.29, -.243, -.5], rot: [.04, .20, 0], scale: .55, queue: 0, recul: [.062, .15, 19, .62] },
-  5: { pos: [.285, -.245, -.5], rot: [.04, .21, 0], scale: .57, queue: 0, recul: [.021, .045, 32, .78] },
-  6: { pos: [.29, -.278, -.52], rot: [.04, .21, 0], scale: .56, queue: 0, recul: [.075, .2, 17, .6] },
-  7: { pos: [.31, -.232, -.52], rot: [.04, .33, 0], scale: .56, queue: 0, recul: [.036, .1, 25, .68] },
-  8: { pos: [.285, -.243, -.5], rot: [.04, .21, 0], scale: .57, queue: 0, recul: [.026, .06, 30, .7] },
-  9: { pos: [.31, -.247, -.53], rot: [.04, .33, 0], scale: .55, queue: 0, recul: [.058, .15, 19, .62] },
-  10: { pos: [.285, -.285, -.51], rot: [.04, .21, 0], scale: .54, queue: 0, recul: [.024, .06, 34, .8, 3] },
+  0: { pos: [.29, -.232, -.5], rot: [.05, .1, -.05], scale: .47, queue: 0, recul: [.032, .13, 27, .72] },
+  1: { pos: [.38, -.3, -.62], rot: [.06, .15, -.05], scale: .76, queue: 0, recul: [.085, .2, 17, .6] },
+  2: { pos: [.35, -.3, -.6], rot: [.045, .17, 0], scale: .8, queue: 0, recul: [.095, .16, 15, .6] },
+  5: { pos: [.3, -.255, -.52], rot: [.04, .21, 0], scale: .64, queue: 0, recul: [.021, .045, 32, .78] },
+  10: { pos: [.3, -.295, -.53], rot: [.04, .21, 0], scale: .6, queue: 0, recul: [.024, .06, 34, .8, 3] },
+  11: { pos: [.42, -.56, -.84], rot: [-.42, .12, -.16], scale: 1.3, queue: 0, recul: [0, 0, 20, .8] },
+  12: { pos: [.25, -.215, -.62], rot: [.02, .06, 0], scale: 1.02, queue: 0, recul: [.03, .1, 24, .5] },
+  13: { pos: [.33, -.28, -.55], rot: [.02, .22, 0], scale: .7, queue: 0, recul: [-.09, .34, 12, .55] },
+  14: { pos: [.16, -.1, -.74], rot: [.14, .55, 0], scale: .74, queue: 0, recul: [-.16, -.85, 9, .6] },
 };
 const RAFALE = .075; // écart des trois tirs de l'Hippocampe (game.js)
 
@@ -317,15 +318,15 @@ export class Viewmodel {
     const k = Math.min(1, this.mort + this.bas * .62);
     this.corps.position.set(0, -.5 * k, .08 * k);
     this.corps.rotation.set(-.62 * k, 0, -.22 * k);
-    this.root.visible = this.mort < .985;
+    this.root.visible = this.mort < .985 && !(s.scope > .55); // l'œil dans la lunette : l'arme sort du champ
 
     // ---- pose de l'arme
-    const ch = this.charge, trem = ch > .85 ? (ch - .85) * .02 : 0, g = this.gun;
+    const ch = this.charge, trem = ch > .85 && TYPES[this.shown] !== 11 ? (ch - .85) * .02 : 0, g = this.gun;
     const recul = duo ? 0 : x[REC], releve = duo ? 0 : x[REL];
     g.position.set(
       pose.pos[0] * this.ax * (1 - vis * .3) + bobX + x[RX] + souffle2 + cote * .05 + main * .012 + Math.sin(t * 91) * trem,
       pose.pos[1] + bobY + x[RY] + x[SOL] + souffle + this.air * .008 - range * .36 - el * .035 - tour * .02 - main * .012 + vis * .018 + Math.sin(t * 77) * trem,
-      pose.pos[2] + recul + ch * .035 + vis * .045 + range * .06 + el * .045,
+      pose.pos[2] + recul + (TYPES[this.shown] === 11 ? 0 : ch * .035) + vis * .045 + range * .06 + el * .045,
     );
     g.rotation.set(
       pose.rot[0] + releve + x[RY] * 1.7 + x[SOL] * 1.3 + this.air * .035 - range * .85 - el * .16 + main * .06 + souffle * 1.6,
@@ -333,6 +334,7 @@ export class Viewmodel {
       pose.rot[2] - x[RX] * 1.7 + bobX * 1.7 + x[LAC] * .5 - range * .35 + main * .16 - cote * .55 - tour * .18,
     );
     if (duo) this._poserPistolets(w, ud);
+    if (TYPES[this.shown] === 11) this._marteau(g, ch);
     this.corps.updateMatrixWorld(true);
 
     this._charge(w, ch);
@@ -347,6 +349,14 @@ export class Viewmodel {
     q.position.set(-2 * g.position.x / e * Math.cos(g.rotation.y), 0, x[REC2] / e - 2 * g.position.x / e * Math.sin(g.rotation.y));
     q.rotation.set(x[REL2], -2 * g.rotation.y, -2 * g.rotation.z);
     q.position.y = 2 * g.position.x / e * Math.sin(g.rotation.z);
+  }
+
+  /** Marteau : armé à droite pendant .18 s, balayage vers la gauche, retour. `u` : avancée du geste. */
+  _marteau(g, u) {
+    if (u <= 0) return;
+    const [lacet, roulis, tangage, x, z] = gesteMarteau(u);
+    g.position.x += x * .7; g.position.z += z * .6; g.position.y += .05 * Math.sin(Math.min(1, u * 3) * Math.PI);
+    g.rotation.x += tangage; g.rotation.y += lacet; g.rotation.z += roulis;
   }
 
   /** Espadon : la pointe du rostre s'illumine et gonfle avec la charge (Éclipse grossit son astre dans animate). */

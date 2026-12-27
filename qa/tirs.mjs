@@ -3,7 +3,7 @@ import {chromium} from 'playwright-core';
 import fs from 'node:fs';
 const out=process.argv[2]||'qa/runs/tirs',want=(process.argv[3]||'cote,fps,impacts,effets').split(',');
 const armes=(process.argv[4]||'5,0,1,2,6,8,10,7,9').split(',').map(Number);
-const NOMS={5:'1-requin',0:'2-dauphins',1:'3-manta',2:'4-espadon',6:'5-homard',8:'6-anguille',10:'7-hippocampe',7:'8-resonance',9:'9-eclipse'};
+const NOMS={5:'1-requin',0:'2-dauphins',1:'3-manta',2:'4-espadon',10:'5-hippocampe',11:'6-marteau',12:'7-huitre',13:'8-meduse',14:'9-nautile'};
 fs.mkdirSync(out,{recursive:true});
 const b=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--ignore-gpu-blocklist']});
 const errs=[],p=await b.newPage({viewport:{width:800,height:450}});p.setDefaultTimeout(200000);

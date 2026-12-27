@@ -34,7 +34,7 @@ try{
   console.log('version différente refusée :',refused[0]);
 
   const code=await a.evaluate(async()=>{__game.settings.techs=[1,0,0,0,0];await __game._createRoom({name:'Hote',rule:1,mapIndex:1,weapon:5,hero:0});return __game.net.code});
-  await b.evaluate(code=>__game._joinRoom({name:'Invite',code,weapon:8,hero:4}),code);
+  await b.evaluate(code=>__game._joinRoom({name:'Invite',code,weapon:13,hero:4}),code);
   await wait(a,()=>__game.net.players.length===2);
   console.log('visibilité',await a.evaluate(()=>document.visibilityState),await b.evaluate(()=>document.visibilityState));
   await a.evaluate(()=>__game.net.startMatch());

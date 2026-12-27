@@ -53,9 +53,6 @@ for(const view of ['desktop','petit']){
   await p.evaluate(()=>document.querySelector('.gp-screen--solo .gp-skins').scrollIntoView({block:'end',behavior:'instant'}));await p.waitForTimeout(200);
   await shot(p,'p6-menu-points');
   if(!t.includes('Les trois finitions sont libres'))bugs.push('[menu] les skins libres ne sont pas annoncés');
-  for(const arme of ['Résonance','Éclipse']){const u=await lire(arme);console.log(`[menu] ${arme} :`,u||'(rien)');
-    if(!/Pas de skin pour cette arme/.test(u))bugs.push(`[menu] ${arme} : pas de ligne « Pas de skin pour cette arme »`);
-    if(arme==='Résonance')await shot(p,'p6-menu-sans-skin');}
   await p.context().close();
 }
 }finally{await b.close();}

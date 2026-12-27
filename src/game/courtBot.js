@@ -1,3 +1,4 @@
+import { WEAPONS } from './weapons.js';
 import {Vector3 as V} from 'three';
 
 // Cases praticables sur tous les niveaux, calculées une fois par arène (voir world/navigation.js).
@@ -138,7 +139,7 @@ export class BotBrain {
       if (dist < 15 && !capture) {
         dir.subVectors(enemy.renderPos, p).setY(0).normalize();
         _side.set(dir.z, 0, -dir.x);
-        dir.multiplyScalar(dist < (c.weaponType === 1 ? 3.5 : 6) ? -1 : 1).addScaledVector(_side, Math.sin(t * 2 + this.phase)).normalize();
+        dir.multiplyScalar(dist < Math.min(6, Math.max(.9, WEAPONS[c.weaponType].reach * .4)) ? -1 : 1).addScaledVector(_side, Math.sin(t * 2 + this.phase)).normalize();
       }
     }
     this._unstick(dir, t, dt, center);
@@ -146,11 +147,12 @@ export class BotBrain {
     // ---- tir
     const burst = (this.lockTime + this.phase) % 2.25 < BURST[skill];
     input.fireHeld = !!enemy && this.lockTime > REACTION[skill] && burst;
-    if ((c.weaponType === 2 || c.weaponType === 9) && c.charge > .82) input.fireHeld = false;
+    if (dist > WEAPONS[c.weaponType].reach * 1.15 + (c.weaponType === 11 ? .5 : 0)) input.fireHeld = false; // hors de portée, l'eau retombe avant la cible
+    if (WEAPONS[c.weaponType].chargeTime && c.charge > .82) input.fireHeld = false;
     if (this.empty ? c.pressure < .45 : c.pressure < .08) { this.empty = true; input.fireHeld = false; } // laisse remonter la pression
     else this.empty = false;
     // en route et sans adversaire, il mouille sa piste devant lui par courtes rafales
-    if (!enemy && !center && !this.empty && c.pressure > .5 && body.grounded && (t + this.phase) % 3.1 < .75 && c.weaponType !== 2 && c.weaponType !== 9 && body.under !== c.team) input.fireHeld = true;
+    if (!enemy && !center && !this.empty && c.pressure > .5 && body.grounded && (t + this.phase) % 3.1 < .75 && !WEAPONS[c.weaponType].chargeTime && body.under !== c.team) input.fireHeld = true;
 
     // bloqué par un mur : il le mouille devant lui, puis l'escalade
     if (this.wallT > 0 && !enemy) { this.wallT -= dt; aim.copy(dir).setY(.35); input.fireHeld = c.pressure > .1; }
@@ -195,9 +197,10 @@ export class BotBrain {
   /** Visée humaine : retard sur les cibles rapides, sursaut sur une nouvelle cible, tremblement continu. */
   _aim(aim, enemy, dist, dt) {
     const c = this.c, skill = this.skill, t = this.g.time;
-    const lag = Math.min(.4, dist / (c.weaponType === 2 ? 170 : 48)) * LEAD[skill];
+    const lag = Math.min(.4, dist / (WEAPONS[c.weaponType].speed * .7)) * LEAD[skill];
     aim.subVectors(enemy.renderPos, c.eye).addScaledVector(enemy.body.vel, lag);
-    aim.y += c.weaponType === 2 ? 0 : Math.min(3, .004 * dist * dist);
+    const w = WEAPONS[c.weaponType]; // il lève un peu le canon quand le tir va retomber
+    aim.y += w.straight ? Math.max(0, dist - w.straight) * .09 : w.gravity * 12 * (dist / w.speed) ** 2 - (w.lift || 0) * dist;
     aim.normalize();
     if (enemy.move.id) this.slip = Math.min(1, this.slip + dt * 5); // une esquive fait décrocher
     this.slip = Math.max(0, this.slip - dt * [.7, 1.2, 2][skill]);
@@ -279,7 +282,7 @@ export class BotBrain {
       go = body.surf && dodge;
       if (go) { input.moveX = Math.random() < .5 ? -1 : 1; input.moveY = -.2; }
     } else if (id === 'tornade') go = body.grounded && foes > 0;
-    else if (id === 'vague') go = body.grounded && !blocked && !center && mates > 0 && (!enemy || dist > 9);
+    else if (id === 'vague') go = body.grounded && !blocked && !!enemy && dist > 2 && dist < 8;
     else if (id === 'tunnel') {
       if (body.grounded && body.under === c.team && (dodge || !enemy)) { // cherche une sortie sèche de ce côté, d'un coup d'œil au sol
         _probe.copy(dir).setY(-.16).normalize();

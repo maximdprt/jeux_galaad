@@ -28,7 +28,7 @@ try{
     return p;
   }
   const a=await client(), b=await client(), c=await client();
-  const code=await a.evaluate(async()=>{await __game._createRoom({name:'Corail',rule:1,mapIndex:1,weapon:8,hero:2});return __game.net.code});
+  const code=await a.evaluate(async()=>{await __game._createRoom({name:'Corail',rule:1,mapIndex:1,weapon:13,hero:2});return __game.net.code});
   console.log('salon',code, await a.evaluate(()=>__game.net.kind));
   assert.equal(await a.evaluate(()=>__game.net.kind),'p2p');
   await b.evaluate(()=>{__game.skins.chosen[10]=2});

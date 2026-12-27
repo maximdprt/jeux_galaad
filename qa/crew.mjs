@@ -13,19 +13,19 @@ await p.goto(new URL('../dist/index.html?qa',import.meta.url).href);
 await p.waitForFunction(()=>window.__game);
 await p.getByText('Jouer contre des bots',{exact:true}).first().click();
 await p.locator('.gp-screen--solo [data-diver="3"]').click();
-await p.locator('.gp-screen--solo .gp-wcard',{hasText:'Éclipse'}).click();
+await p.locator('.gp-screen--solo .gp-wcard',{hasText:'Huître'}).click();
 await p.waitForTimeout(500);
 await shot(p,tmpdir()+'/choix.jpg');
 const diff=await p.locator('.gp-screen--solo [data-ref="diff"]').boundingBox();
 const foot=await p.locator('.gp-screen--solo .gp-foot').boundingBox();
-assert.ok(diff.y+diff.height<=foot.y,'Difficulty obscured by footer');
+assert.ok(diff.y+diff.height<=foot.y||diff.x+diff.width<=foot.x,'Difficulty obscured by footer');
 await p.getByText("C'est parti",{exact:true}).first().click();
 await p.evaluate(()=>{__game.renderer.setAnimationLoop(null);__game._applySettings({quality:'low'},false)});
-assert.deepEqual(await p.evaluate(()=>[__game.local.hero,__game.local.weaponType]),[3,9]);
-for(const id of [9,7,8,10]){
+assert.deepEqual(await p.evaluate(()=>[__game.local.hero,__game.local.weaponType]),[3,12]);
+for(const id of [12,11,13,14]){
 console.log(await p.evaluate(id=>{
  const g=__game;
- if(id!==9)g.startSolo({weapon:id,mapIndex:id%3,hero:id%5});
+ if(id!==12)g.startSolo({weapon:id,mapIndex:id%3,hero:id%5});
  g.matchState='playing';
  for(let i=0;i<35;i++){
  g.qaInput={fireHeld:i<25};
@@ -37,7 +37,7 @@ await shot(p,tmpdir()+'/arme'+id+'.jpg');
 }
 const report=await p.evaluate(()=>{
  const g=__game;
- g.startSolo({weapon:7,mapIndex:0,hero:1});
+ g.startSolo({weapon:5,mapIndex:0,hero:1});
  g.matchState='playing';
  const c=g.local,b=c.body,origin=b.pos.clone().set(0,.55,27),up=b.up.clone();
  const tick=input=>g._simStep(1/120,{moveX:0,moveY:0,...input},true);
@@ -69,7 +69,7 @@ const report=await p.evaluate(()=>{
  c.hero=1;c.pressure=0;c.pressureT=.65;let full=0;
  while(c.pressure<1&&full<900){tick();full++;if(full===76&&c.pressure>0)throw Error('Early refill')}
  const autonomy={};
- for(const id of [7,8,9,10,0,1,2,5,6]){
+ for(const id of [10,0,1,2,5,11,12,13,14]){
    c.weaponType=id;c.pressure=1;c.pressureT=0;c.charge=0;c.fireCd=0;let n=0,shots=0;const shoot=g._shoot;
    g._shoot=function(...a){shots++;return shoot.apply(this,a)};
    while(c.pressure>=.2&&n<3000){tick({fireHeld:!(c.charge>=.999)});n++;g.projectiles.clear()}
@@ -79,35 +79,19 @@ const report=await p.evaluate(()=>{
  const badges=[],hud=g.ui.hud,had=hud.streak;hud.streak=(n,name)=>badges.push(n+name);
  c.streak=0;for(let i=0;i<9;i++)g._creditKill(c,foes[0]);
  const run=[...badges];c.alive=true;c.protectT=0;g._kill(c,null,-1);const afterKo=c.streak;g._creditKill(c,foes[0]);const trade=c.streak;
- hud.streak=had;c.respawnT=.001;tick();c.weaponType=7;for(const a of g.combatants.slice(1)){a.alive=false;a.respawnT=1e9;}
+ hud.streak=had;c.respawnT=.001;tick();c.weaponType=5;for(const a of g.combatants.slice(1)){a.alive=false;a.respawnT=1e9;}
  const pos=origin.clone().setY(.95);
  const aim=origin.clone().set(0,0,1);
- g._launch(c,7,pos.clone().setZ(g.arena.nav.H/2-5),aim.clone().multiplyScalar(43),0); // 5 m avant le mur du fond
- for(let i=0;i<17;i++)g.projectiles.update(1/120);
- const bounced=g.projectiles.list[0]?.vel.z<0;
- g.projectiles.clear();
  g._launch(c,10,pos,aim.clone().multiplyScalar(51),0);
  const burst=g.projectiles.list.length;
  g.projectiles.clear();
- for(let i=0;i<2;i++){
-   const a=foes[i];a.alive=true;a.health=100;a.protectT=0;
-   a.renderPos.copy(pos).addScaledVector(aim,2);a.renderPos.x=3*i;
-   a.body.pos.copy(a.renderPos);
- }
- g._launch(c,8,pos,aim.clone().multiplyScalar(39),0);
- for(let i=0;i<8;i++)g.projectiles.update(1/120);
- const chain=foes.slice(0,2).map(a=>a.health);
- g.projectiles.clear();
- foes[0].alive=false;foes[1].renderPos.set(2,.95,20);
- g._launch(c,9,pos,aim.clone().multiplyScalar(-39),1);
- g.projectiles.update(1/60);
- return {healed,ordinary,full:full/120,autonomy,run,afterKo,trade,damage,triple,reward,bounced,burst,chain,curved:g.projectiles.list[0].vel.x>0,errors:g.errors};
+ return {healed,ordinary,full:full/120,autonomy,run,afterKo,trade,damage,triple,reward,burst,errors:g.errors};
 });
 console.log(report);
 assert.ok(Math.abs(report.healed-.3)<.01&&Math.abs(report.ordinary-.15)<.01&&Math.abs(report.damage-16.4*.64)<.01&&report.triple&&report.reward>.44);
-assert.ok(report.bounced&&report.burst===3&&report.chain.every(h=>h<100)&&report.curved);
+assert.ok(report.burst===3);
 assert.ok(Math.abs(report.full-2.45)<.03,'recharge '+report.full);
-for(const [id,[s,shots]] of Object.entries(report.autonomy))assert.ok(s>=3.5&&s<=8.5&&shots>=5,'autonomie arme '+id+' '+s+' s');
+for(const [id,[s,shots]] of Object.entries(report.autonomy))assert.ok(s>=3.5&&(s<=8.5||id==='11'||id==='12')&&shots>=5, /* marteau et fronde : cadence lente imposée par leurs délais */'autonomie arme '+id+' '+s+' s');
 assert.deepEqual(report.run,['3Courant','5Déferlante','8Léviathan']);
 assert.deepEqual([report.afterKo,report.trade],[0,0]);
 assert.deepEqual(report.errors,[]);

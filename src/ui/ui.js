@@ -5,11 +5,13 @@
  * innerHTML ne reçoit que des gabarits statiques.
  */
 import './ui.css';
+import './preparation.css';
 import './hud.css';
 import { RULES } from '../game/pvp.js';
 import { UNLOCK_AT } from '../game/skins.js';
+import { TECHS } from '../game/moves.js';
 import { teamPalette } from './couleurs.js';
-import { clamp01, cleanName, el, icon, refs, tpl, uid, weaponArt, weaponIndex, weaponInfo } from './dom.js';
+import { arenaArt, clamp01, cleanName, el, heroArt, icon, refs, tpl, uid, weaponArt, weaponIndex, weaponInfo } from './dom.js';
 import { DIFF_LABELS, HeroPicker, TechPicker, OptionsForm, RULE_HINTS, WeaponPicker } from './choix.js';
 import { DEFAULT_KEYS, RESERVED_KEYS, cleanKeys } from '../core/input.js';
 
@@ -44,6 +46,7 @@ export class UI {
     this.heroPickers = [];
     this.techPickers = [];
     this.weaponPickers = [];
+    this.stages = {};
     this.keyLabels = { KeyW: 'W', KeyA: 'A', KeyS: 'S', KeyD: 'D', KeyE: 'E', KeyF: 'F', KeyC: 'C' };
     const mq = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
     this.reducedMotion = !!mq?.matches;
@@ -188,6 +191,7 @@ export class UI {
       s.inert = !on;
       if (on) { s.scrollTop = 0; const body = s.querySelector('.gp-body'); if (body) body.scrollTop = 0; }
     }
+    this._syncStage();
     if (name !== 'online' && name !== 'lobby') this._clearBusy();
     const ae = document.activeElement;
     const target = name === 'none' ? null : this.screens[name].querySelector('[data-autofocus]:not([disabled]):not([hidden])');
@@ -271,6 +275,7 @@ export class UI {
           const f = this.h.onSelectSkin;
           if (typeof f !== 'function' || !f(t, s)) return false;
           for (const q of this.weaponPickers) q.refresh();
+          this._syncStage();
           return true;
         },
       },
@@ -281,20 +286,64 @@ export class UI {
   }
 
   _pickTech(hero, variant) {
+    this.stage3d?.tech(TECHS[hero][variant].id);
     this.settings.techs = [0, 1, 2, 3, 4].map((h) => (h === hero ? variant : this.techOf(h)));
     this._syncLoadout();
     // sans gestionnaire dédié dans le jeu, le choix est tout de même enregistré avec les réglages
     if (!this._emit('onSelectMove', hero, variant)) this._emit('onSettings', { ...this.settings });
   }
 
+  /* ----------------------------- décor et poulpe en 3D ----------------------------- */
+
+  /** Décor de la préparation : l'arène choisie, et la place du poulpe. */
+  _stageEl(name) {
+    const s = this.stages[name] = tpl('<div class="gp-stage" aria-hidden="true"><i class="gp-stage__bg"></i><i class="gp-stage__bg"></i><img class="gp-stage__still" alt=""></div>');
+    return s;
+  }
+
+  _opts(name = this.screen) { return name === 'online' ? this.onlineOpts : this.soloOpts; }
+
+  /**
+   * Met la scène à jour. Le jeu fournit createStage(toile) → { set, tech, show } ; sans lui (banc de test,
+   * WebGL refusé), le portrait du poulpe prend la place du modèle.
+   */
+  _syncStage() {
+    const el3 = this.stages[this.screen];
+    if (!el3) { this.stage3d?.show(false); return; }
+    const map = (this.maps[this._opts().get().mapIndex] || this.maps[0]).id;
+    if (el3.dataset.map !== map) {
+      const [a, b] = el3.querySelectorAll('.gp-stage__bg');
+      const next = a.classList.contains('is-on') ? b : a;
+      next.style.backgroundImage = `url("${arenaArt(map)}")`;
+      a.classList.toggle('is-on', next === a);
+      b.classList.toggle('is-on', next === b);
+      el3.dataset.map = map;
+    }
+    if (this.stage3d === undefined) {
+      this.stage3d = null;
+      if (this.h.createStage) {
+        const canvas = el('canvas', 'gp-stage__3d');
+        el3.append(canvas);
+        try { this.stage3d = this.h.createStage(canvas, { still: this.reducedMotion }); this.stageCanvas = canvas; } catch (err) { canvas.remove(); console.warn('[UI] vestiaire 3D indisponible', err); }
+      }
+    }
+    el3.classList.toggle('is-3d', !!this.stage3d);
+    if (!this.stage3d) { el3.querySelector('.gp-stage__still').src = heroArt(this.hero); return; }
+    if (this.stageCanvas.parentNode !== el3) el3.append(this.stageCanvas);
+    this.stage3d.set({ hero: this.hero, weapon: this.weapon, skin: this.skinOf(this.weapon), map });
+    this.stage3d.show(true);
+  }
+
   _syncLoadout() {
     for (const p of this.heroPickers) p.set(this.hero);
     for (const p of this.techPickers) p.set(this.hero, this.techOf(this.hero));
+    this._syncStage();
   }
 
   _setWeapon(w) {
     this.weapon = weaponIndex(w);
     for (const p of this.weaponPickers) if (p.value !== this.weapon) p.set(this.weapon);
+    this._syncStage();
   }
 
   /* ----------------------------- chargement ----------------------------- */
@@ -367,14 +416,15 @@ export class UI {
     const s = this._screenEl('solo', 'Prépare ton poulpe');
     s.append(tpl(`<form class="gp-page gp-page--prep" data-ref="form" novalidate autocomplete="off">
   ${this._head('Prépare ton poulpe')}
+  <svg class="gp-dock" viewBox="0 0 1600 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 22C160 4 300 4 470 18S800 38 1010 20 1370 2 1600 20V40H0Z"/></svg>
   <div class="gp-body" data-ref="body"><div class="gp-party" data-ref="party">${this._nameField()}</div></div>
   <footer class="gp-foot" data-ref="foot"><button class="gp-btn gp-btn--sand gp-foot__alt" type="button" data-ref="range">Stand de tir</button><button type="submit" class="gp-btn gp-btn--go gp-btn--xl" data-autofocus>C'est parti</button></footer>
 </form>`));
     const r = this.soloR = refs(s);
     this.soloWeapon = this._weaponPicker();
-    this.soloOpts = new OptionsForm();
+    this.soloOpts = new OptionsForm({ onChange: () => this._syncStage() });
     r.party.append(this.soloOpts.root);
-    r.party.before(this._heroPicker(), this._techPicker(), this.soloWeapon.root);
+    r.party.before(this._stageEl('solo'), this._heroPicker(), this._techPicker(), this.soloWeapon.root);
     this._bindName(r.name);
     r.back.addEventListener('click', () => this.showScreen('title'));
     r.range.addEventListener('click', () => {
@@ -395,6 +445,7 @@ export class UI {
     const cid = uid('code');
     s.append(tpl(`<form class="gp-page gp-page--prep gp-page--online" data-ref="form" novalidate autocomplete="off">
   ${this._head('Multijoueur')}
+  <svg class="gp-dock" viewBox="0 0 1600 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 22C160 4 300 4 470 18S800 38 1010 20 1370 2 1600 20V40H0Z"/></svg>
   <div class="gp-body" data-ref="body"><div class="gp-party" data-ref="party">
     <p class="gp-status" data-ref="status" data-status="checking" role="status"><span data-ref="statusIc"></span><span data-ref="statusText"></span></p>
     ${this._nameField()}
@@ -408,9 +459,9 @@ export class UI {
 </form>`));
     const r = this.onlineR = refs(s);
     this.onlineWeapon = this._weaponPicker();
-    this.onlineOpts = new OptionsForm({ compact: true });
+    this.onlineOpts = new OptionsForm({ compact: true, onChange: () => this._syncStage() });
     r.createCard.append(this.onlineOpts.root);
-    r.party.before(this._heroPicker(), this._techPicker(), this.onlineWeapon.root);
+    r.party.before(this._stageEl('online'), this._heroPicker(), this._techPicker(), this.onlineWeapon.root);
     this._bindName(r.name);
     r.back.addEventListener('click', () => this.showScreen('title'));
     r.code.addEventListener('input', () => {
@@ -693,7 +744,7 @@ export class UI {
       ['Se déplacer', detected.join('') === 'WASD' ? ['Z', 'Q', 'S', 'D', null, 'W', 'A', 'S', 'D'] : detected],
       ['Regarder', ['Souris']], ['Tirer, et laisser ton eau au sol et aux murs', ['Clic gauche']],
       ['Surf sur ton eau, maintenu', { action: 'surf' }], ['Plongée dans ton eau, maintenue', { action: 'dive' }],
-      ['Sauter ; grimper à un mur mouillé, maintenu', { action: 'jump' }], ['Balancier, maintenu', ['Clic droit']],
+      ['Sauter ; grimper à un mur mouillé, maintenu', { action: 'jump' }], ['Balancier, maintenu', ['Clic droit']], ['Lunette de l’Espadon, maintenue (le balancier passe sur A)', ['Clic droit']],
       ['Technique du poulpe', { action: 'tech' }], ['Signaler une position', { action: 'ping' }], ['Scores, maintenu', ['Tab']], ['Pause', ['Échap']],
     ]));
     const foot = tpl('<div class="gp-remap"><p role="status">Clique sur une touche en couleur pour la changer.</p><button type="button" class="gp-btn gp-btn--sand">Touches d’origine</button></div>');

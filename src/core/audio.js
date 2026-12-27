@@ -1093,18 +1093,16 @@ const TIRS = {
   dauphins: { gain: 1.35, clic: [4300, 0.22], grave: [310, 120, 0.075, 0.36], souffle: [1900, 620, 1.4, 0.08, 0.4], humide: [0.034, 2100, 1100, 0.06, 0.26] },
   manta: { gain: 0.98, clic: [3000, 0.24], grave: [170, 58, 0.17, 0.46], souffle: [3000, 420, 0.8, 0.24, 0.42], humide: [0.05, 1100, 480, 0.12, 0.3], bulles: 4 },
   espadon: { gain: 0.84, clic: [6200, 0.34], grave: [150, 44, 0.24, 0.5], souffle: [4600, 1300, 3.2, 0.3, 0.42], humide: [0.06, 1800, 600, 0.1, 0.2] },
-  homard: { gain: 0.66, clic: [2200, 0.26], grave: [120, 36, 0.32, 0.62], souffle: [900, 180, 0.8, 0.3, 0.46], humide: [0.07, 760, 330, 0.16, 0.34], bulles: 3 },
-  resonance: { gain: 1.12, clic: [4800, 0.2], grave: [200, 74, 0.12, 0.36], souffle: [2200, 760, 2.4, 0.11, 0.3], humide: [0.03, 1300, 900, 0.08, 0.2] },
-  anguille: { gain: 1.41, clic: [5600, 0.24], grave: [190, 82, 0.09, 0.34], souffle: [3300, 1500, 2, 0.12, 0.3], humide: [0.028, 2500, 1200, 0.07, 0.24] },
-  eclipse: { gain: 0.56, clic: [2600, 0.2], grave: [130, 52, 0.28, 0.44], souffle: [700, 2100, 2.6, 0.28, 0.32], humide: [0.05, 950, 1500, 0.12, 0.2] },
+  marteau: { gain: 0.9, clic: [1100, 0.2], grave: [150, 40, 0.2, 0.7], souffle: [500, 1400, 0.8, 0.14, 0.3], humide: [0.05, 760, 320, 0.1, 0.3], bulles: 1 },
+  huitre: { gain: 1, clic: [3200, 0.34], grave: [240, 96, 0.07, 0.3], souffle: [2600, 1100, 2.2, 0.14, 0.26], humide: [0.02, 1900, 1200, 0.05, 0.1] },
+  meduse: { gain: 0.85, clic: [1300, 0.18], grave: [170, 60, 0.24, 0.5], souffle: [420, 1300, 1.1, 0.26, 0.42], humide: [0.09, 620, 1300, 0.2, 0.42], bulles: 6 },
+  nautile: { gain: 0.8, clic: [1400, 0.16], grave: [130, 44, 0.26, 0.54], souffle: [480, 1600, 0.8, 0.32, 0.5], humide: [0.1, 700, 300, 0.24, 0.44], bulles: 6 },
   hippocampe: { gain: 1.84, clic: [3800, 0.2], grave: [340, 150, 0.06, 0.32], souffle: [1700, 800, 2.2, 0.06, 0.3], humide: [0.02, 1200, 2200, 0.055, 0.3] },
 };
 // Signature propre à quelques armes, par-dessus les couches communes.
 const TIRS_PLUS = {
+  huitre: (e, v, t, p, c) => e._tone(v, t, { f: (430 + 330 * c) * p, f1: 180 * p, dur: 0.2, peak: 0.2, attack: 0.002, vib: 40, vibRate: 46 }), // les brins claquent
   espadon: (e, v, t, p, c) => e._tone(v, t + 0.015, { f: (1900 + 900 * c) * p, f1: 700 * p, dur: 0.2 + 0.2 * c, peak: 0.05 + 0.05 * c, attack: 0.01 }),
-  resonance: (e, v, t, p) => { e._tone(v, t, { f: 660 * p, dur: 0.24, peak: 0.12, attack: 0.004 }); e._tone(v, t, { f: 668 * p, dur: 0.24, peak: 0.1, attack: 0.004 }); },
-  anguille: (e, v, t, p) => e._noise(v, t, { type: 'bandpass', f: 3900 * p, f1: 2200 * p, q: 3, dur: 0.13, peak: 0.24, am: 95, am1: 48 }),
-  eclipse: (e, v, t, p) => e._tone(v, t, { f: 210 * p, f1: 330 * p, dur: 0.34, peak: 0.16, attack: 0.03, release: 0.14, vib: 16, vibRate: 13 }),
 };
 
 // Techniques E : [souffle Hz début, milieu, fin, durée, niveau, note début, note fin, coups].
@@ -1221,7 +1219,7 @@ const SFX = {
     wet: 0.08, vary: true, gap: 0.018, gain: L.gain,
     fn(e, v, t, p, o) {
       const c = clamp01(o.charge ?? 1);
-      e._shot(v, t, name === 'espadon' || name === 'eclipse' ? p * (1.14 - 0.14 * c) : p, L);
+      e._shot(v, t, name === 'espadon' || name === 'huitre' || name === 'marteau' ? p * (1.14 - 0.14 * c) : p, L);
       TIRS_PLUS[name]?.(e, v, t, p, c);
     },
   }])),
@@ -1236,22 +1234,14 @@ const SFX = {
       if (Math.random() < 0.4) e._bubble(v, t + 0.05, rnd(400, 700) * k, 0.05);
     },
   },
-  ricochet: { // Résonance : la goutte rebondit, note qui remonte
-    wet: 0.2, vary: true, gap: 0.03, prio: 1,
+  electrise: { // la méduse claque sur sa cible
+    wet: 0.08, vary: true, gap: 0.12, prio: 2,
     fn(e, v, t, p) {
-      e._tone(v, t, { f: 520 * p, f1: 1180 * p, dur: 0.13, peak: 0.24, attack: 0.003 });
-      e._tone(v, t + 0.02, { f: 1320 * p, dur: 0.22, peak: 0.06, attack: 0.004 });
-      e._noise(v, t, { f: 1500 * p, f1: 500 * p, dur: 0.05, peak: 0.18, attack: 0.002 });
+      e._noise(v, t, { type: 'bandpass', f: 4200 * p, f1: 1800 * p, q: 2.4, dur: 0.5, peak: 0.3, attack: 0.002, am: 90, am1: 34 });
+      e._tone(v, t, { f: 210 * p, f1: 120 * p, dur: 0.42, peak: 0.14, attack: 0.004, vib: 60, vibRate: 58 });
     },
   },
-  filament: { // Anguille : grésillement d'eau vers la seconde cible
-    wet: 0.12, vary: true, gap: 0.05, prio: 1,
-    fn(e, v, t, p) {
-      e._noise(v, t, { type: 'bandpass', f: 4200 * p, f1: 1600 * p, q: 2.4, dur: 0.2, peak: 0.34, am: 120, am1: 40 });
-      e._tone(v, t, { f: 1500 * p, f1: 420 * p, dur: 0.12, peak: 0.12, vib: 120, vibRate: 55 });
-    },
-  },
-  explosion: { // capsule du Homard : coup sourd puis gerbe d'eau et bulles
+  explosion: { // coup sourd puis gerbe d'eau et bulles
     wet: 0.22, vary: true, gap: 0.03, prio: 2,
     fn(e, v, t, p, o) {
       const i = clamp01(o.intensity ?? 0.7);

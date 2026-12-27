@@ -2,7 +2,7 @@
 // Mesure aussi la place prise à l'écran : l'arme doit rester sous 58 % de la hauteur (0 = haut) et hors du viseur.
 import {chromium} from 'playwright-core';
 import fs from 'node:fs';
-const out=process.argv[2]||'qa/runs/revue/armes',types=(process.argv[3]||'5,0,1,2,6,8,10,7,9').split(',').map(Number);
+const out=process.argv[2]||'qa/runs/revue/armes',types=(process.argv[3]||'5,0,10,1,2,11,12,13,14').split(',').map(Number);
 const scenes=(process.argv[4]||'repos').split(','),skin=+(process.argv[5]||0);
 fs.mkdirSync(out,{recursive:true});
 const b=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--ignore-gpu-blocklist']});
@@ -19,7 +19,7 @@ for(const w of types){
   const r=await p.evaluate(([w,scenes,skin])=>{
     const g=__game,vm=g.viewmodel,el=g.renderer.domElement,H=['#ff7418','#4df8b7','#396aff','#bb9cff','#ff699b'];
     g.skins.chosen[w]=skin;localStorage.setItem('gravipoulpe.skins.v1',JSON.stringify(g.skins));
-    vm.setPilot(H[[5,1,8,7,6,0,2,10,9].indexOf(w)%5]);vm.setSkin(w);vm.setWeapon(w);vm.charge=0;
+    vm.setPilot(H[[5,1,0,2,10,13,14,11,12].indexOf(w)%5]);vm.setSkin(w);vm.setWeapon(w);vm.charge=0;
     const base={speed:0,grounded:true,pressure:.8};
     const pas=(n,s={},dt=1/60)=>{for(let i=0;i<n;i++)vm.update(dt,{...base,...s})};
     const cap=()=>{g.post.render(.016);return el.toDataURL('image/jpeg',.9)};

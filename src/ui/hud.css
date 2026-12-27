@@ -58,7 +58,9 @@
 .gp-mode__sub[data-zone=en] { background: var(--en); color: var(--en-ink); }
 .gp-mode__sub[data-zone=both] { background: var(--navy); color: var(--cream); }
 
-.gp-tl { left: var(--edge); top: 1.5rem; display: flex; flex-direction: column; align-items: flex-start; gap: .375rem; }
+/* plan du terrain : 48 x 58 m */
+.gp-map { left: var(--edge); top: 1.5rem; width: 11.5rem; height: 13.9rem; border-radius: 1.125rem; background: rgb(12 23 64 / .72); box-shadow: 0 0 0 .1875rem var(--cream); }
+.gp-tl { left: calc(var(--edge) + 12.25rem); top: 1.5rem; display: flex; flex-direction: column; align-items: flex-start; gap: .375rem; }
 .gp-fps, .gp-onl { display: none; }
 .has-fps .gp-fps, .is-online .gp-onl { display: block; }
 
@@ -108,13 +110,29 @@
 .gp-dmg__arc path { stroke: var(--ink); stroke-width: 10; }
 .gp-dmg__arc path + path { stroke: var(--orange); stroke-width: 6; }
 .gp-nums b { position: absolute; left: 2.125rem; top: -2.5rem; padding: 1px .5rem; border-radius: .5625rem; background: var(--navy); color: var(--cream); font-size: 1.125rem; font-weight: 700; opacity: 0; }
-.gp-aim, .gp-confirm { left: -10rem; width: 20rem; display: flex; justify-content: center; }
+.gp-aim { left: -10rem; width: 20rem; display: flex; justify-content: center; }
 .gp-aim { bottom: 3.875rem; }
 .gp-aim span { padding: 2px .625rem; border-radius: .625rem; background: var(--cream); font-size: .9375rem; opacity: 0; }
 .gp-aim span.is-on { opacity: 1; }
-.gp-confirm { top: 3.25rem; }
-.gp-confirm span { display: flex; align-items: center; gap: .5rem; padding: .25rem .875rem; border-radius: .75rem; background: var(--cream); font-size: 1.125rem; font-weight: 700; white-space: nowrap; opacity: 0; }
-.gp-confirm span::before { content: ''; width: .875rem; height: .875rem; border-radius: .4375rem .4375rem .25rem .25rem; background: var(--c); }
+/* éliminations réussies : cartes empilées, la dernière en haut de la pile */
+.gp-line--kills { bottom: 8rem; }
+.gp-kills { display: flex; flex-direction: column; align-items: center; gap: .375rem; }
+.gp-kill { display: flex; align-items: center; gap: .625rem; height: 2.75rem; padding: 0 .25rem 0 .75rem; border-radius: 1.375rem .5rem 1.375rem 1.375rem; background: var(--navy); color: var(--cream); font-size: 1.25rem; font-weight: 700; white-space: nowrap; box-shadow: 0 .1875rem 0 var(--c); }
+.gp-kill__w { height: 1.75rem; width: 3rem; object-fit: contain; }
+.gp-kill__n { position: relative; }
+.gp-kill__n::after { content: ''; position: absolute; left: -.25rem; right: -.25rem; top: 54%; height: .1875rem; border-radius: .125rem; background: var(--c); transform: rotate(-3deg); }
+.gp-kill__face { width: 2.25rem; height: 2.25rem; border-radius: 1.125rem .375rem 1.125rem 1.125rem; background: var(--c); overflow: hidden; }
+.gp-kill__face img { display: block; width: 100%; height: 100%; object-fit: cover; transform: rotate(180deg); }
+
+/* lunette de l'Espadon */
+.gp-scope { inset: 0; visibility: hidden; }
+.is-scoped .gp-scope { visibility: visible; }
+.gp-scope svg { display: block; width: 100%; height: 100%; }
+.gp-scope__noir { fill: #0C1740; }
+.gp-scope :is(circle, .gp-scope__mire) { fill: none; vector-effect: non-scaling-stroke; }
+.gp-scope__bague { stroke: #2C52C9; stroke-width: .75rem; } .gp-scope__filet { stroke: var(--water); stroke-width: .125rem; }
+.gp-scope__mire { stroke: #0C1740; stroke-width: .125rem; } .gp-scope .gp-scope__point { fill: var(--orange); }
+.is-scoped .gp-xh { visibility: hidden; }
 
 /* vie */
 .gp-vitals { left: var(--edge); bottom: 1.5rem; display: flex; align-items: flex-end; gap: .75rem; }
@@ -219,7 +237,8 @@
   .gp-squad { gap: .1875rem; }
   .gp-mate { border-radius: .4375rem .4375rem .25rem .25rem; }
   .gp-mode { min-width: 6rem; padding: 0 .25rem; }
-  .gp-tl { top: .625rem; }
+  .gp-map { top: .75rem; width: 7.75rem; height: 9.375rem; border-radius: .875rem; box-shadow: 0 0 0 .125rem var(--cream); }
+  .gp-tl { left: calc(var(--edge) + 8.25rem); top: .625rem; }
   .gp-kf { top: 4.375rem; font-size: .875rem; }
   .gp-kf__row { height: 1.875rem; padding: 0 .5625rem; gap: .375rem; border-radius: .625rem; }
   .gp-kf__w { width: 2.125rem; height: 1.375rem; }
@@ -281,13 +300,15 @@
 .is-touch .gp-tank { right: .625rem; }
 .is-touch .gp-vitals { align-items: flex-start; gap: .375rem; }
 .is-touch .gp-protect { top: calc(100% + .375rem); bottom: auto; }
-.is-touch .gp-kf { left: .625rem; right: auto; top: 9.875rem; align-items: flex-start; }
+.is-touch .gp-kf { left: 7rem; right: auto; top: 7.625rem; align-items: flex-start; }
 .is-touch .gp-protect ~ * { margin: 0; }
-.is-touch .gp-tl { flex-direction: row; top: auto; bottom: .875rem; }
+.is-touch .gp-map { top: 7.625rem; width: 5.75rem; height: 6.95rem; }
+.is-touch .gp-tl { left: var(--edge); flex-direction: row; top: auto; bottom: .875rem; }
 .is-touch .gp-line--toast { top: calc(50% + 6.25rem); }
 .is-touch .is-dead .gp-touch > :not(.gp-tb--pause) { visibility: hidden; }
 @media (max-height: 519px) {
-  .is-touch .gp-kf { top: 8.375rem; }
+  .is-touch .gp-map { top: 7.25rem; width: 4.75rem; height: 5.75rem; }
+  .is-touch .gp-kf { left: 6rem; top: 7.25rem; }
   .is-touch .gp-kf__row:nth-child(n + 3) { display: none; }
 }
 @media (max-width: 599px) {
@@ -298,6 +319,8 @@
   .is-touch .gp-mode { grid-area: 2 / 1 / 3 / 3; display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 1.375rem; }
   .is-touch .gp-mode__sub { margin: 0; }
   .is-touch :is(.gp-vitals, .gp-tank) { top: 6rem; }
+  .is-touch .gp-map { top: 9.5rem; }
+  .is-touch .gp-kf { top: 9.5rem; }
   .is-touch .gp-kf { top: 11.5rem; }
   .is-touch .gp-kf__row:nth-child(n + 3) { display: none; }
   .is-touch .gp-line--big { top: 11.875rem; }

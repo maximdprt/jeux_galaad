@@ -1,3 +1,4 @@
+import { FINITIONS } from './poissons.js';
 import * as THREE from 'three';
 
 /*
@@ -14,9 +15,11 @@ export const FAMILIES = [
   { id: 'dauphins', name: 'Dauphins', type: 0, skins: ['Lagon', 'Perle rose', 'Abysse doré'] },
   { id: 'manta', name: 'Manta', type: 1, skins: ['Nuit étoilée', 'Améthyste', 'Corail'] },
   { id: 'espadon', name: 'Espadon', type: 2, skins: ['Voilier', 'Impérial', 'Spectre'] },
-  { id: 'homard', name: 'Homard', type: 6, skins: ['Braise', 'Saphir', 'Nacre'] },
-  { id: 'anguille', name: 'Anguille', type: 8, skins: ['Foudre', 'Jumelles', 'Néon'] },
   { id: 'hippocampe', name: 'Hippocampe', type: 10, skins: ['Rubis', 'Dragon perle', 'Jade'] },
+  { id: 'marteau', name: 'Marteau', type: 11, skins: FINITIONS[11] },
+  { id: 'huitre', name: 'Huître', type: 12, skins: FINITIONS[12] },
+  { id: 'meduse', name: 'Méduse', type: 13, skins: FINITIONS[13] },
+  { id: 'nautile', name: 'Nautile', type: 14, skins: FINITIONS[14] },
 ];
 export const FAMILY_BY_TYPE = Object.fromEntries(FAMILIES.map((f) => [f.type, f]));
 export const SKIN_LETTERS = ['A', 'B', 'C'];

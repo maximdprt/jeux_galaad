@@ -34,7 +34,7 @@ try {
   const a=await client();
   const b=await client();
   await b.evaluate(()=>{__game.skins.chosen[10]=2});
-  const code=await a.evaluate(async()=>{await __game._createRoom({name:'Corail',rule:1,mapIndex:1,weapon:8,hero:2});return __game.net.code});
+  const code=await a.evaluate(async()=>{await __game._createRoom({name:'Corail',rule:1,mapIndex:1,weapon:13,hero:2});return __game.net.code});
   await b.evaluate(code=>__game._joinRoom({name:'Lagune',code,weapon:10,hero:4}),code);
   await a.waitForFunction(()=>__game.net.players.length===2);
   const host=await a.evaluate(()=>__game.net.isHost)?a:b;

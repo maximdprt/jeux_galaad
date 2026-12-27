@@ -68,8 +68,6 @@ export class Body {
     this.surf = this.dive = this.climb = false;
     this.surfT = this.diveT = 0;
     this.climbLock = 0;
-    this.ride = null; // Vague collective
-    this.rideLock = 0;
     this.eyeOff = 0; // décalage de l'œil, lissé pendant la plongée et les ventouses
     this.radius = TUNE.radius;
   }
@@ -176,8 +174,7 @@ export class Body {
     else this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
 
     this._climb(input, arena, wishLen, dt);
-    if (this.ride) this._ride(input, dt);
-    const held = this.climb || !!this.ride; // un geste impose déjà toute la vitesse
+    const held = this.climb; // un geste impose déjà toute la vitesse
     if (!mover.ownsXZ && !held) {
       if (this.grounded && g.state !== 'attached') {
         const dx = _wish.x * cap * wishLen - vel.x, dz = _wish.z * cap * wishLen - vel.z;
@@ -216,7 +213,7 @@ export class Body {
     this._grapple(input, arena, wishLen, dt);
 
     // au sol, une fraction de gravité garde le contact
-    if (!mover.ownsY && !this.climb && !this.ride) vel.addScaledVector(grav.acc, (this.grounded ? .25 : 1) * dt);
+    if (!mover.ownsY && !this.climb) vel.addScaledVector(grav.acc, (this.grounded ? .25 : 1) * dt);
     if (g.state === 'attached') this._swing(dt);
     if (vel.y < -TUNE.maxFallSpeed) vel.y = -TUNE.maxFallSpeed;
 
@@ -296,7 +293,7 @@ export class Body {
     const near = this.grounded || this.airT < .12;
     this.under = wet && near ? wet.at(pos.x, pos.y - this.radius + .05, pos.z) : 0;
     const ally = team > 0 && this.under === team, enemy = this.under > 0 && !ally;
-    const free = !this.mover.active && !this.climb && !this.ride && this.grapple.state !== 'attached';
+    const free = !this.mover.active && !this.climb && this.grapple.state !== 'attached';
 
     // plongée : C l'emporte sur Maj ; tirer fait émerger d'abord
     const want = !!input.diveHeld && !input.fireHeld;
@@ -308,24 +305,12 @@ export class Body {
 
     this.surfT = !input.surfHeld || enemy || this.dive ? 0 : this.grounded ? (ally ? .25 : Math.max(0, this.surfT - dt)) : this.surfT;
     const was = this.surf;
-    this.surf = this.grounded && this.surfT > 0 && !this.ride;
+    this.surf = this.grounded && this.surfT > 0;
     if (this.surf && !was) this.events.push({ type: 'surf' });
     this.pace = this.dive ? (ally ? TUNE.diveBoost : .55) : this.surf ? TUNE.surfBoost : enemy && this.grounded ? TUNE.enemyWater : 1;
 
     const off = this.dive ? -.12 : this.mover.state.id === 'ventouses' ? -.42 : 0;
     this.eyeOff += (off - this.eyeOff) * damp(this.dive ? 12 : 14, dt);
-
-    // la crête d'une vague alliée passe à portée : Maj pour monter
-    this.rideLock = Math.max(0, this.rideLock - dt);
-    if (!this.ride && input.surfHeld && !this.dive && this.rideLock <= 0 && !this.mover.ownsXZ && arena.waves) for (const w of arena.waves) {
-      if (w.dead || w.team !== team || Math.hypot(w.pos.x - pos.x, w.pos.z - pos.z) > 2 || Math.abs(w.pos.y - pos.y) > 2) continue;
-      this.ride = w;
-      this.seat = w.riders++;
-      this.surf = false;
-      this.releaseGrapple();
-      this.events.push({ type: 'board' });
-      break;
-    }
   }
 
   /** Change de gabarit. Sous un obstacle bas, on reste au ras du sol jusqu'au premier dégagement. */
@@ -348,7 +333,7 @@ export class Body {
     this.climb = false;
     const { wet } = arena;
     if (was && !input.jumpHeld) this.vel.y = Math.min(this.vel.y, 1); // relâcher décroche tout de suite
-    if (!wet || !input.jumpHeld || this.climbLock > 0 || this.dive || this.ride || this.mover.active || this.grapple.state === 'attached' || !this.team) return;
+    if (!wet || !input.jumpHeld || this.climbLock > 0 || this.dive || this.mover.active || this.grapple.state === 'attached' || !this.team) return;
     if (was) _to.copy(this.wallN).negate(); else _to.copy(wishLen > .1 ? _wish : _fwd);
     const { pos, vel } = this, hit = arena.raycast(pos, _to, TUNE.radius + (was ? .6 : .4));
     if (!hit || Math.abs(hit.normal.y) > .4) {
@@ -377,36 +362,11 @@ export class Body {
     if (!was) this.events.push({ type: 'climb' });
   }
 
-  /** Porté par une Vague collective : Espace pour la quitter avec son élan. */
-  _ride(input, dt) {
-    const w = this.ride, { vel, pos } = this;
-    if (w.dead || input.jumpPressed || this.mover.ownsXZ) {
-      this.ride = null;
-      this.rideLock = 1.4;
-      vel.copy(w.dir).multiplyScalar(w.speed);
-      if (input.jumpPressed && !w.dead) {
-        vel.y = TUNE.jumpSpeed;
-        this.leaveGround();
-        this.jumpBuffer = 0;
-        this.airUsed = this.extraUsed = false;
-        this.events.push({ type: 'jump' });
-      }
-      return;
-    }
-    // places de part et d'autre du pilote
-    const side = (this.seat % 2 ? 1 : -1) * Math.ceil(this.seat / 2) * .95;
-    _to.set(w.pos.x - w.dir.z * side, w.pos.y + 1.15, w.pos.z + w.dir.x * side).sub(pos);
-    vel.copy(_to).multiplyScalar(1 / Math.max(dt, .06));
-    const cap = w.speed + 7;
-    if (vel.length() > cap) vel.setLength(cap);
-    this.grounded = false;
-  }
-
   /* --------------------------------------------------------- balancier */
 
   _grapple(input, arena, wishLen, dt) {
     const g = this.grapple, vel = this.vel;
-    if (input.grapplePressed && g.state === 'idle' && !this.mover.ownsXZ && !this.dive && !this.ride && !this.climb) this.tryGrapple(arena, input.eye, input.look);
+    if (input.grapplePressed && g.state === 'idle' && !this.mover.ownsXZ && !this.dive && !this.climb) this.tryGrapple(arena, input.eye, input.look);
     if (g.state === 'shoot' || g.state === 'attached') {
       if (g.anchor) g.point.copy(g.anchor.pos);
       if (!input.grappleHeld) this.releaseGrapple();
@@ -459,7 +419,6 @@ export class Body {
     this.vel.add(v);
     this.climb = false;
     this.climbLock = .3;
-    if (this.ride) { this.ride = null; this.rideLock = 1.4; }
     if (v.y > 1) this.grounded = false;
   }
 }

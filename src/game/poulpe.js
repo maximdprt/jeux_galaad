@@ -6,6 +6,7 @@
 import * as T from 'three';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {assets} from './fleet.js';
+import {gesteMarteau} from './poissons.js';
 import {clamp, damp, lerp, smoothstep} from '../util/math.js';
 
 const NAMES = ['Volt', 'Perle', 'Atlas', 'Nimbus', 'Raja'];
@@ -17,6 +18,9 @@ const TIP = [.24, .26, .28, .24]; // longueur du dernier os, absente du fichier
 const TIP_WRAP = 1.25; // la pointe s'allonge pour faire le tour de la poignée
 const TAU = Math.PI * 2;
 export const HOLD_SCALE = 1.1;
+// Taille de chaque arme dans les bras, par rapport à son modèle : deux petits dauphins, une grosse raie à pompe,
+// un espadon plus long que le poulpe, un marteau plus haut que lui.
+export const TAILLE = {0: .82, 5: 1.15, 10: 1.12, 1: 1.42, 2: 1.5, 11: 2.6, 12: 2.1, 13: 1.5, 14: 1.5};
 
 /* ------------------------------------------------------------ réglages */
 
@@ -31,11 +35,13 @@ const FRONT_ANGLE = .36;
 // Tenue par arme : position de l'arme, recul (m).
 const HOLD = {
   0: {x: .473, y: -.12, z: -.50, kick: .032},
-  1: {x: .37, y: -.09, z: -.52, kick: .05},
-  2: {x: .36, y: -.07, z: -.46, kick: .055},
+  1: {x: .47, y: -.08, z: -.50, kick: .07},
+  2: {x: .45, y: -.05, z: -.46, kick: .07},
   5: {x: .36, y: -.09, z: -.52, kick: .024},
-  6: {x: .38, y: -.09, z: -.50, kick: .055},
-  8: {x: .36, y: -.09, z: -.52, kick: .028},
+  11: {x: .56, y: -.1, z: -.4, kick: .001},
+  12: {x: .38, y: .16, z: -.66, kick: .03},
+  13: {x: .39, y: -.09, z: -.50, kick: .06},
+  14: {x: .36, y: -.09, z: -.50, kick: .04},
   10: {x: .37, y: -.09, z: -.50, kick: .03},
 };
 const HOLD_DEFAULT = {x: .37, y: -.07, z: -.46, kick: .04};
@@ -47,8 +53,6 @@ const FRONT = {
   1: {p: [0, -.02, -.27], axis: [0, 0, 1], r: .075},
   2: {p: [0, -.055, -.19], axis: [0, 0, 1], r: .05},
   5: {p: [0, -.125, -.25], axis: [0, 1, -.1], r: .045},
-  6: {p: [0, .02, -.24], axis: [0, 0, 1], r: .08},
-  8: {p: [0, .02, -.27], axis: [0, 0, 1], r: .08},
   10: {p: [0, -.01, -.24], axis: [0, 0, 1], r: .07},
 };
 const FRONT_DEFAULT = {p: [0, -.02, -.24], axis: [0, 0, 1], r: .06};
@@ -59,9 +63,10 @@ const FRONT_DEFAULT = {p: [0, -.02, -.24], axis: [0, 0, 1], r: .06};
  * stretch étirement vertical du corps       lift   hauteur ajoutée (m)
  * ball    bras repliés     open  parachute  trail  bras traînés derrière
  * reach   bras lancés devant   down  bras joints dessous   haut  bras lancés vers le haut
- * mur     course sur la paroi du côté side */
-const KEYS = ['lean', 'bank', 'avance', 'spin', 'stretch', 'lift', 'ball', 'open', 'trail', 'reach', 'down', 'haut', 'mur', 'swirl'];
-const [LEAN, BANK, AVANCE, SPIN, STRETCH, LIFT, BALL, OPEN, TRAIL, REACH, DOWN, HAUT, MUR, SWIRL] = KEYS.map((_, i) => i);
+ * mur     course sur la paroi du côté side
+ * paroi   ventre plaqué au mur, six bras en étoile qui grimpent ventouse après ventouse */
+const KEYS = ['lean', 'bank', 'avance', 'spin', 'stretch', 'lift', 'ball', 'open', 'trail', 'reach', 'down', 'haut', 'mur', 'swirl', 'paroi'];
+const [LEAN, BANK, AVANCE, SPIN, STRETCH, LIFT, BALL, OPEN, TRAIL, REACH, DOWN, HAUT, MUR, SWIRL, PAROI] = KEYS.map((_, i) => i);
 const NK = KEYS.length;
 const NEUTRAL = new Float32Array(NK);
 NEUTRAL[STRETCH] = 1;
@@ -79,7 +84,7 @@ const POSES = {
   tornade: track([0, {stretch: .74, ball: .4}], [.14, {stretch: .8, open: .8, swirl: .5}], [.5, {stretch: .92, open: 1, swirl: 5, lift: .08}], [.86, {stretch: .96, open: 1, swirl: 9, lift: .04}], [1, {open: .2, swirl: 10}]),
   vague: track([0, {stretch: .74, lean: -.2}], [.4, {stretch: 1.2, haut: .8, lean: .2}], [1, {stretch: .96, reach: .8, lean: .3}]),
   tunnel: track([0, {stretch: .8}], [.35, {stretch: .5, lift: -.25, lean: .5, down: .6}], [1, {stretch: .3, lift: -.55, down: 1}]),
-  meteore: track([0, {ball: .8, stretch: .85, lift: .1}], [.12, {haut: 1, stretch: 1.28}], [1, {haut: 1, stretch: 1.34}]),
+  meteore: track([0, {ball: .8, stretch: .85, lift: .1}], [.05, {ball: 1, stretch: .84, spin: .1, lift: .12}], [.22, {ball: 1, stretch: .84, spin: .96, lift: .1}], [.27, {spin: 1, haut: 1, stretch: 1.28}], [1, {spin: 1, haut: 1, stretch: 1.34}]),
   'meteore:1': track([0, {stretch: .56, open: 1, lift: -.12}], [.5, {stretch: .66, open: .9}], [1, {stretch: .95, open: .3}]),
   rebond: track([0, {stretch: .9, open: .4}], [.26, {stretch: 1.08, open: .8, lift: .5}], [.5, {stretch: .56, open: 1, lift: .06}], [.74, {stretch: 1.05, open: .8, lift: .4}], [1, {}]),
   propulsion: track([0, {stretch: .9, ball: .3}], [.08, {lean: .55, trail: 1, stretch: 1.12}], [1, {lean: .55, trail: 1, stretch: 1.12}]),
@@ -87,10 +92,16 @@ const POSES = {
   // Gestes communs, tenus aussi longtemps que la touche.
   surf: track([0, {lean: .42, trail: .85, stretch: .92, lift: -.03}], [1, {lean: .42, trail: .85, stretch: .92, lift: -.03}]),
   dive: track([0, {stretch: .6, lift: -.2, ball: 1}], [1, {stretch: .6, lift: -.2, ball: 1}]),
-  climb: track([0, {haut: 1, stretch: 1.1, mur: .3}], [1, {haut: 1, stretch: 1.1, mur: .3}]),
+  climb: track([0, {paroi: 1, stretch: .84}], [1, {paroi: 1, stretch: .84}]),
+  // Mouvements proposés dans l'atelier (atelier-vfx.html).
+  roulade: track([0, {stretch: .8, ball: .6}], [.15, {ball: 1, stretch: .78, spin: .12, lift: -.1}], [.85, {ball: 1, stretch: .78, spin: .95, lift: -.1}], [1, {spin: 1, stretch: .9}]),
+  salto: track([0, {stretch: .7}], [.18, {stretch: 1.25, trail: .6}], [.4, {ball: 1, spin: .25}], [.85, {ball: 1, spin: 1}], [1, {spin: 1, open: .8}]),
+  ruee: track([0, {stretch: .7, lean: -.3}], [.2, {lean: 1.1, trail: 1, stretch: 1.25}], [1, {lean: 1, trail: 1, stretch: 1.1}]),
+  charge: track([0, {stretch: .95}], [1, {stretch: .52, ball: .7, lift: -.12}]),
+  incante: track([0, {stretch: .8}], [.35, {haut: .9, stretch: 1.18}], [1, {haut: .6, stretch: 1.04}]),
 };
 const KO_POSE = track([0, {}], [.17, {open: .7, stretch: 1.16, lift: .06}], [.375, {ball: .8, stretch: .82}], [.6, {ball: 1, stretch: .72}], [.667, {ball: 1, stretch: 1.12}], [1, {ball: 1}]);
-export const KO_BURST = .32, KO_END = .48;
+export const KO_BURST = .1, KO_END = .34; // le choc, puis tout éclate : pas d'attente entre le coup et l'encre
 const SPAWN_TIME = .34;
 
 /* ------------------------------------------------------------ outils sans allocation */
@@ -102,11 +113,13 @@ const P = [V(), V(), V(), V()], D = [V(), V(), V(), V(), V()], N = [V(), V(), V(
 const _m = new T.Matrix4(), _m2 = new T.Matrix4();
 const _q = new T.Quaternion(), _q2 = new T.Quaternion(), _tilt = new T.Quaternion(), _spin = new T.Quaternion(), _turn = new T.Quaternion(), _inv = new T.Quaternion();
 const Q = [0, 1, 2, 3, 4].map(() => new T.Quaternion());
+const _e = new T.Euler();
 const IDENTITY = new T.Quaternion(), HALF_TURN = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), Math.PI);
 const X_AXIS = new T.Vector3(1, 0, 0), UP = new T.Vector3(0, 1, 0);
 const _want = new Float32Array(NK);
 
 const frac = v => v - Math.floor(v);
+const dir_x = o => -o.dir.z, dir_z = o => o.dir.x; // axe horizontal du mur, repère corps
 
 /** Base orthonormée (direction, normale projetée) sous forme de quaternion. */
 function frame(out, dir, normal) {
@@ -260,6 +273,7 @@ class Poulpe {
     this.fallV = 0;
     this.spin = 0;
     this.koT = -1; this.spawnT = SPAWN_TIME;
+    this.wallPhase = 0;
     this.grip = 1; // 1 : bras avant sur l'arme, 0 : lâchée
     this.fresh = true;
     this.cur.set(NEUTRAL);
@@ -331,7 +345,8 @@ class Poulpe {
     this.flinch = Math.max(0, this.flinch - dt * 6);
     this.hook += ((e.hooking ? 1 : 0) - this.hook) * damp(14, dt);
     this.aim += ((e.aiming ? 1 : 0) - this.aim) * damp(18, dt);
-    this.charge += (e.charge - this.charge) * damp(20, dt);
+    this.swing = e.type === 11 ? e.charge : 0; // le marteau joue son geste, il ne se « charge » pas
+    this.charge += ((e.type === 11 ? 0 : e.charge) - this.charge) * damp(20, dt);
   }
 
   /* ---------------------------------------------------------- pose du corps */
@@ -406,7 +421,7 @@ class Poulpe {
       const t = clamp(this.spawnT / SPAWN_TIME, 0, 1) - 1;
       size = Math.max(.12, 1 + 2.9 * t * t * t + 1.9 * t * t); // dépasse un peu puis se pose
     }
-    if (this.koT > .18) size = 1 - .35 * smoothstep(.18, .28, this.koT) + .55 * smoothstep(.28, KO_BURST, this.koT);
+    if (this.koT >= 0) size = 1 + .22 * smoothstep(0, KO_BURST, this.koT);
     this.size = size;
 
     // Inclinaison : vecteur horizontal (vers où penche la tête) converti en une seule rotation.
@@ -426,6 +441,7 @@ class Poulpe {
     lx += (this.airSide || 0) * this.aloft * free * (.1 + .2 * (1 - Math.abs(climb))) + this.settle * free;
     lz += e.pitch * .22 * free + this.absorb * 2.6 + this.flinch * .2;
     lx += Math.sin(this.phase * TAU) * .05 * this.run + this.flinch * .1 * Math.sin(this.time * 50);
+    if (cur[PAROI] > .001) { lx = lx * (1 - cur[PAROI]) - dir.x * 1.12 * cur[PAROI]; lz = lz * (1 - cur[PAROI]) - dir.z * 1.12 * cur[PAROI]; }
     if (this.koT >= 0) { const k = .7 * smoothstep(0, .12, this.koT); lx += this.koX * k; lz += this.koZ * k; }
     const angle = Math.hypot(lx, lz);
     _tilt.identity();
@@ -435,6 +451,10 @@ class Poulpe {
 
     const bp = this.bodyPos;
     bp.set(0, PIVOT_Y + (height - 1) * .3 + wave * .045 * this.run + cur[LIFT] - (1 - size) * .3, this.absorb * .5);
+    if (cur[PAROI] > .001) { // collé au mur : le corps se balance d'un appui à l'autre et respire à l'arrêt
+      const k = cur[PAROI], sway = .07 * Math.sin(this.wallPhase * TAU) * k;
+      bp.x += dir.x * .17 * k - dir.z * sway; bp.z += dir.z * .17 * k + dir.x * sway; bp.y += .03 * Math.sin(this.time * 2.6) * k;
+    }
     if (this.koT >= 0) { const k = .3 * smoothstep(0, .3, this.koT); bp.x += this.koX * k; bp.z += this.koZ * k; bp.y += .12 * smoothstep(0, .1, this.koT); }
 
     root.quaternion.copy(_spin).multiply(_tilt).multiply(HALF_TURN);
@@ -456,17 +476,21 @@ class Poulpe {
     pos.applyQuaternion(_q);
     // L'arme suit à moitié l'inclinaison du corps et reste pointée vers le regard.
     pos.applyQuaternion(_q.copy(IDENTITY).slerp(_tilt, .55));
-    this.weaponQuat.setFromAxisAngle(X_AXIS, e.pitch + this.kick * 1.7);
+    const wall = this.cur[PAROI];
+    this.weaponQuat.setFromAxisAngle(X_AXIS, (e.pitch + this.kick * 1.7) * (1 - wall) + 1.3 * wall); // au mur, l'arme se range le long du corps
     _t.set(0, 0, 1).applyQuaternion(this.weaponQuat);
     pos.addScaledVector(_t, w.userData.marine ? this.kick * .4 : this.kick); // les armes Blender reculent déjà un peu seules
     pos.applyQuaternion(_spin);
     this.weaponQuat.premultiply(_spin);
     pos.multiplyScalar(this.size).add(bp);
-    pos.y += (height - 1) * .1;
+    pos.y += (height - 1) * .1 + wall * .3; pos.z += wall * .42;
 
-    let scale = HOLD_SCALE * this.size;
-    if (this.koT > .06) this._dropWeapon(pos);
-    if (this.koT > .2) scale *= 1 - smoothstep(.2, KO_BURST, this.koT);
+    let scale = HOLD_SCALE * this.size * (TAILLE[e.type] || 1);
+    if (e.type === 11) { // marteau : manche dressé, rangé contre le corps en plongée ou au mur ; le geste balaie de droite à gauche
+      const [ly, rz, tx, dx, dz] = gesteMarteau(this.swing || 0);
+      this.weaponQuat.multiply(_q.setFromEuler(_e.set(-.5 + tx, ly, -.18 + rz)));
+      pos.x += dx; pos.z += dz; pos.y += .06;
+    }
     w.position.copy(pos);
     w.quaternion.copy(this.weaponQuat);
     w.scale.setScalar(Math.max(scale, .001));
@@ -501,7 +525,8 @@ class Poulpe {
 
     // Hors saut, corde et mouvement, l'appui réel reprend la main d'un coup : pas de pied qui glisse à la réception.
     const posed = !e.grounded || this.moving || this.hook > .3 || this.koT >= 0 || this.spawnT < SPAWN_TIME * .7;
-    const override = !posed ? 0 : clamp(cur[BALL] + cur[OPEN] + cur[TRAIL] + cur[REACH] + cur[DOWN] + cur[HAUT] + cur[MUR], 0, 1);
+    const override = !posed ? 0 : clamp(cur[BALL] + cur[OPEN] + cur[TRAIL] + cur[REACH] + cur[DOWN] + cur[HAUT] + cur[MUR] + cur[PAROI], 0, 1);
+    if (cur[PAROI] > .01) this.wallPhase = frac(this.wallPhase + clamp(e.vel.y, -8, 8) * dt / 1.5 + Math.abs(velS.x * dir_x(this) + velS.z * dir_z(this)) * dt * .3);
     let lifted = 0; // trépieds en l'air au repos : jamais les deux à la fois
     for (const c of this.legs) if (!c.planted) lifted |= 1 << c.group;
 
@@ -587,6 +612,13 @@ class Poulpe {
     add(cur[REACH], dir.x * .8 + c.ax * .3, floor, dir.z * .8 + c.az * .3, false);
     if (c.arm === 2 && this.spin !== .5) add(cur[HAUT], ax * .16, -.85, az * .16, true);
     else add(cur[HAUT], dir.x * .3 + c.ax * .26, .72 + (c.arm === 1 ? .18 : 0), dir.z * .3 + c.az * .26, false);
+    if (cur[PAROI] > .001) {
+      // Étoile de six ventouses dans le plan du mur : trois plaquées pendant que trois avancent.
+      const a = [1.5, .62, 2.45][c.arm], ph = frac(this.wallPhase * 1 + c.phaseOff), on = ph < .58, go = smoothstep(.4, 2, Math.abs(e.vel.y));
+      const s = (on ? .5 - ph / .58 : -.5 + smoothstep(.58, 1, ph)) * .5 * go, off = on ? 0 : .2 * Math.sin((ph - .58) / .42 * Math.PI) * go;
+      const side = c.side * Math.sin(a) * .74, high = Math.cos(a) * .7 + s, near = .55 - FOOT_H - .17 - off;
+      add(cur[PAROI], -dir.z * side + dir.x * near, high, dir.x * side + dir.z * near, false);
+    }
     if (cur[MUR] > .001) {
       // Foulée rapide dans le plan de la paroi : même cycle, corps couché.
       const ph = frac(this.time * 2.6 + c.phaseOff), on = ph < .5;

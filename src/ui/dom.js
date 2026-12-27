@@ -34,6 +34,10 @@ export function cleanName(n, max = 24) {
 const ART = import.meta.glob('./icons/{hero,w}*.webp', { eager: true, query: '?url', import: 'default' });
 const SKIN_ART = import.meta.glob('./skins/*.webp', { eager: true, query: '?url', import: 'default' });
 
+const ARENA_ART = import.meta.glob('./arenes/*.webp', { eager: true, query: '?url', import: 'default' });
+/** Décor d'une arène, ou sa vignette ; capturés dans le jeu par qa/arenes-menu.mjs. */
+export const arenaArt = (id, small = false) => ARENA_ART[`./arenes/${id}${small ? '-vignette' : ''}.webp`] || '';
+
 export const heroArt = (h) => ART[`./icons/hero${h | 0}.webp`] || ART['./icons/hero0.webp'];
 export function weaponArt(type, skin = 0) {
   const f = FAMILY_BY_TYPE[type];
@@ -49,10 +53,10 @@ export const WEAPONS = [
   { idx: 10, id: 'hippocampe', name: 'Hippocampe', tip: 'Trois perles à chaque pression.' },
   { idx: 1, id: 'manta', name: 'Manta', tip: 'Éventail de sept gouttes, redoutable de près.' },
   { idx: 2, id: 'espadon', name: 'Espadon', tip: 'Charge, puis lance à longue portée.' },
-  { idx: 6, id: 'homard', name: 'Homard', tip: 'Capsule lourde qui éclate.' },
-  { idx: 8, id: 'anguille', name: 'Anguille', tip: 'L’arc saute sur une seconde cible.' },
-  { idx: 7, id: 'resonance', name: 'Résonance', tip: 'Le tir rebondit une fois.' },
-  { idx: 9, id: 'eclipse', name: 'Éclipse', tip: 'Disque guidé après la charge.' },
+  { idx: 11, id: 'marteau', name: 'Marteau', tip: 'Sors de ta flaque et frappe. 1,5 m, pas plus.' },
+  { idx: 12, id: 'huitre', name: 'Huître', tip: 'Fronde : tends, vise la tête, lâche.' },
+  { idx: 13, id: 'meduse', name: 'Méduse', tip: 'De près, en cloche. Électrocute.' },
+  { idx: 14, id: 'nautile', name: 'Nautile', tip: 'Seau : une arche d’eau par-dessus les murs.' },
 ];
 const BY_IDX = new Map(WEAPONS.map((w) => [w.idx, w]));
 const BY_NAME = new Map(WEAPONS.map((w) => [w.name.toLowerCase(), w]));

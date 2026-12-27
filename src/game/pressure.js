@@ -7,7 +7,7 @@ import { TUNE } from '../config.js';
  */
 const AUTO = 1.5;
 export function pressureCost(weapon, charge = 0) {
-  return (weapon.inkCost || 0) * (weapon.kind === 'charger' ? 1 : AUTO) + charge * (weapon.chargeCost || 0);
+  return (weapon.inkCost || 0) * (weapon.chargeTime ? 1 : AUTO) + charge * (weapon.chargeCost || 0);
 }
 
 /** Remontée pendant `dt` ; renvoie vrai à l'instant où la réserve redevient pleine. */

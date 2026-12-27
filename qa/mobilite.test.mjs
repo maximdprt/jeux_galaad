@@ -110,7 +110,7 @@ test('E invalide : refusé, charge gardée, une seule technique par pression',()
 });
 
 test('recharges du brief, passif de Volt appliqué une fois',()=>{
-  const want={demitour:3,tornade:8,vague:16,tunnel:12,meteore:8,rebond:6,propulsion:6,ventouses:5};
+  const want={demitour:3,tornade:8,vague:12,tunnel:12,meteore:8,rebond:6,propulsion:6,ventouses:5};
   for(const t of TECHS.flat()){assert.equal(t.cooldown,want[t.id]);assert.equal(techByNumber(techNumber(t.id)),t)}
   assert.equal(techOf(0,7).id,'demitour','choix inconnu : technique par défaut');assert.equal(techOf(3,1).id,'propulsion');
   const a=fresh(),b=body(a,-3,H,30,0,1);b.mover.rate=1.15;run(b,{techPressed:true},62);let t=0;while(!b.mover.charges&&t<9){run(b);t+=DT}near(t,8/1.15,.1,'Volt');
@@ -122,12 +122,12 @@ test('Volt : demi-tour garde l’élan',()=>{
   const c=body(a,-3,H,33);run(c,{moveY:1,surfHeld:true},60);run(c,{moveX:1,surfHeld:true,techPressed:true},24);assert.ok(c.vel.x>10&&Math.abs(c.vel.z)<1.5,'vers la droite');
 });
 
-test('Perle : la vague porte 12 m, s’arrête au mur, Espace pour sauter ; le tunnel sort dans l’autre flaque',()=>{
+test('Perle : la déferlante porte 10 m, frappe une fois chaque adversaire, s’arrête au mur ; le tunnel sort dans l’autre flaque',()=>{
   const a=fresh(),b=body(a,-3,H,34,1,0);assert.ok(names(run(b,{techPressed:true})).includes('move'));
-  const w=a.w.launch(1,b.pos,b.mover.state.dir,b.mover.def,b);assert.ok(names(run(b,{surfHeld:true},40)).includes('board'));assert.ok(b.ride===w&&b.pos.y>.9);
-  const ev=run(b,{surfHeld:true,jumpPressed:true,jumpHeld:true},4);assert.ok(names(ev).includes('jump')&&!b.ride&&b.vel.z<-8,'quitte avec l’élan');
-  run(b,{},100);near(34-w.pos.z,12,.3,'portée');assert.equal(a.wet.at(-3,.05,28),1,'la vague mouille son passage');
-  const e=body(a,-3,H,34);e.team=2;a.w.launch(1,e.pos,new V(0,0,-1),TECHS[1][0]);assert.ok(!names(run(e,{surfHeld:true},30)).includes('board'),'pas pour l’adversaire');
+  const w=a.w.launch(1,b.pos,b.mover.state.dir,b.mover.def,b);const foe={id:'x',team:2,renderPos:new V(-3,H,28)},ami={id:'y',team:1,renderPos:new V(-3,H,28)},loin={id:'z',team:2,renderPos:new V(1,H,28)};
+  const pris={x:0,y:0,z:0};for(let i=0;i<140;i++){run(b);for(const o of [foe,ami,loin])pris[o.id]+=a.w.takes(w,o)}
+  assert.deepEqual(pris,{x:1,y:0,z:0},'une fois, l’adversaire dans la crête seulement');near(34-w.pos.z,10,.3,'portée');assert.equal(a.wet.at(-3,.05,28),1,'la vague mouille son passage');
+  const e=body(a,-3,H,34);
   const stop=a.w.launch(1,new V(25.5,H,18),new V(0,0,-1),TECHS[1][0]);run(e,{},60);assert.ok(stop.dead&&stop.pos.z>15,'mur');
 
   fresh();line(a,-3,34,32,1,1.3);line(a,-3,27,26,1,1.3);const look=new V(0,-.97,-6.6).normalize();

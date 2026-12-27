@@ -4,6 +4,7 @@ import {loadSkins,equippedSkin,chooseSkin} from './skins.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {creerReservoir} from './reservoir.js';
+import {POISSONS,franche,kitPoisson,animerPoisson,brinsFronde} from './poissons.js';
 // Copies web compressées (scripts/compress-models.mjs) : lod = héros légers, hd = héros détaillés, arsenal = 21 armes et 2 reliques.
 const urls=import.meta.glob('../models/web/*/*.glb',{eager:true,query:'?url',import:'default'});
 export const assets=new Map();
@@ -35,7 +36,8 @@ export async function loadFleet(){
    assets.set((file.includes('/hd/')?'HD':'')+file.split('/').pop().slice(0,-4),model);
  }));
 }
-export const species={0:'Dauphins',1:'Manta',2:'Espadon',5:'Requin',6:'Homard',8:'Anguille',10:'Hippocampe'};
+/** Modèles Blender. Les armes 11 à 14 sont modelées dans poissons.js. */
+export const species={0:'Dauphins',1:'Manta',2:'Espadon',5:'Requin',10:'Hippocampe'};
 export const limits=[0,0,0];
 let save={};
 function refresh(){
@@ -59,7 +61,7 @@ export {swimmer} from './poulpe.js';
 
 /* ------------------------------------------------------------------ armes */
 
-const files={...species,7:'Resonance',9:'Eclipse'};
+const files=species;
 // Matière d'une arme : une colonne par finition (peau, métal, gomme, lumière, porcelaine), rangée dans l'UV par
 // scripts/blender/outils.py. Rouge = vernis, vert = rugosité, bleu = métal, alpha = lueur.
 let finishes;
@@ -89,6 +91,36 @@ function weaponMaterial(fps){
  m.customProgramCacheKey=()=>'arme-'+key;
  return weaponMats[key]=m;
 }
+/** Gelée des pièces translucides (Méduse) : on devine l'intérieur, les bords restent denses et clairs. */
+function gelMaterial(fps){
+ if(weaponMats['gel'+fps])return weaponMats['gel'+fps];
+ const m=new T.MeshStandardMaterial({vertexColors:true,transparent:true,side:T.DoubleSide,roughness:.14,metalness:0,envMapIntensity:fps?1.3:.8,depthWrite:false});
+ m.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+     float bordG=pow(1.0-abs(dot(normal,normalize(vViewPosition))),1.7);
+     totalEmissiveRadiance+=diffuseColor.rgb*(.3+bordG*.75);
+     diffuseColor.a=clamp(.5+bordG*.62,0.,1.);`);};
+ m.customProgramCacheKey=()=>'arme-gelee';
+ return weaponMats['gel'+fps]=m;
+}
+/** Coquille du Nautile : rayures en éventail autour de l'enroulement, tracées au pixel (nettes de près comme de loin). */
+function coqueMaterial(key,c,spire,fps){
+ key+=spire+fps;
+ if(weaponMats[key])return weaponMats[key];
+ const base=weaponMaterial(fps),m=base.clone(),lin=h=>franche(new T.Color(h));
+ m.onBeforeCompile=shader=>{
+   base.onBeforeCompile(shader);
+   Object.assign(shader.uniforms,{uA:{value:lin(c.a)},uB:{value:lin(c.b)},uHub:{value:new T.Vector2(...c.hub)}});
+   shader.vertexShader=shader.vertexShader.replace('void main() {','varying vec3 vCoque;\nvoid main() {vCoque=position;');
+   shader.fragmentShader=shader.fragmentShader.replace('void main() {','varying vec3 vCoque;uniform vec3 uA,uB;uniform vec2 uHub;\nvoid main() {').replace('#include <color_fragment>',`
+     {vec3 q=vCoque/${c.taille.toFixed(3)};float dy=q.y-uHub.x/${c.taille.toFixed(3)},dz=-(q.z-uHub.y/${c.taille.toFixed(3)}),r=length(vec2(dy,dz));
+      float s=sin(atan(dy,dz)*${spire?'10.':'13.'}+log(r+.02)*3.4),f=.07+fwidth(s);
+      float k=smoothstep(-f,f,s);
+      ${spire?'':'float v=clamp(((-q.z-.055)*5.+(q.y+.215)*3.2)*3.,0.,1.);k=mix(k,smoothstep(.72-f,.72+f,s)*.75,v);'}
+      diffuseColor.rgb=mix(uB,uA,k)*(1.-.16*(1.-smoothstep(0.,.35,abs(s))));}`);
+ };
+ m.customProgramCacheKey=()=>'arme-coque-'+spire+!!fps;
+ return weaponMats[key]=m;
+}
 /** Pièce GLB quantifiée -> géométrie en mètres, centrée sur son pivot (relu dans les extras). */
 function piece(node){
  const src=node.geometry,n=src.attributes.position.count,geo=new T.BufferGeometry();
@@ -114,6 +146,7 @@ const kits=new Map();
 /** Pièces et repères d'un modèle, préparés une fois : séparées en vue FPS, fondues en un maillage au loin. */
 function kit(name){
  if(kits.has(name))return kits.get(name);
+ if(name.startsWith('poisson-')){const [,t,n,loin]=name.split('-'),k=kitPoisson(+t,+n,!!loin);kits.set(name,k);return k}
  const a=assets.get(name);
  if(!a)return null;
  const k={pieces:{},marks:{}};
@@ -136,12 +169,14 @@ const UP=new T.Vector3(0,1,0);
 /** Une arme complète (ou un pistolet des Dauphins). */
 function build(name,fps){
  const k=kit(name),g=new T.Group(),parts={};
- if(fps)for(const [n,{geo,pivot}] of Object.entries(k.pieces)){
-   const m=parts[n]=new T.Mesh(geo,weaponMaterial(true));
+ if(fps||!k.fused)for(const [n,{geo,pivot}] of Object.entries(k.pieces)){
+   const m=parts[n]=new T.Mesh(geo,n.startsWith('Gelee')?gelMaterial(!!fps):n.startsWith('Coquille')?coqueMaterial(name.replace('-loin',''),k.coquille,n==='CoquilleSpire',!!fps):weaponMaterial(fps));
+   if(n.startsWith('Gelee'))m.renderOrder=3;
    m.name=n;m.position.fromArray(pivot);m.userData.pivot=pivot;g.add(m);
  }else{const m=new T.Mesh(k.fused,weaponMaterial(false));m.name='Arme';g.add(m)}
+ if(k.brins){parts.Brins=brinsFronde(k.brins);g.add(parts.Brins)}
  const tank=creerReservoir(k.marks.Reservoir,fps);
- for(const m of [tank.eau,tank.verre])if(m){m.position.copy(k.marks.Reservoir.pos);g.add(m)}
+ for(const m of [tank.eau,tank.verre])if(m){m.position.copy(k.marks.Reservoir.pos);if(k.marks.Reservoir.travers)m.rotation.y=Math.PI/2;g.add(m)}
  const gripRear=mark(g,'gripRear',k.marks.GripRear),muzzle=mark(g,'muzzle',k.marks.Muzzle);
  const gripFront=k.marks.GripFront?mark(g,'gripFront',k.marks.GripFront):null;
  return {g,parts,tank,gripRear,gripFront,muzzle};
@@ -152,33 +187,33 @@ function build(name,fps){
  * animate(dt,t,charge,kick). Dauphins : pistolets[0] à droite, pistolets[1] à gauche, gripFront = poignée de gauche.
  */
 export function marine(id,n=0,fps=false){
- const name=files[id]+'-'+(species[id]?'ABC'[n]:'A');
- if(!assets.has(name))return null;
- const impulse=({0:.028,1:.034,2:.053,5:.019,6:.045,8:.024,10:.022,7:.028,9:.048})[id];
+ const poisson=POISSONS[id],name=poisson?`poisson-${id}-${n}${fps?'':'-loin'}`:files[id]+'-'+(species[id]?'ABC'[n]:'A');
+ if(!poisson&&!assets.has(name))return null;
+ const impulse=({0:.028,1:.034,2:.053,5:.019,10:.022,11:.03,12:.016,13:.05,14:.04})[id];
  const g=new T.Group();g.name=name;
  const guns=[build(name,fps)];
  if(id===0){guns.push(build(name,fps));guns[1].g.position.x=-.86}
  for(const w of guns)g.add(w.g);
  const [main,twin]=guns,water=main.tank.eau;
- let level=1,sloshing=0,spin=0;
+ let level=1,sloshing=0,spin=0;const etat={};
  g.userData={marine:true,skin:n,muzzle:main.muzzle,muzzles:guns.map(w=>w.muzzle),gripRear:main.gripRear,gripFront:twin?twin.gripRear:main.gripFront,
  pistolets:twin?guns.map(w=>w.g):null,guns,parts:main.parts,tanks:guns.map(w=>w.tank),
  ink:water,inkMats:[],ownMats:guns.map(w=>w.tank.eau.material),
  grips:[{pos:main.gripRear.position.clone(),axis:UP.clone().applyQuaternion(main.gripRear.quaternion)}],
  setPressure(p){
    if(Math.abs(p-level)>.0005)sloshing=Math.min(1,sloshing+Math.abs(p-level)*4);
-   level=p;for(const w of guns)w.tank.niveau(p);
+   level=etat.niveau=p;for(const w of guns)w.tank.niveau(p);
  },
  animate(dt,t,charge=0,kick=0,slope=0){
    sloshing*=Math.exp(-dt*3);spin+=dt*(1.6+charge*9);
    for(const w of guns){
      w.tank.animer(dt,Math.min(1,sloshing+kick*.6),slope);
-     const core=w.parts.Coeur;
-     if(core){core.rotation.y=spin;core.rotation.x=id===9?.2*Math.sin(t*2):0;core.scale.setScalar(1+charge*.42+.04*Math.sin(t*6)+kick*.18)}
+     if(poisson)animerPoisson(id,w.parts,etat,dt,t,charge,kick);
    }
    if(fps)return; // la vue FPS a son propre ressort de recul
    guns.forEach((w,i)=>{
      const pulse=kick*impulse;
+     if(id===14){w.g.rotation.x=-Math.min(1,kick)*.95;w.g.position.z=-Math.min(1,kick)*.1;return} // le seau bascule autour de l'anse
      w.g.position.z=pulse;w.g.rotation.x=pulse*(1.16-.58*Math.cos(kick*5));
    });
  }};

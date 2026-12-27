@@ -12,7 +12,7 @@ import { WEAPON_MESH_BY_TYPE, setWeaponInk, batchWeapon } from './weaponMeshes.j
  *   new OctopusModel(color, name, weaponType) puis setHero(id)
  *   update(dt, pos, up, look, { grounded, hook, charge, ground, normal, move, protect, aiming })
  *   fire(type) hit() die(dirMonde) revive() muzzleWorld(out, main) ropeOrigin(out, cible) setHealth(f) dispose()
- * onBurst : appelé une fois quand la silhouette éclate (320 ms après die), pour fx.ko.
+ * onBurst : appelé une fois quand la silhouette éclate (KO_BURST après die), pour fx.ko.
  * Repère de `body` : +Y = haut, -Z = devant, +X = droite. Le sol est à y = groundY (≈ -0.55).
  */
 

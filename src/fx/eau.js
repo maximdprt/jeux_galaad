@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { onShaderFailure } from '../render/shaderGuard.js';
 import { GLOBAL_UNIFORMS } from '../render/shaderMods.js';
 
-const MAX_DOMES = 12, MAX_WAVES = 6;
+const MAX_DOMES = 24, MAX_WAVES = 6;
 
 const COMMON = /* glsl */ `
 uniform float uTime;varying vec3 vN,vP,vTint;varying float vA,vU;varying vec2 vQ;

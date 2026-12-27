@@ -39,6 +39,9 @@ export class Combatant {
     this.fireCd = 0;
     this.charge = 0;
     this.charging = false;
+    this.shockT = this.shockN = 0; // Méduse : temps de choc, décharges restantes
+    this.strikeT = 0; // Marteau : clic en attente de la remontée
+    this.swing = null; // Marteau : geste en cours
     this.barrel = 0; // Dauphins : buse du prochain tir
     this.model = null;
     this.brain = null;
@@ -82,7 +85,8 @@ export class Combatant {
     this.pressureT = 0;
     this.fireCd = 0;
     this.charge = 0;
-    this.charging = false;
+    this.charging = false; this.swing = null;
+    this.strikeT = this.shockT = this.shockN = 0;
     this.lastHitT = -99;
     this.lastAttacker = null;
     this.lastHitDir.set(0, 0, 0);

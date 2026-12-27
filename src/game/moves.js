@@ -14,11 +14,11 @@ export const TECHS = [
     T('tornade', 'Tornade', 'Au sol, repousse une fois les adversaires à moins de 3 m.', 8, .5, { radius: 3, push: 11 }),
   ],
   [ // Perle
-    T('vague', 'Vague collective', 'Une vague part sur 12 m vers ton viseur. Tes alliés montent avec Maj et sautent avec Espace.', 16, .3, { distance: 12, speed: 10.5 }),
+    T('vague', 'Déferlante', 'Ramène l’eau à toi puis pousse une vague de 10 m : elle soulève les adversaires et leur inflige 35 dégâts.', 12, .3, { distance: 10, speed: 11.5, damage: 35, push: 8 }),
     T('tunnel', 'Tunnel d’eau', 'Depuis une flaque alliée, vise une autre flaque alliée à moins de 10 m : tu ressors là-bas.', 12, .4, { distance: 10 }),
   ],
   [ // Atlas
-    T('meteore', 'Plongeon météore', 'À plus de 2 m du sol, tombe comme une pierre. L’impact repousse à 3 m et laisse une flaque.', 8, 1, { radius: 3, push: 11, speed: 34, height: 2, puddle: 2.6 }),
+    T('meteore', 'Plongeon météore', 'À plus de 2 m du sol, un salto avant puis tu tombes comme une pierre. La vague circulaire repousse à 3 m et laisse une flaque.', 8, 1, { wind: .24, radius: 3, push: 11, speed: 34, height: 2, puddle: 2.6 }),
     T('rebond', 'Rebond hydraulique', 'Une bulle se gonfle sous toi. Espace quand elle s’écrase : grand bond.', 6, .8, { open: .28, close: .72, jump: 16.6 }),
   ],
   [ // Nimbus
@@ -234,7 +234,7 @@ export class Mover {
         if (u >= 1) this._surface(arena);
         break;
       case 'meteore':
-        if (!state.phase) want.y = -def.speed * dt;
+        if (!state.phase) want.y = (this.elapsed < def.wind ? 2.2 : -def.speed) * dt; // le salto suspend la chute un instant
         else this.ownsY = false;
         break;
       case 'rebond':

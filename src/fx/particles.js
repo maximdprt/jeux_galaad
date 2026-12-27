@@ -3,6 +3,10 @@ import { Water } from './water.js';
 import { Sprites } from './sprites.js';
 import { Eau } from './eau.js';
 import { SHOT_TINT } from './palette.js';
+import { Arche } from './arche.js';
+import { Encre, rgb } from './encre.js';
+import { ELIMINATIONS } from './eliminations.js';
+import { TECHNIQUES } from './techniques.js';
 
 const MAX_BEADS = 620;
 const MAX_BURSTS = 170;
@@ -18,14 +22,14 @@ const IMPACT = {
   0: [.40, 5, 3.8, 1, .85],   // Dauphins
   1: [.36, 3, 3.2, 1, .6],    // Manta
   2: [.62, 10, 6.5, 2, 1],  // Espadon
-  6: [1, 22, 8.5, 3, .55],   // Homard
-  8: [.44, 7, 5, 1, .8],      // Anguille
   10: [.40, 5, 3.8, 2, .7],   // Hippocampe
-  7: [.52, 6, 4.4, 3, .45],   // Résonance
-  9: [.85, 12, 6, 2, .6],     // Éclipse
+  11: [.3, 5, 3.2, 1, .4],    // Marteau : une toute petite éclaboussure
+  12: [.26, 4, 3.4, 1, .5],   // Huître
+  13: [.8, 14, 6, 2, .6],     // Méduse
+  14: [.6, 7, 5, 1, .55],     // Nautile
 };
 /** Souffle à la bouche : [rayon, gouttes, anneaux]. */
-const MUZZLE = { 5: [.09, 2, 1], 0: [.11, 3, 1], 1: [.22, 6, 1], 2: [.2, 6, 2], 6: [.3, 8, 2], 8: [.12, 3, 1], 10: [.1, 2, 1], 7: [.16, 2, 2], 9: [.26, 4, 2] };
+const MUZZLE = { 5: [.09, 2, 1], 0: [.11, 3, 1], 1: [.22, 6, 1], 2: [.2, 6, 2], 10: [.1, 2, 1], 12: [.12, 2, 1], 13: [.3, 9, 2], 14: [.16, 5, 2] };
 
 /**
  * Techniques E et gestes communs : [anneaux, rayon, couronne, gouttes, vitesse, dispersion, montée].
@@ -48,6 +52,8 @@ export class FX {
     this.water = new Water(scene);
     this.sprites = new Sprites(scene);
     this.eau = new Eau(scene);
+    this.encre = new Encre(scene, this);
+    this.arche = new Arche(scene);
     this.marks = [];
     this.eye = new THREE.Vector3();
     this.beads = new Float32Array(MAX_BEADS * BEAD);
@@ -55,10 +61,12 @@ export class FX {
     this.bursts = new Float32Array(MAX_BURSTS * BURST);
     this.nBursts = 0;
     this.nextBurst = 0;
-    this.arcs = Array.from({ length: 12 }, () => ({ t: 1, dur: 1, a: new THREE.Vector3(), b: new THREE.Vector3(), seed: 0, r: 0, g: 0, b2: 0 }));
+    this.arcs = Array.from({ length: 28 }, () => ({ t: 1, dur: 1, a: new THREE.Vector3(), b: new THREE.Vector3(), seed: 0, r: 0, g: 0, b2: 0 }));
     this.nextArc = 0;
     /** Objets dessinés avec les effets : chacun expose draw(water, dt). */
     this.sources = [];
+    /** Dessins demandés hors de update(), exécutés une fois à la prochaine image. */
+    this.draws = [];
   }
 
   /** Conservé pour l'appelant : la taille minimale à l'écran est gérée dans le shader. */
@@ -78,6 +86,8 @@ export class FX {
     this.nBeads = 0;
     this.nBursts = 0;
     this.sprites.clear();
+    this.encre.clear();
+    this.draws.length = 0;
     for (const a of this.arcs) a.t = 1e9;
     this.water.begin();
     this.water.end();
@@ -143,8 +153,13 @@ export class FX {
   }
 
   /** Touche sur un poulpe : étoile blanche nette et gouttes à la couleur touchée, jamais de couronne. */
-  hitBody(pos, dir, color) {
+  hitBody(pos, dir, color, shooter = color, force = 1) {
     _back.copy(dir).negate();
+    // L'encre du tireur s'écrase sur la cible et gicle de côté : on voit d'où vient le coup et qui l'a mis.
+    const ink = rgb(shooter);
+    for (let i = 0, n = Math.round(5 * force); i < n; i++) this._radial(pos, _back, i * 6.283 / n + rnd() * .6, .15 + rnd() * .4, .2, .1 * force, .5 + .5 * force * rnd(), ink, 1, 4);
+    this._spray(pos, _back, Math.round(9 * force), 6.5, 1.5, .075, .42, 15, ink, 1);
+    this.sprites.put({ x: pos.x + _back.x * .1, y: pos.y + _back.y * .1, z: pos.z + _back.z * .1, kind: 2, image: 6, tint: FOAM, life: .09, s0: .5 * force, s1: .95 * force });
     for (let i = 0; i < 6; i++) this._radial(pos, _back, i * 1.047 + rnd() * .5, .35, .15, .075, .62, FOAM, 1, 3);
     const c = this._rgb(color);
     this._burst(RING, pos, _back, .15, .1, .42, 0, FOAM, 1);
@@ -160,23 +175,17 @@ export class FX {
     this._burst(SPIKE, pos, _dir, life * (.8 + rnd() * .4), r, r * .5, len, c, body, speed);
   }
 
-  /** Élimination : le poulpe éclate en gouttes à sa couleur, écume et anneaux. */
-  ko(pos, up, color) {
-    const c = this._rgb(color);
-    for (let i = 0; i < 46; i++) {
-      const u = rnd() * 2 - 1, a = rnd() * 6.283, s = Math.sqrt(1 - u * u), k = 3.2 + rnd() * 5.2;
-      const x = s * Math.cos(a), z = s * Math.sin(a), big = i < 14;
-      this._bead(pos.x + x * .3, pos.y + u * .3, pos.z + z * .3, x * k + up.x * 2.2, u * k + up.y * 2.2, z * k + up.z * 2.2,
-        .42 + rnd() * .45, big ? .17 + rnd() * .13 : .05 + rnd() * .07, 14, i % 5 === 4 ? FOAM : c, 1);
-    }
-    for (let i = 0; i < 8; i++) this._radial(pos, up, i * .785 + rnd() * .3, .3 + rnd() * .5, .34, .15, 1.15, i % 2 ? c : FOAM, 1, 5);
-    this._burst(RING, pos, up, .36, .3, 1.9, 0, FOAM, 1);
-    this._burst(RING, pos, up, .44, .2, 1.45, 0, c, 1, 1.5, .06);
+  /** Élimination : l'éclaboussure à la couleur de celui qui l'a mise (choix : src/fx/eliminations.js). */
+  ko(pos, up, color, killer = color, dir = UP, floor = pos.y - .55, style = 0) {
+    ELIMINATIONS[style].jouer({ E: this.encre, p: pos.clone(), sol: floor, dir: dir.clone(), tueur: rgb(killer), victime: rgb(color) });
   }
 
-  move(id, phase, pos, dir, color) {
+  /** `follow` : position vivante du pilote, `floor` : hauteur du sol sous lui. */
+  move(id, phase, pos, dir, color, follow = null, floor = pos.y - .55, goal = null) {
     const m = MOVE[id];
     if (!m) return;
+    const start = pos.clone();
+    TECHNIQUES[id]?.(this.encre, { p: start, ou: () => (follow || start).clone(), dir: dir.clone(), c: rgb(color), phase, sol: floor, but: goal && goal.clone() });
     const [, r, crown, n, speed, spread, lift] = m, k = phase ? .7 : 1, c = this._rgb(color);
     for (let i = 0; i < 1; i++) this._burst(RING, pos, dir, .24 + i * .06, r * .4, r * k * (1.25 - i * .18), 0, i ? c : WATER, i ? .8 : 0, speed * (.4 + i * .5), i * .05);
     if (crown) this._burst(CROWN, _t1.copy(pos).addScaledVector(UP, -.45), UP, .32, r * .5, r * 1.3 * k, crown * .7, WATER, 0);
@@ -190,11 +199,8 @@ export class FX {
   /** Traînée continue d'un pilote pendant sa technique. */
   wake(c, id, hero, pos) {
     const t = this.time ?? 0;
-    if (id === 'tornade') { // spirale qui s'ouvre jusqu'à la portée du souffle
-      const a = c.move.t * 19, r = .7 + 2.3 * c.move.t;
-      this.sprites.ribbons.follow(c, id, hero, _t1.set(pos.x + Math.cos(a) * r, pos.y - .3 + c.move.t * .5, pos.z + Math.sin(a) * r));
-      return;
-    }
+    if (id === 'ventouses' && rnd() < .06) this._burst(RING, _t1.set(pos.x + (rnd() - .5) * 1.3, pos.y + .55, pos.z + (rnd() - .5) * 1.3), UP, .35, .08, .3, 0, this._rgb(c.color), 1);
+    if (id === 'tornade') return; // tout est dans techniques.js
     if (id === 'propulsion') { // deux jets dans le dos
       const d = c.move.dir, f = c.look, l = Math.hypot(f.x, f.z) || 1;
       for (const s of [-1, 1]) {
@@ -215,7 +221,7 @@ export class FX {
     }
     if (id === 'meteore' && !c.move.phase && this.arena) { // cercle d'alerte au sol
       const floor = this.arena.raycast(pos, _down, 40);
-      if (floor) { const col = this._rgb(c.color); this.mark(floor.point, 3, col); this.mark(floor.point, 1.4 + Math.sin(t * 30) * .5, FOAM); }
+      if (floor) { const col = this._rgb('#ffbe41'); this.mark(floor.point, 3, col); this.mark(floor.point, 1.4 + Math.sin(t * 30) * .5, FOAM); }
     }
     if (id !== 'tunnel') this.sprites.ribbons.follow(c, id, hero, pos);
   }
@@ -238,15 +244,19 @@ export class FX {
     c.sprayT = (c.sprayT || 0) - dt;
     if (b.dive) {
       const c3 = this._rgb(c.color), y = pos.y - (c.isLocal ? .1 : .3);
-      if (!c.isLocal) this.eau.dome(pos.x, y + .02, pos.z, .72 + .05 * Math.min(1, flat / 8), .56, c3, .8);
+      if (!c.isLocal) this.eau.dome(pos.x, y + .02, pos.z, .72 + .05 * Math.min(1, flat / 8), .4, c3, .55);
+      if (!c.isLocal && flat > 1.2) this.draws.push(() => { for (const s of [-1, 1]) for (let i = 1; i < 7; i++) { // sillage en V
+        const u = i * .3, o = (.3 + i * .1) * s, X = -v.x / flat, Z = -v.z / flat, w = .05 * (1 - i / 8);
+        this.water.bead.put(pos.x + X * u - Z * o, y + .05, pos.z + Z * u + X * o, X - Z * .33 * s, 0, Z + X * .33 * s, w, .03, .19, 1, 1, 1, 1);
+      } });
       if (c.sprayT <= 0 && flat > 1.2) {
         c.sprayT = .13;
         this.sprites.put({ x: pos.x - v.x * .05, y: y + .07, z: pos.z - v.z * .05, dir: UP, mode: 2, kind: 2, image: 5, tint: FOAM, life: .6, s0: .7, s1: 2.3, ease: 2, alpha: .75 });
         for (let i = 0; i < 2; i++) this._bead(pos.x, y + .1, pos.z, -v.x * .15 + (rnd() - .5) * 2, 1 + rnd(), -v.z * .15 + (rnd() - .5) * 2, .25, .05, 12, i ? c3 : FOAM, 1);
       }
-    } else if ((b.surf || b.ride) && flat > 5) {
+    } else if (b.surf && flat > 5) {
       const y = pos.y - (c.isLocal ? .3 : .5);
-      if (!c.isLocal && !b.ride) { // la petite vague qui le pousse
+      if (!c.isLocal) { // la petite vague qui le pousse
         _dir.set(v.x / flat, 0, v.z / flat);
         this.eau.crest(_t1.set(pos.x - _dir.x * .85, y, pos.z - _dir.z * .85), _dir, .95, .62 * Math.min(1, flat / 9), this._rgb(c.color), .85);
       }
@@ -255,15 +265,36 @@ export class FX {
         const c3 = this._rgb(c.color), nx = v.x / flat, nz = v.z / flat;
         for (const s of [-1, 1]) this._bead(pos.x - nz * .45 * s, y + .05, pos.z + nx * .45 * s, v.x * .25 - nz * s * (2 + rnd() * 2), 1.6 + rnd() * 2, v.z * .25 + nx * s * (2 + rnd() * 2), .24 + rnd() * .16, .05 + rnd() * .06, 13, rnd() < .5 ? FOAM : c3, 1);
       }
-    } else if (b.climb && c.sprayT <= 0) {
-      c.sprayT = .06;
-      const n = b.wallN, c3 = this._rgb(c.color);
-      for (let i = 0; i < 3; i++) this._bead(pos.x - n.x * .4 + (rnd() - .5) * .7, pos.y - .4, pos.z - n.z * .4 + (rnd() - .5) * .7, n.x * (1 + rnd() * 2), -1.5 - rnd() * 2, n.z * (1 + rnd() * 2), .3 + rnd() * .2, .05 + rnd() * .06, 11, i ? c3 : FOAM, 1);
+    } else if (b.climb) this._wall(c, pos, dt);
+  }
+
+  /** Paroi : chaque ventouse claque et laisse une empreinte, l'eau déplacée coule sous le corps. */
+  _wall(c, pos, dt) {
+    const b = c.body, n = b.wallN, c3 = rgb(c.color), going = Math.abs(b.vel.y) > .6 || Math.hypot(b.vel.x - n.x * -2, b.vel.z - n.z * -2) > 1;
+    const wx = pos.x - n.x * .5, wz = pos.z - n.z * .5, rx = n.z, rz = -n.x;
+    c.stepT = (c.stepT || 0) - dt;
+    if (c.stepT <= 0) {
+      c.stepT = going ? .085 : .34;
+      const k = c.stepN = ((c.stepN || 0) + 1) % 6, side = k % 2 ? 1 : -1, up = [.55, -.05, -.55][k >> 1] + (going ? .25 : 0), out = .42 + .22 * (k >> 1 === 1);
+      _t1.set(wx + rx * side * out + n.x * .03, pos.y + up, wz + rz * side * out + n.z * .03);
+      this._burst(RING, _t1, n, .16, .26, .09, 0, FOAM, 1); // la ventouse se plaque…
+      this._burst(RING, _t1, n, .5, .1, .27, 0, c3, 1, 0, .12); // …et son empreinte s'ouvre
+      this._spray(_t1, n, going ? 4 : 2, 2.2, 1.6, .05, .35, 12, c3, 1);
     }
+    if (c.sprayT <= 0) { // rideau d'eau qui descend le long du mur
+      c.sprayT = going ? .035 : .11;
+      const o = (rnd() - .5) * 1.1;
+      this._bead(wx + rx * o + n.x * .06, pos.y - .35, wz + rz * o + n.z * .06, n.x * .3, -2.4 - rnd() * 2.5, n.z * .3, .4 + rnd() * .3, .05 + rnd() * .06, 6, rnd() < .35 ? FOAM : c3, 1);
+    }
+    if (going) { _dir.set(-n.x, 0, -n.z); this.sprites.ribbons.follow(c, 'vague', c.hero, _t1.set(pos.x - n.x * .25, pos.y - .2, pos.z - n.z * .25)); }
   }
 
   /** Vagues collectives en cours. */
-  crests(list, color) {
+  crests(list, color, dt = 0) {
+    for (const w of list) if (!w.dead) { // écume : la lèvre crache des billes blanches sur toute sa largeur
+      const c = this._rgb(color(w.team)), n = Math.min(9, Math.round(dt * 420));
+      for (let i = 0; i < n; i++) { const k = (rnd() - .5) * 4, h = 1.05 + rnd() * .3; this._bead(w.pos.x + w.dir.x * .7 - w.dir.z * k, w.pos.y + h, w.pos.z + w.dir.z * .7 + w.dir.x * k, w.dir.x * 9 + (rnd() - .5) * 2, 1.5 + rnd() * 2.5, w.dir.z * 9 + (rnd() - .5) * 2, .3 + rnd() * .25, .05 + rnd() * .07, 13, i % 3 ? FOAM : c, 1); }
+    }
     for (const w of list) this.eau.crest(w.pos, w.dir, 2.1, (.5 + .75 * Math.min(1, w.age * 5)) * (w.dead ? w.fade : 1), this._rgb(color(w.team)), .92 * w.fade);
   }
   /** Signature visuelle du passif d'un pilote. */
@@ -321,11 +352,15 @@ export class FX {
     this._drawBursts(dt, w);
     this._drawArcs(dt, w.bead);
     for (const s of this.sources) s.draw(w, this, dt);
+    this.encre.update(dt);
+    for (const f of this.draws) f();
+    this.draws.length = 0;
     const m = this.marks;
     for (let i = 0; i < m.length; i += 7) w.ring.put(m[i], m[i + 1], m[i + 2], 0, 1, 0, m[i + 3], m[i + 3], m[i + 3], m[i + 4], m[i + 5], m[i + 6], 1, 0, .35 / Math.max(1, m[i + 3]), 0);
     m.length = 0;
     this.time = (this.time ?? 0) + dt;
     this.eau.flush();
+    this.arche.flush(this.time);
     w.end();
     this.sprites.update(dt, this.eye);
   }

@@ -14,7 +14,10 @@ import { FX } from './fx/particles.js';
 import { Input, cleanKeys } from './core/input.js';
 import { AudioEngine } from './core/audio.js';
 import { detectRoom, NetSession, setGlide } from './core/net.js';
+import { rgb } from './fx/encre.js';
+import { electrise } from './fx/meduse.js';
 import { UI } from './ui/ui.js';
+import { Vestiaire } from './render/vestiaire.js';
 import { Viewmodel } from './game/viewmodel.js';
 import { BotBrain, prepareNavigation } from './game/courtBot.js';
 import { Combatant } from './game/combatant.js';
@@ -25,7 +28,7 @@ import { pressureCost, refillPressure } from './game/pressure.js';
 import { addKill } from './game/streak.js';
 import { every, cancel } from './core/ticker.js';
 import { installQA } from './debug/qa.js';
-import { WEAPONS, MAIN_WEAPONS, Projectiles } from './game/weapons.js';
+import { WEAPONS, MAIN_WEAPONS, DEFAULT_WEAPON, Projectiles } from './game/weapons.js';
 import { OctopusModel } from './game/octopusModel.js';
 import { Rope } from './game/rope.js';
 import { loadSkins, equippedSkin, chooseSkin, awardMatch, skinInfo } from './game/skins.js';
@@ -77,6 +80,9 @@ function weaponLabel(w) {
   if (w === -2) return 'le trou noir';
   return WEAPONS[w]?.name || 'une vague';
 }
+
+const ALLY_WATER = '#18b4ee'; // l'eau des techniques alliées ; celle des adversaires garde leur couleur d'équipe
+const WAVE_KILL = 3; // place réservée dans WEAPONS : le fil affiche « une vague »
 
 export class Game {
   constructor(container) {
@@ -163,6 +169,12 @@ export class Game {
     this.fx = new FX(this.scene);
     this.fx.water.eye = this.camera.position;
     this.fx.eye = this.camera.position;
+    // Une élimination mouille le sol autour d'elle, à l'équipe du tueur ; les bras projetés ne sont que décor.
+    this.fx.encre.peindre = (p, r, c, jet) => {
+      if (jet || !c) return;
+      const team = this.teamColors.findIndex((h) => { const k = rgb(h); return Math.abs(k[0] - c[0]) + Math.abs(k[1] - c[1]) + Math.abs(k[2] - c[2]) < .02; }) + 1;
+      if (team) this.arena.wet.stamp(team, p, { x: 0, y: 1, z: 0 }, r);
+    };
     this.input = new Input(renderer.domElement);
     this.input.onPauseRequest = () => this._onPointerLost();
     // First finger anywhere (menus included) switches the HUD to touch controls, mid-match too.
@@ -366,7 +378,7 @@ export class Game {
   /* ========================================================== combatants */
 
   _makeCombatant({ id, name, team = 1, kind, weaponType = 0, hero = 0, variant = 0, skin }) {
-    if (!MAIN_WEAPONS.includes(weaponType)) weaponType=7;
+    if (!MAIN_WEAPONS.includes(weaponType)) weaponType=DEFAULT_WEAPON;
     const color = this.teamColors[team - 1];
     const c = new Combatant({ id, name, color, team, kind, weaponType, hero, variant });
     // skin d'arme : le mien vient de ma progression, celui des bots de leur numéro (identique chez tous)
@@ -375,7 +387,7 @@ export class Game {
     if (kind !== 'local') {
       c.model = new OctopusModel(color, (team===this.local?.team?"◆ ":"")+name, weaponType, c.skin);
       c.model.setHero(hero);
-      if ('onBurst' in c.model) c.model.onBurst = () => this.fx.ko?.(c.renderPos, c.body.up, c.color);
+      if ('onBurst' in c.model) c.model.onBurst = () => this._splat(c);
       this.scene.add(c.model.root);
       c.model.root.visible = false;
     }
@@ -529,7 +541,7 @@ export class Game {
     this.online = false;
     if (this.net) { this.net.leave().catch(() => {}); this.net = null; }
     this._keepAlive(false);
-    this.matchOpts = { range:!!opts.range, mapIndex: opts.range?0:opts.mapIndex ?? 0, rule:opts.range?1:opts.rule??0, bots: opts.range?0:9, difficulty: opts.difficulty ?? 1, hero:opts.hero??0, weapon: opts.weapon ?? 7 };
+    this.matchOpts = { range:!!opts.range, mapIndex: opts.range?0:opts.mapIndex ?? 0, rule:opts.range?1:opts.rule??0, bots: opts.range?0:9, difficulty: opts.difficulty ?? 1, hero:opts.hero??0, weapon: opts.weapon ?? DEFAULT_WEAPON };
     this._startMatchCore(this.matchOpts, { online: false });
   }
 
@@ -619,6 +631,7 @@ export class Game {
       .sort((a,b)=>a.renderPos.distanceToSquared(pos)-b.renderPos.distanceToSquared(pos))[0];
     this.marker={team,pos:pos.clone(),until:this.time+4,responder:ally?.id};
     if(ally)ally.brain.next=0;
+    if(team===this.local.team)this.ui.hud.map.ping(pos);
     if(team===this.local.team)this.ui.hud.toast('Signal • '+Math.round(this.local.renderPos.distanceTo(pos))+' m',900);
   }
 
@@ -682,11 +695,26 @@ export class Game {
     c.model?.hit();
     if (dir) c.lastHitDir.copy(dir);
     if (this.local && p.owner === this.local.id && c !== this.local) {
+      if (p.head) this.ui.hud.toast('En pleine tête', 700);
       this.ui.hud.damageNumber(Math.min(c.health,this._scaledDamage(c,damage)));
       this.ui.hud.hitmarker(false);
       this.audio.play('hitmarker');
     }
     if (this.canDamage(c)) this._applyDamage(c, damage, p.owner, p.weapon, dir);
+    const shock = WEAPONS[p.weapon]?.shock;
+    if (shock && c.alive) { // le choc se renouvelle, il ne s'additionne pas
+      if (c.shockT <= 0) this.audio.play('electrise', c.isLocal ? {} : { position: c.renderPos });
+      c.shockT = shock.time; c.shockN = shock.ticks; c.shockBy = p.owner; c.shockW = p.weapon;
+    }
+  }
+
+  /** Décharges de la Méduse : visibles partout, appliquées seulement par la machine qui tient la victime. */
+  _shock(c, dt) {
+    if (!(c.shockT > 0)) return;
+    const s = WEAPONS[c.shockW].shock;
+    c.shockT -= dt;
+    if (c.alive) electrise(this.fx, c, dt, Math.max(0, c.shockT) / s.time);
+    if (c.shockN > 0 && c.shockT < s.time * (c.shockN - .5) / s.ticks) { c.shockN--; if (c.alive && this.canDamage(c)) this._applyDamage(c, s.damage, c.shockBy, c.shockW, null); }
   }
 
   onExplosion(p, pos, radius, damage, knock, selfScale) {
@@ -768,8 +796,8 @@ export class Game {
       killerId = victim.lastAttacker;
     }
     if (killerId === victim.id) killerId = null;
-    this._deathFx(victim);
     const killer = killerId ? this.combatants.find((c) => c.id === killerId) : null;
+    this._deathFx(victim, killer);
     if (killer && (killer.isLocal || killer.isBot)) this._creditKill(killer, victim);
     if (this.online && this.net && (victim.isLocal || victim.isBot)) this.net.reportDeath(victim.id, killerId, weapon);
     this._feed(killer, victim, weapon, killerId);
@@ -793,7 +821,7 @@ export class Game {
     const hud = this.ui.hud;
     hud.hitmarker(true);
     this.audio.play('kill');
-    if (victim) hud.confirmKill?.(victim.name, victim.color);
+    if (victim) hud.confirmKill?.(victim.name, victim.color, victim.hero, killer.weaponType);
     if (badge) {
       if (hud.streak) hud.streak(killer.streak, badge);
       else hud.toast(badge + ' • ' + killer.streak + ' éliminations');
@@ -818,12 +846,22 @@ export class Game {
     });
   }
 
-  _deathFx(c) {
+  _deathFx(c, killer = null) {
     const p = c.renderPos;
-    // le modèle éclate un tiers de seconde après le coup : les gouttes partent à cet instant
-    if (!(c.model && 'onBurst' in c.model)) this.fx.ko(p, c.body.up, c.color);
+    c.splatBy = killer?.color ?? null;
+    this.fx.encre.etoile(p, 1);
+    if (!(c.model && 'onBurst' in c.model) || !c.model.root.visible) this._splat(c); // hors champ, le modèle ne s'anime pas
     c.model?.die(c.lastHitDir);
+    if (killer?.isLocal) { this.trauma = Math.min(1, this.trauma + .22); this.fovKick = Math.max(this.fovKick, 3); }
     this.audio.play('ko', c.isLocal ? {} : { position: p });
+  }
+
+  /** Éclaboussure d'élimination : couleur du tueur, flaque à son équipe, une seule fois par mort. */
+  _splat(c) {
+    if (c.splatAt === c.deaths) return;
+    c.splatAt = c.deaths;
+    const p = c.renderPos, floor = this.arena.raycast(p, _u.set(0, -1, 0), 12);
+    this.fx.ko(p, c.body.up, c.color, c.splatBy ?? c.color, c.lastHitDir, floor ? floor.point.y : p.y - .55);
   }
 
   /* ============================================================ weapons */
@@ -877,7 +915,7 @@ export class Game {
   }
 
   _weapons(c, input, edge, h) {
-    if (!MAIN_WEAPONS.includes(c.weaponType)) c.weaponType = 7; // arme inconnue : on revient à Résonance au lieu de figer la partie
+    if (!MAIN_WEAPONS.includes(c.weaponType)) c.weaponType = DEFAULT_WEAPON; // arme inconnue : on revient au Requin au lieu de figer la partie
     const w = WEAPONS[c.weaponType];
     c.fireCd -= h;
     let held = input.fireHeld || (edge && input.firePressed);
@@ -889,8 +927,12 @@ export class Game {
     if (c.drawT > 0) { held = false; if (b.dive) c.charge = 0; }
     // détente tenue = on tire encore : sinon les armes lentes se rechargeraient entre deux coups
     if (held && c.pressure >= pressureCost(w)) c.pressureT = Math.max(c.pressureT, TUNE.pressureDelay);
-    if (c.fireCd <= 0) {
-      if (w.kind === 'charger') {
+    if (w.kind === 'melee') { // un clic suffit, même plongé : on remonte, puis le coup part
+      if ((edge && input.firePressed) || held) c.strikeT = .3;
+      c.strikeT = Math.max(0, (c.strikeT || 0) - h);
+      if (c.strikeT > 0 && c.fireCd <= 0 && c.drawT <= 0 && !b.dive) { c.strikeT = 0; this._shoot(c, c.weaponType); }
+    } else if (c.fireCd <= 0) {
+      if (w.chargeTime) {
         if (held) c.charge = clamp(c.charge + h / w.chargeTime, 0, clamp((c.pressure - pressureCost(w)) / w.chargeCost, 0, 1));
         else if (c.charge > 0) {
           this._shoot(c, c.weaponType, c.charge);
@@ -898,7 +940,7 @@ export class Game {
         }
       } else if (held) this._shoot(c, c.weaponType);
     }
-    c.charging = c.charge > 0;
+    c.charging = !!w.chargeTime && c.charge > 0;
     if (b.dive && b.under === c.team) { // plongé dans son eau : recharge immédiate et trois fois plus rapide
       c.pressureT = Math.min(c.pressureT, 0);
       c.pressure = Math.min(1, c.pressure + h * (TUNE.diveRefill - 1) / TUNE.pressureFill);
@@ -914,7 +956,7 @@ export class Game {
   /** Départ ou changement de phase d'une technique, pour tout le monde : effets, vague, souffle, flaque. */
   _moveFx(c, id, phase) {
     const pos = c.renderPos;
-    if (this.fx.move) this.fx.move(id, phase, pos, c.move.dir, c.color);
+    if (this.fx.move) this.fx.move(id, phase, pos, c.move.dir, c.team === this.local?.team ? ALLY_WATER : c.color, c.isRemote ? c.renderPos : c.body.pos, this.arena.raycast(pos, _u.set(0, -1, 0), 14)?.point.y, id === 'tunnel' ? c.body.grapple.point : null);
     else this.fx.bubblesAt(pos, c.body.up, 6, .6);
     this._sound('move-' + id, 'inkLaunch', c.isLocal ? { volume: .8 } : { position: pos, volume: .5 });
     if (c.isLocal) this.fovKick = 3;
@@ -930,6 +972,20 @@ export class Game {
       this.fx.land(c.body.pos, c.body.up, 1);
       if (this.local) this.trauma = Math.min(1, this.trauma + clamp(1 - this.local.renderPos.distanceTo(p) / 14, 0, 1) * .5);
     }
+  }
+
+  /** Pris dans une déferlante : soulevé, emporté, 35 dégâts. Chacun pousse les corps qu'il simule. */
+  _swept(w, o) {
+    this.fx.hitBody(o.renderPos, w.dir, o.color, this.teamColors[w.team - 1], 1.4);
+    o.model?.hit();
+    if (!o.isRemote) {
+      o.body.releaseGrapple();
+      o.body.mover.cancel();
+      o.body.vel.set(0, 0, 0);
+      o.body.impulse(_v.copy(w.dir).multiplyScalar(w.def.push).setY(6.5));
+    }
+    if (w.owner?.isLocal) { this.ui.hud.hitmarker(false); this.ui.hud.damageNumber(Math.min(o.health, this._scaledDamage(o, w.def.damage))); this.audio.play('hitmarker'); }
+    if (this.canDamage(o)) this._applyDamage(o, w.def.damage, w.owner?.id, WAVE_KILL, w.dir);
   }
 
   /** Souffle d'eau : écarte une fois les adversaires proches, sans dégât. Chacun pousse les corps qu'il simule. */
@@ -954,13 +1010,14 @@ export class Game {
 
   /** Effets continus des pilotes : sillage du mouvement Maj, soin de Perle. */
   _heroFx(dt) {
-    this.fx.crests(this.arena.waves, (team) => this.teamColors[team - 1]);
+    this.fx.crests(this.arena.waves, (team) => (team === this.local?.team ? ALLY_WATER : this.teamColors[team - 1]), dt);
     for (const c of this.combatants) {
       if (!c.alive || c.dummy) continue;
       const pos = _heroPos.copy(c.isLocal || c.isBot ? c.body.pos : c.renderPos);
       if (c.isLocal) pos.addScaledVector(c.body.up, -.2);
       if (c.move.id) this.fx.wake(c, c.move.id, c.hero, pos);
       this.fx.glide(c, pos, dt, this.arena);
+      this._shock(c, dt);
       if (c.hero === 1 && c.health < TUNE.maxHealth - 1 && c.health > (c.healSeen ?? 999) && (c.healT = (c.healT || 0) - dt) <= 0) { c.healT = .16; this.fx.passive(1, pos); }
       c.healSeen = c.health;
     }
@@ -1020,6 +1077,7 @@ export class Game {
     this.arena.update(this.time, h);
     this.arena.wet.update(this.time);
     this.waves.update(h);
+    for (const w of this.arena.waves) for (const o of this.combatants) if (o.alive && !o.dummy && o.protectT <= 0 && this.waves.takes(w, o)) this._swept(w, o);
     const pin=this.arena.pin;
     pin.visible=this.marker?.until>this.time&&this.marker.team===this.local.team;
     if(pin.visible){
@@ -1056,12 +1114,13 @@ export class Game {
       step.techHeld = input.techHeld;
       step.surfHeld = input.surfHeld;
       step.diveHeld = input.diveHeld;
-      step.fireHeld = !!(input.fireHeld || c.charging) && c.pressure >= .04;
+      step.fireHeld = (!!(input.fireHeld || c.charging) && c.pressure >= .04) || c.strikeT > 0 || !!c.swing;
       step.grappleHeld = input.grappleHeld;
       step.jumpPressed = edge && input.jumpPressed;
       step.techPressed = edge && input.techPressed;
       step.grapplePressed = edge && input.grapplePressed;
-      step.speedMul = c.charging ? .55 : 1;
+      step.speedMul = c.charging || (c.isLocal && this.scope > .5) ? .55 : 1;
+      if (c.shockT > 0) step.speedMul *= WEAPONS[c.shockW].shock.slow;
       b.step(step, this.arena, h);
       c.renderPos.copy(b.pos);
       c.updateEye();
@@ -1116,6 +1175,7 @@ export class Game {
     }
     if(this.matchState==="playing")this._adaptResolution(rawDt);
     // mouse look before the simulation so shots follow the crosshair
+    if (this.mode === 'match') this._scope(inp, dt);
     if (this.mode === 'match' && this.local?.alive && !this.paused) this._applyLook(inp, dt);
 
     this._advance(dt, rawDt, inp, 12);
@@ -1131,6 +1191,8 @@ export class Game {
     // animated weapon free to render at the full display refresh rate.
     if(!this.nextHud||this.realTime>=this.nextHud||inp.firePressed){
       this._updateHud(inp);
+      this.ui.hud.map.montre(!this.range);
+      if (this.mode === 'match' && !this.range) this.ui.hud.map.tick(this);
       this.nextHud=this.realTime+1/120-.0002;
     }
     uploadWet(this.renderer, this.arena.wet);
@@ -1251,6 +1313,15 @@ export class Game {
     this._checkWin(dt);
   }
 
+  /** Lunette de l'Espadon : clic droit (ou tir tenu au doigt). `c.scope` va de 0 à 1 en un dixième de seconde. */
+  _scope(inp, dt) {
+    const c = this.local, on = c?.alive && WEAPONS[c.weaponType]?.scope && !this.paused && !c.body.dive && !c.move.id;
+    this.input.scoped = !!(c && WEAPONS[c.weaponType]?.scope);
+    const want = on && (inp.aimHeld || (this.input.isTouch && c.charge > .15)) ? 1 : 0;
+    this.scope = clamp((this.scope || 0) + clamp(want - (this.scope || 0), -dt / .12, dt / .12), 0, 1);
+    this.ui.hud.scope(this.scope > .55);
+  }
+
   _applyLook(inp, dt) {
     const v = this.view;
     const c = this.local;
@@ -1323,10 +1394,10 @@ export class Game {
       pose.speed = c.body.vel.length();
       pose.vel = c.body.vel;
       pose.hook = hook === 'attached' || hook === 'shoot';
-      pose.charge = c.charge;
+      pose.charge = c.gesture || c.charge;
       pose.ground = null;
       pose.move = c.move;
-      pose.glide = c.body.dive ? 'dive' : c.body.climb ? 'climb' : c.body.surf || c.body.ride ? 'surf' : null;
+      pose.glide = c.body.dive ? 'dive' : c.body.climb ? 'climb' : c.body.surf ? 'surf' : null;
       pose.wall = c.body.climb ? c.body.wallN : null;
       pose.protect = c.protectT > 0;
       pose.aiming = c.charging || c.fireCd > 0;
@@ -1372,7 +1443,8 @@ export class Game {
       // léger champ de vision à grande vitesse
       this.fovKick = Math.max(0, this.fovKick - dt * 14);
       const speed = c.body.speed;
-      fov += this.fovKick + clamp((speed - 12) * 0.5, 0, 5) + (c.body.surf || c.body.ride ? 5 : 0);
+      fov += this.fovKick + clamp((speed - 12) * 0.5, 0, 5) + (c.body.surf ? 5 : 0);
+      if (this.scope > 0) { const k = this.scope * this.scope * (3 - 2 * this.scope); fov += (this.settings.fov * WEAPONS[2].scope - fov) * k; }
     } else if (this.mode === 'match' && this.local && !this.local.alive) {
       // death cam: float back and look at the killer
       const c = this.local;
@@ -1449,7 +1521,7 @@ export class Game {
     if (this.mode !== 'match' || !this.local) return;
     const c = this.local;
     const sp = clamp(c.body.speed / TUNE.runSpeed, 0, 1);
-    this.viewmodel.charge = c.charge;
+    this.viewmodel.charge = c.gesture || c.charge;
     this.viewmodel.update(dt, {
       lookDX: inp.lookX || 0,
       lookDY: inp.lookY || 0,
@@ -1459,6 +1531,7 @@ export class Game {
       time: this.realTime,
       dead: !c.alive || this.matchState === 'results',
       move: c.move,
+      scope: this.scope,
       low: c.body.dive ? 1 : c.body.climb ? .45 : 0,
       pressure: c.pressure,
       ammoFrac: c.pressure,
@@ -1491,14 +1564,14 @@ export class Game {
         grapple = this._gReady ? 'ready' : 'none';
       }
     }
-    const w = WEAPONS[c.weaponType] ?? WEAPONS[7];
+    const w = WEAPONS[c.weaponType] ?? WEAPONS[DEFAULT_WEAPON];
     const low = c.pressure < pressureCost(w);
     const spread = clamp((c.body.speed / 14) * 0.6 + (c.body.grounded ? 0 : 0.3) + this.view.recoil * 6, 0, 1);
     this.ui.hud.update({
       health: Math.max(0, Math.ceil(c.health)),
       maxHealth: TUNE.maxHealth,
       pressure: c.pressure, pressureLow: low, ink: c.pressure, inkLow: low,
-      charge: w.kind === 'charger' ? c.charge : null,
+      charge: w.chargeTime ? c.charge : null,
       move: this._hudMove(c), streak: c.streak,
       weaponIndex:c.weaponType, timeLeft:this.timeLeft, teamColors:this.teamColors, myTeam:c.team,
       team1:this.hudRows[0], team2:this.hudRows[1],
@@ -1516,7 +1589,7 @@ export class Game {
       players: this.combatants.length,
       weaponName: w.name,
       water: c.alive && !c.body.climb && c.body.under ? (c.body.under === c.team ? 'ally' : 'enemy') : null,
-      glide: c.body.dive ? 'dive' : c.body.climb ? 'climb' : c.body.ride ? 'ride' : c.body.surf ? 'surf' : null,
+      glide: c.body.dive ? 'dive' : c.body.climb ? 'climb' : c.body.surf ? 'surf' : null,
     });
     if (c.alive && c.health < 30 && this.realTime - this._lastHeartbeat > 0.9) {
       this._lastHeartbeat = this.realTime;
@@ -1573,6 +1646,7 @@ export class Game {
         if (hero === (this.matchOpts.hero ?? 0)) this.net?.setVariant(variant);
         return true;
       },
+      createStage: (canvas, opts) => new Vestiaire(canvas, opts),
       onPlaySolo: (o) => this.startSolo(o),
       onCreateRoom: (o) => this._createRoom(o),
       onJoinRoom: (o) => this._joinRoom(o),
@@ -1619,7 +1693,7 @@ export class Game {
       this.ui.setOnline({ status: 'unavailable', message: info.message || '' });
       return;
     }
-    this.matchOpts = { mapIndex: opts.mapIndex ?? 0, rule:opts.rule??0, bots: 9, difficulty: opts.difficulty ?? 1, hero:opts.hero??0, weapon: opts.weapon ?? 7 };
+    this.matchOpts = { mapIndex: opts.mapIndex ?? 0, rule:opts.rule??0, bots: 9, difficulty: opts.difficulty ?? 1, hero:opts.hero??0, weapon: opts.weapon ?? DEFAULT_WEAPON };
     await this._joinRoom({ name: opts.name, code: randomCode(), creating: true });
   }
 
@@ -1758,7 +1832,7 @@ export class Game {
     const killer = killerId ? this.combatants.find((c) => c.id === killerId) : null;
     if (victim && victim.alive && victim.isRemote) {
       victim.alive = false;
-      this._deathFx(victim);
+      this._deathFx(victim, killer);
     }
     if (killer && (killer.isLocal || (killer.isBot && this.net?.isHost))) this._creditKill(killer, victim);
     if (victim) this._feed(killer, victim, weapon, killerId);

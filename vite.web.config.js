@@ -11,5 +11,6 @@ export default defineConfig({
     assetsInlineLimit: 4096,
     chunkSizeWarningLimit: 3000,
     sourcemap: false,
+    rollupOptions: { input: { index: 'index.html', atelier: 'atelier-vfx.html' } }, // le jeu et la galerie des effets à valider
   },
 });

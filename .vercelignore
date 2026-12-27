@@ -4,7 +4,7 @@
 *.blend1
 Atelier-Eau/
 Claude-Eau/
-atelier/
+/atelier/
 docs/brief/
 qa/runs/
 Jouer-RTX.cmd

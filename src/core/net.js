@@ -47,7 +47,7 @@ export const ONLINE_UNAVAILABLE_MESSAGE =
 const ROOM_TIMEOUT_MESSAGE =
   'Le service de salons ne répond pas pour l’instant. Réessaie dans un moment, ou joue contre des bots.';
 
-const PROTO = 3; // 3 : eau d'équipe, gestes communs et techniques E
+const PROTO = 4; // 4 : Marteau, Huître, Méduse et Nautile, chute des tirs en trois temps
 const VERSION_MESSAGE = 'Ce salon utilise une autre version du jeu. Recharge la page, et demande à l’hôte de faire pareil.';
 const ROOM_RE = /^[a-z0-9][a-z0-9_.-]{0,47}$/;
 const PRESENCE_LIMIT = 4096; // limite de la plateforme (JSON UTF-8 de l'objet fusionné)
@@ -69,8 +69,8 @@ const SH_MAX_AGE = 2500, BS_MAX_AGE = 2500, DT_MAX_AGE = 15000, BD_MAX_AGE = 150
 const SNAP_KEEP = 32;
 const POS_LIM = 5000, VEL_LIM = 600;
 const OFF_CREEP = 0.01; // dérive autorisée de l'estimation de décalage d'horloge (10 ms/s)
-const W_MAX = 10; // index d'arme le plus grand accepté pour un tir (0..6)
-const MAIN_WEAPONS = [0,1,2,5,6,7,8,9,10]; 
+const W_MAX = 14; // index d'arme le plus grand accepté pour un tir (0..6)
+const MAIN_WEAPONS = [0,1,2,5,10,11,12,13,14];
 const MAX_COLORS = 10;
 const wpOk = (x, def = 0) => (Number.isInteger(x) && MAIN_WEAPONS.includes(x) ? x : def);
 const GRAPPLE_STATES = ['idle', 'shoot', 'attached', 'retract'];
@@ -1067,7 +1067,7 @@ function flagsOf(c) {
   let f = 0;
   if (c.charging === true || (c.charging === undefined && isNum(c.charge) && c.charge > 0)) f |= FL_CHARGE;
   const b = c.body;
-  if (b) f |= (b.surf || b.ride ? FL_SURF : 0) | (b.dive ? FL_DIVE : 0) | (b.climb ? FL_CLIMB : 0);
+  if (b) f |= (b.surf ? FL_SURF : 0) | (b.dive ? FL_DIVE : 0) | (b.climb ? FL_CLIMB : 0);
   return f;
 }
 

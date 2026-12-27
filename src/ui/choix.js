@@ -3,15 +3,16 @@ import { RULES } from '../game/pvp.js';
 import { CREW } from '../game/crew.js';
 import { FAMILY_BY_TYPE } from '../game/arsenal.js';
 import { POINTS, UNLOCK_AT } from '../game/skins.js';
-import { WEAPONS, cleanName, el, heroArt, icon, refs, tpl, uid, weaponArt, weaponIndex, weaponInfo } from './dom.js';
+import { WEAPONS, arenaArt, cleanName, el, heroArt, icon, refs, tpl, uid, weaponArt, weaponIndex, weaponInfo } from './dom.js';
 import { TECHS } from '../game/moves.js';
 import { traceSVG } from './mouvements.js';
+import { STATS, weaponStat } from './stats.js';
 
 export const DIFF_LABELS = ['Facile', 'Normal', 'Difficile'];
 /** Rappel très court de la condition de victoire, à droite de chaque mode. */
 export const RULE_HINTS = ['3 vies chacun', 'premier à 100', '100 s au centre'];
-/** Fond de la carte de chaque poulpe, d'après la planche. */
-const TINTS = ['#FFD9BC', '#CFF3E2', '#CBDCFF', '#E6D8FF', '#FFD3DF'];
+/** Aplat de chaque poulpe : sa couleur, assez claire pour porter du texte marine. */
+const TINTS = ['#FF8A2B', '#4FDDB0', '#7FB0FF', '#C0A2FF', '#FF86A8'];
 const SKIN_HOW = `+${POINTS.match} par match, +${POINTS.kill} par élimination, +${POINTS.win} si victoire. B à ${UNLOCK_AT[1]} pts, C à ${UNLOCK_AT[2]} pts`;
 
 /** Garde un nombre et son unité sur la même ligne. */
@@ -42,10 +43,11 @@ export class TechPicker {
   constructor(onPick, { compact = false, key = (n) => n } = {}) {
     this.key = key;
     this.root = tpl(`<section class="gp-moves${compact ? ' gp-moves--compact' : ''}" aria-label="Ta technique">
-  <div class="gp-moves__hero"><img alt="" data-ref="img"><div><p class="gp-moves__name" data-ref="name"></p><p class="gp-moves__passive" data-ref="passive"></p></div></div>
+  <div class="gp-moves__hero"><img alt="" data-ref="img"><div><p class="gp-moves__name" data-ref="name"></p><p class="gp-moves__trait" data-ref="trait"></p><p class="gp-moves__passive" data-ref="passive"></p></div></div>
   <p class="gp-moves__h"><kbd class="gp-key gp-moves__key" data-ref="key">E</kbd><span data-ref="title">Ta technique</span></p>
   <div class="gp-moves__list" data-ref="list">${'<button type="button" class="gp-mcard" aria-pressed="false"><span class="gp-mcard__trace"></span><span class="gp-mcard__txt"><span class="gp-mcard__name"></span><span class="gp-mcard__desc"></span></span></button>'.repeat(2)}</div>
   <p class="gp-moves__all" data-ref="all"></p>
+  ${compact ? '' : '<svg class="gp-moves__edge" viewBox="0 0 40 400" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H15C33 52 34 96 21 148S4 236 17 288 30 366 20 400H0Z"/></svg>'}
 </section>`);
     this.r = refs(this.root);
     this.hero = -1;
@@ -59,6 +61,7 @@ export class TechPicker {
       this.root.style.setProperty('--tint', TINTS[hero]);
       this.r.img.src = heroArt(hero);
       this.r.name.textContent = CREW[hero][0];
+      this.r.trait.textContent = CREW[hero][2];
       this.r.passive.textContent = unbreak(CREW[hero][3]);
       this.cards.forEach((b, i) => {
         const m = TECHS[hero][i];
@@ -94,10 +97,13 @@ export class WeaponPicker {
   <div class="gp-wpick__grid">${WEAPONS.map((w) => `<label class="gp-wcard">
     <input class="gp-sr" type="radio" name="${p}" value="${w.idx}"><img class="gp-wcard__art" src="${weaponArt(w.idx)}" alt=""><span class="gp-wcard__name">${w.name}</span>
   </label>`).join('')}</div>
-  <div class="gp-skins"><div class="gp-skins__txt"><p class="gp-skins__tip" data-ref="tip"></p><p class="gp-skins__how" data-ref="how"></p></div><div class="gp-skins__row" data-ref="row" role="group" aria-label="Skin de l’arme"></div></div>
+  <div class="gp-skins"><div class="gp-skins__txt"><p class="gp-skins__name" data-ref="name"></p><p class="gp-skins__tip" data-ref="tip"></p></div>
+  <ul class="gp-stats">${STATS.map(([, label]) => `<li><span>${label}</span><i><b></b></i></li>`).join('')}</ul>
+  <div class="gp-skins__row" data-ref="row" role="group" aria-label="Skin de l’arme"></div><p class="gp-skins__how" data-ref="how"></p></div>
 </fieldset>`);
     this.r = refs(this.root);
     this.skinRow = this.r.row;
+    this.bars = [...this.root.querySelectorAll('.gp-stats b')];
     this.inputs = [...this.root.querySelectorAll('input')];
     this.root.addEventListener('change', (e) => { this.set(+e.target.value); onChange(this.value); });
     this.skinRow.addEventListener('click', (e) => {
@@ -124,18 +130,21 @@ export class WeaponPicker {
       const img = i.nextElementSibling;
       if (img.getAttribute('src') !== src) img.src = src;
     }
-    this.r.tip.textContent = weaponInfo(this.value).tip;
+    const w = weaponInfo(this.value);
+    this.r.name.textContent = w.name;
+    this.r.tip.textContent = w.tip;
+    this.bars.forEach((b, i) => { b.style.transform = `scaleX(${weaponStat(this.value, STATS[i][0]).toFixed(3)})`; });
     const info = this.skins.info(this.value);
     if (!info || !FAMILY_BY_TYPE[this.value]) {
       this.skinRow.textContent = '';
-      this.r.how.textContent = 'Pas de skin pour cette arme';
+      this.r.how.textContent = 'Une seule finition pour cette arme.';
       return;
     }
     this.r.how.textContent = info.skins.every((s) => s.unlocked) ? 'Les trois finitions sont libres.' : `Tu as ${info.points} pts. ${SKIN_HOW}`;
     this.skinRow.innerHTML = info.skins.map((s, i) => {
       const on = i === info.chosen;
       const state = s.unlocked ? '' : `, encore ${s.need} points`;
-      return `<button type="button" class="gp-skin${on ? ' is-on' : ''}${s.unlocked ? '' : ' is-locked'}" data-skin="${i}" aria-pressed="${on}" aria-label="Skin ${s.letter}, ${s.name}${state}" title="${s.name}${state}"${s.unlocked ? '' : ' disabled'}>${s.letter}${s.unlocked ? '' : icon('lock')}</button>`;
+      return `<button type="button" class="gp-skin${on ? ' is-on' : ''}${s.unlocked ? '' : ' is-locked'}" data-skin="${i}" aria-pressed="${on}" aria-label="Skin ${s.letter}, ${s.name}${state}" title="${s.name}${state}"${s.unlocked ? '' : ' disabled'}><img alt="" src="${weaponArt(this.value, i)}"><span>${s.name}</span>${s.unlocked ? '' : icon('lock')}</button>`;
     }).join('');
   }
 }
@@ -147,10 +156,10 @@ export class OptionsForm {
     const p = this.p = uid('o');
     this.onChange = onChange;
     this.value = { mapIndex: 0, difficulty: 0, rule: 0 };
-    const seg = (name, label, i, hint = '') => `<label class="gp-opt"><input class="gp-sr" type="radio" name="${p}-${name}" value="${i}"><span>${label}</span>${hint ? `<small>${hint}</small>` : ''}</label>`;
+    const seg = (name, label, i, hint = '') => `<label class="gp-opt"><input class="gp-sr" type="radio" name="${p}-${name}" value="${i}"><span>${label}</span>${hint ? `<small>${hint}</small>` : ''}${name === 'diff' ? `<i class="gp-level" aria-hidden="true">${'<b></b>'.repeat(3)}</i>` : ''}</label>`;
     this.root = tpl(`<div class="gp-opts${compact ? ' gp-opts--compact' : ''}">
   <fieldset class="gp-fieldset gp-rule"><legend class="gp-label">Mode</legend><div class="gp-optlist" data-ref="rule">${RULES.map((l, i) => seg('rule', l, i, RULE_HINTS[i])).join('')}</div></fieldset>
-  <fieldset class="gp-fieldset gp-maps"><legend class="gp-label">Carte</legend><div class="gp-optlist" data-ref="maps"></div></fieldset>
+  <fieldset class="gp-fieldset gp-maps"><legend class="gp-label">Carte</legend><div class="gp-optlist gp-optlist--maps" data-ref="maps"></div></fieldset>
   <fieldset class="gp-fieldset gp-field"><legend class="gp-label">Bots</legend><div class="gp-optlist gp-optlist--row" data-ref="diff">${DIFF_LABELS.map((l, i) => seg('diff', l, i)).join('')}</div></fieldset>
 </div>`);
     this.r = refs(this.root);
@@ -169,7 +178,10 @@ export class OptionsForm {
       inp.name = this.p + '-map';
       inp.value = String(i);
       inp.disabled = !!this.disabled;
-      lab.append(inp, el('span', null, cleanName(m.name, 40)));
+      const art = arenaArt(m.id, true);
+      if (art) { const img = el('img'); img.alt = ''; img.src = art; lab.append(img); lab.classList.add('gp-opt--map'); }
+      lab.prepend(inp);
+      lab.append(el('span', null, cleanName(m.name, 40)));
       if (m.blurb) lab.title = String(m.blurb);
       this.r.maps.append(lab);
     });

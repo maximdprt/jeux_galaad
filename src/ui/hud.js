@@ -9,6 +9,7 @@ import { NAVY, safeColor, teamPalette } from './couleurs.js';
 import { clamp01, cleanName, el, findWeapon, heroArt, icon, refs, ringHTML, ringParts, setRing, tpl, weaponArt, weaponIndex, weaponInfo } from './dom.js';
 import { techOf } from '../game/moves.js';
 import { traceSVG } from './mouvements.js';
+import { Minimap } from './minimap.js';
 
 const TEAM_SIZE = 5;
 export const DEFAULT_TEAM_COLORS = ['#ff6a1f', '#3a6bff'];
@@ -24,7 +25,7 @@ const KF_FRAME = [{ opacity: 0.85 }, { opacity: 0 }];
 const KF_IN = [{ opacity: 0 }, { opacity: 1 }];
 const KF_FADE = [{ opacity: 1 }, { opacity: 0 }];
 const KF_POP = [{ opacity: 0, transform: 'scale(.86)' }, { opacity: 1, transform: 'scale(1.04)', offset: 0.6 }, { opacity: 1, transform: 'scale(1)' }];
-const KF_CONFIRM = [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none', offset: 0.09 }, { opacity: 1, transform: 'none', offset: 0.85 }, { opacity: 0, transform: 'none' }];
+const KF_KILL = [{ opacity: 0, transform: 'translateY(1.5rem) rotate(-5deg) scale(.8)' }, { opacity: 1, transform: 'translateY(0) rotate(1.5deg) scale(1.08)', offset: .06 }, { opacity: 1, transform: 'none', offset: .12 }, { opacity: 1, transform: 'none', offset: .88 }, { opacity: 0, transform: 'translateY(-.5rem)' }];
 const KF_CONFIRM_CALM = [{ opacity: 0 }, { opacity: 1, offset: 0.09 }, { opacity: 1, offset: 0.85 }, { opacity: 0 }];
 const KF_STREAK = [{ opacity: 0, transform: 'rotate(-7deg) scale(.7)' }, { opacity: 1, transform: 'rotate(-2deg) scale(1.05)', offset: 0.2 }, { opacity: 1, transform: 'rotate(-2deg)', offset: 0.32 }, { opacity: 1, transform: 'rotate(-2deg)', offset: 0.82 }, { opacity: 0, transform: 'rotate(-2deg) translateY(-10px)' }];
 const KF_ROW = [{ opacity: 0, transform: 'translateX(24px)' }, { opacity: 1, transform: 'none' }];
@@ -38,6 +39,8 @@ const HTML = `<div class="gp-hud">
   <div class="gp-frame gp-frame--low"></div>
   <div class="gp-frame gp-frame--protect"></div>
 
+  <div class="gp-scope" data-ref="scope" aria-hidden="true"><svg viewBox="-160 -90 320 180" preserveAspectRatio="xMidYMid slice"><path class="gp-scope__noir" fill-rule="evenodd" d="M-400-400H400V400H-400ZM0-78A78 78 0 1 0 0 78A78 78 0 1 0 0-78Z"/><circle class="gp-scope__bague" r="78"/><circle class="gp-scope__filet" r="73.5"/><path class="gp-scope__mire" d="M-73 0H-9M9 0H73M0-73V-9M0 9V73M-24-3V3M-40-3V3M24-3V3M40-3V3M-3 18H3M-2 27H2M-3 36H3"/><circle class="gp-scope__point" r="1.1"/></svg></div>
+  <canvas class="gp-map" data-ref="map" role="img" aria-label="Plan du terrain : alliés, adversaires et peinture"></canvas>
   <div class="gp-tl">
     <div class="gp-chip gp-fps" data-ref="fps">60 fps</div>
     <div class="gp-chip gp-onl" data-ref="online">En ligne</div>
@@ -70,7 +73,6 @@ const HTML = `<div class="gp-hud">
     <div class="gp-hit" data-ref="hit"><i style="--r:45deg"></i><i style="--r:135deg"></i><i style="--r:225deg"></i><i style="--r:315deg"></i></div>
     <div class="gp-nums" data-ref="nums">${'<b></b>'.repeat(6)}</div>
     <div class="gp-aim"><span data-ref="aim"></span></div>
-    <div class="gp-confirm"><span data-ref="confirm"></span></div>
   </div>
 
   <div class="gp-vitals">
@@ -83,7 +85,7 @@ const HTML = `<div class="gp-hud">
   </div>
 
   <ul class="gp-hints" data-ref="hints" aria-label="Rappel des commandes">
-    <li><kbd class="gp-key">Clic</kbd>tirer</li><li><kbd class="gp-key" data-k="surf"></kbd>surfer sur ton eau</li><li><kbd class="gp-key" data-k="dive"></kbd>plonger dedans</li><li><kbd class="gp-key" data-k="jump"></kbd>sauter, grimper</li><li><kbd class="gp-key">Clic droit</kbd>se balancer</li><li><kbd class="gp-key" data-k="tech"></kbd>technique</li><li><kbd class="gp-key">Tab</kbd>scores</li><li><kbd class="gp-key">Échap</kbd>pause</li>
+    <li><kbd class="gp-key">Clic</kbd>tirer</li><li><kbd class="gp-key" data-k="surf"></kbd>surfer sur ton eau</li><li><kbd class="gp-key" data-k="dive"></kbd>plonger dedans</li><li><kbd class="gp-key" data-k="jump"></kbd>sauter, grimper</li><li><kbd class="gp-key">Clic droit</kbd><span data-ref="droit">se balancer</span></li><li><kbd class="gp-key" data-k="tech"></kbd>technique</li><li><kbd class="gp-key">Tab</kbd>scores</li><li><kbd class="gp-key">Échap</kbd>pause</li>
   </ul>
 
   <div class="gp-touch">
@@ -113,6 +115,7 @@ const HTML = `<div class="gp-hud">
     <div class="gp-sb__team gp-sb__team--en" data-ref="sbEn">${TABLE}</div>
   </div>
 
+  <div class="gp-line gp-line--kills"><div class="gp-kills" data-ref="kills" aria-live="polite"></div></div>
   <div class="gp-line gp-line--death"><div class="gp-death" data-ref="death" role="status">
     <img class="gp-death__w" data-ref="dImg" alt="">
     <div class="gp-death__txt"><p class="gp-death__title" data-ref="dTitle"></p><p class="gp-death__by" data-ref="dBy"></p></div>
@@ -121,10 +124,14 @@ const HTML = `<div class="gp-hud">
 </div>`;
 
 export class Hud {
+  /** Lunette de l'Espadon. */
+  scope(on) { if (on !== this.scoped) { this.scoped = on; this.root.classList.toggle('is-scoped', on); } }
+
   constructor(ui) {
     this.ui = ui;
     this.root = tpl(HTML);
     const r = this.r = refs(this.root);
+    this.map = new Minimap(r.map);
     this.c = Object.create(null); // dernières valeurs affichées
     this.arcs = [...r.dmg.children];
     this.arcAnims = [];
@@ -241,6 +248,7 @@ export class Hud {
     }
 
     // Arme et pression
+    if (s.weaponIndex !== this.c.droit) { this.c.droit = s.weaponIndex; this.r.droit.textContent = s.weaponIndex === 2 ? 'lunette (balancier : A)' : 'se balancer'; }
     const wi = weaponIndex(s.weaponIndex | 0);
     if (wi !== c.wi) {
       c.wi = wi;
@@ -317,7 +325,7 @@ export class Hud {
     if (state === this.c.wet) return;
     this.c.wet = state;
     this.r.water.dataset.state = state;
-    const t = { surf: 'Surf', dive: 'Plongée', climb: 'Ascension', ride: 'Sur la vague', enemy: 'Eau adverse', ally: 'Ton eau' }[state];
+    const t = { surf: 'Surf', dive: 'Plongée', climb: 'Ascension', enemy: 'Eau adverse', ally: 'Ton eau' }[state];
     if (t) this.r.waterT.textContent = t;
   }
 
@@ -388,11 +396,18 @@ export class Hud {
   }
 
   /** « Ventouse éclaboussé » sous le viseur pendant 1,4 s. */
-  confirmKill(name, color) {
-    const n = this.r.confirm;
-    n.textContent = cleanName(name, 18) + ' éclaboussé';
-    n.style.setProperty('--c', color ? safeColor(color, NAVY) : 'var(--en)');
-    this._play('confirm', n, this.reduced ? KF_CONFIRM_CALM : KF_CONFIRM, 1400, 'linear');
+  /** Élimination réussie : une carte s'empile en bas, trois au plus. Portrait renversé, arme, nom. */
+  confirmKill(name, color, hero = 0, weapon = 5) {
+    const box = this.r.kills, n = el('div', 'gp-kill');
+    n.style.setProperty('--c', safeColor(color));
+    const face = el('span', 'gp-kill__face'), img = el('img'); img.src = heroArt(hero); img.alt = ''; face.append(img);
+    const arme = el('img', 'gp-kill__w'); arme.src = weaponArt(weapon); arme.alt = '';
+    const t = el('span', 'gp-kill__n'); t.textContent = cleanName(name);
+    n.append(arme, t, face);
+    while (box.children.length > 2) box.lastElementChild.remove();
+    box.prepend(n);
+    const vie = this.reduced ? KF_CONFIRM_CALM : KF_KILL;
+    n.animate(vie, { duration: 2600, easing: 'linear', fill: 'forwards' }).onfinish = () => n.remove();
   }
 
   /** Badge de série, 0,75 s, au-dessus du viseur et hors de la ligne de tir. */

@@ -554,6 +554,7 @@ export const LEGACY_ARSENAL = URLP.has('ancien');
 /** Builders indexés par weaponType : (inkColor, skin, { fp }) -> Group. */
 export const WEAPON_MESH_BY_TYPE = Object.fromEntries(Object.entries(LEGACY).map(([t, f]) => [t,
   (ink, skin = 0, opts = {}) => (!LEGACY_ARSENAL && hasArsenal(+t) ? makeArsenalWeapon(+t, ink, skin, opts) : f(ink))]));
+for (const t of [11, 12, 13, 14]) WEAPON_MESH_BY_TYPE[t] = WEAPON_MESH_BY_TYPE[5]; // jamais dessiné : poissons.js fournit toujours le modèle
 export const isArsenal = (t) => !LEGACY_ARSENAL && hasArsenal(+t);
 
 export function batchWeapon(mesh) {

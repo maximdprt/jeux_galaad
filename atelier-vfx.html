@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:,">
+    <title>Gravipoulpe, atelier VFX</title>
+    <meta name="theme-color" content="#14225A" />
+  </head>
+  <body>
+    <div id="page">
+      <header>
+        <h1>Atelier VFX</h1>
+        <nav id="onglets" role="tablist" aria-label="Rubriques"></nav>
+        <button id="copier" type="button" disabled><span>Copier mes choix</span></button>
+      </header>
+      <aside>
+        <hgroup><h2 id="titre"></h2><p id="note"></p></hgroup>
+        <div id="liste"></div>
+      </aside>
+      <div id="cadre">
+        <canvas id="scene"></canvas>
+        <div id="degats" aria-hidden="true"></div>
+        <div id="ecran" aria-hidden="true"></div>
+        <div class="barre">
+          <div role="group" aria-label="Point de vue">
+            <button type="button" data-vue="cam">Vue libre</button><button type="button" data-vue="cote">De côté</button><button type="button" data-vue="pres">De près</button>
+          </div>
+          <button id="lent" type="button">Ralenti</button>
+          <button id="pause" type="button">Pause</button>
+          <button id="suite" type="button">Tout enchaîner</button>
+        </div>
+        <div id="attente">Les poulpes arrivent…</div>
+      </div>
+      <section aria-live="polite">
+        <div id="quoi">
+          <div class="titre"><h3 id="nom"></h3><span id="etat"></span><span id="touche"></span></div>
+          <p id="texte"></p>
+          <p id="plus"></p>
+        </div>
+        <div id="fiche" hidden>
+          <figure><figcaption id="mode"></figcaption><div id="courbe"></div></figure>
+          <dl id="chiffres"></dl>
+        </div>
+        <div id="vote"><button id="oui" type="button">Je garde</button><button id="non" type="button">Pas celle-là</button></div>
+      </section>
+    </div>
+    <textarea id="secours" hidden readonly aria-label="Mes choix"></textarea>
+    <script type="module" src="/src/atelier/main.js"></script>
+  </body>
+</html>
