@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Water } from './water.js';
 import { Sprites } from './sprites.js';
-import { Eau } from './eau.js';
+import { Eau, NAPPE } from './eau.js';
 import { SHOT_TINT } from './palette.js';
 import { Arche } from './arche.js';
 import { Encre, rgb } from './encre.js';
@@ -35,6 +35,7 @@ const MUZZLE = { 5: [.09, 2, 1], 0: [.11, 3, 1], 1: [.22, 6, 1], 2: [.2, 6, 2], 
  * Techniques E et gestes communs : [anneaux, rayon, couronne, gouttes, vitesse, dispersion, montée].
  * vitesse < 0 : gouttes éjectées vers l'arrière du trajet.
  */
+const NAPPES = new Set(['tornade', 'vague', 'tunnel', 'meteore']);
 const MOVE = {
   demitour: [2, .8, .7, 20, -6, 2.4, 1.4], tornade: [3, 1.2, 1.1, 30, 1, 7, 2.6],
   vague: [2, 1, 1.2, 18, 4, 2.4, 2.6], tunnel: [2, .8, 1, 18, 0, 2, 3.4],
@@ -181,11 +182,12 @@ export class FX {
   }
 
   /** `follow` : position vivante du pilote, `floor` : hauteur du sol sous lui. */
-  move(id, phase, pos, dir, color, follow = null, floor = pos.y - .55, goal = null) {
+  move(id, phase, pos, dir, color, follow = null, floor = pos.y - .55, goal = null, qui = null) {
     const m = MOVE[id];
     if (!m) return;
     const start = pos.clone();
-    TECHNIQUES[id]?.(this.encre, { p: start, ou: () => (follow || start).clone(), dir: dir.clone(), c: rgb(color), phase, sol: floor, but: goal && goal.clone() });
+    TECHNIQUES[id]?.(this.encre, { p: start, ou: () => (follow || start).clone(), dir: dir.clone(), c: rgb(color), phase, sol: floor, but: goal && goal.clone(), qui });
+    if (NAPPES.has(id)) return; // ces quatre-là sont entièrement dessinées par leurs nappes
     const [, r, crown, n, speed, spread, lift] = m, k = phase ? .7 : 1, c = this._rgb(color);
     for (let i = 0; i < 1; i++) this._burst(RING, pos, dir, .24 + i * .06, r * .4, r * k * (1.25 - i * .18), 0, i ? c : WATER, i ? .8 : 0, speed * (.4 + i * .5), i * .05);
     if (crown) this._burst(CROWN, _t1.copy(pos).addScaledVector(UP, -.45), UP, .32, r * .5, r * 1.3 * k, crown * .7, WATER, 0);
@@ -242,13 +244,18 @@ export class FX {
     this.arena = arena;
     const b = c.body, v = b.vel, flat = Math.hypot(v.x, v.z);
     c.sprayT = (c.sprayT || 0) - dt;
+    if (c.plonge && !b.dive) { // émergence : quelques gouttes
+      c.plonge = false; const c3 = rgb(c.color);
+      if (c.alive !== false) for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; this._bead(pos.x + Math.cos(a) * .45, pos.y - .3, pos.z + Math.sin(a) * .45, Math.cos(a) * 1.8, 2.4 + rnd() * 1.4, Math.sin(a) * 1.8, .35, .04 + rnd() * .03, 17, i % 3 ? c3 : FOAM, 1); }
+    }
     if (b.dive) {
       const c3 = this._rgb(c.color), y = pos.y - (c.isLocal ? .1 : .3);
+      c.plonge = true;
       if (!c.isLocal) this.eau.dome(pos.x, y + .02, pos.z, .72 + .05 * Math.min(1, flat / 8), .4, c3, .55);
-      if (!c.isLocal && flat > 1.2) this.draws.push(() => { for (const s of [-1, 1]) for (let i = 1; i < 7; i++) { // sillage en V
-        const u = i * .3, o = (.3 + i * .1) * s, X = -v.x / flat, Z = -v.z / flat, w = .05 * (1 - i / 8);
-        this.water.bead.put(pos.x + X * u - Z * o, y + .05, pos.z + Z * u + X * o, X - Z * .33 * s, 0, Z + X * .33 * s, w, .03, .19, 1, 1, 1, 1);
-      } });
+      if (flat > .8) { // deux filets divergents, couchés dans le sens de la vitesse, éteints à l'arrêt
+        const k = Math.min(1, (flat - .8) / 5); _t1.set(pos.x, y, pos.z); _dir.set(v.x / flat, 0, v.z / flat);
+        for (const s of [-1, 1]) this.eau.nappe(NAPPE.SILLAGE, _t1, _dir, 0, 1.05, .13 * k, c3, .95 * k, s, 3);
+      }
       if (c.sprayT <= 0 && flat > 1.2) {
         c.sprayT = .13;
         this.sprites.put({ x: pos.x - v.x * .05, y: y + .07, z: pos.z - v.z * .05, dir: UP, mode: 2, kind: 2, image: 5, tint: FOAM, life: .6, s0: .7, s1: 2.3, ease: 2, alpha: .75 });
@@ -289,13 +296,21 @@ export class FX {
     if (going) { _dir.set(-n.x, 0, -n.z); this.sprites.ribbons.follow(c, 'vague', c.hero, _t1.set(pos.x - n.x * .25, pos.y - .2, pos.z - n.z * .25)); }
   }
 
-  /** Vagues collectives en cours. */
+  /** Déferlantes en cours : une nappe qui roule vers l'avant, suivie d'une écume courte ; elle s'effondre au premier obstacle. */
   crests(list, color, dt = 0) {
-    for (const w of list) if (!w.dead) { // écume : la lèvre crache des billes blanches sur toute sa largeur
-      const c = this._rgb(color(w.team)), n = Math.min(9, Math.round(dt * 420));
-      for (let i = 0; i < n; i++) { const k = (rnd() - .5) * 4, h = 1.05 + rnd() * .3; this._bead(w.pos.x + w.dir.x * .7 - w.dir.z * k, w.pos.y + h, w.pos.z + w.dir.z * .7 + w.dir.x * k, w.dir.x * 9 + (rnd() - .5) * 2, 1.5 + rnd() * 2.5, w.dir.z * 9 + (rnd() - .5) * 2, .3 + rnd() * .25, .05 + rnd() * .07, 13, i % 3 ? FOAM : c, 1); }
+    for (const w of list) {
+      const c = rgb(color(w.team)), leve = Math.min(1, w.age * 1.9), h = 1.2 * leve * (2 - leve) * w.fade, rx = -w.dir.z, rz = w.dir.x;
+      this.eau.nappe(NAPPE.DEFERLANTE, w.pos, w.dir, .35 + .65 * leve, 2.1, h, c, .98 * Math.min(1, w.fade * 1.6));
+      if (w.dead) {
+        if (!w.choc || w.tombe) continue;
+        w.tombe = true; // la crête casse : tout retombe au pied de l'obstacle
+        for (let i = 0; i < 20; i++) { const k = (i / 19 - .5) * 3.8; this._bead(w.pos.x + rx * k, w.pos.y + .5 + rnd() * .6, w.pos.z + rz * k, -w.dir.x * (1 + rnd() * 2) + rx * k, 1.2 + rnd() * 2, -w.dir.z * (1 + rnd() * 2) + rz * k, .45, .06 + rnd() * .05, 18, i % 3 ? c : FOAM, 1); }
+        continue;
+      }
+      if (rnd() < dt * 46 && w.age > .12) { // l'écume se détache de la lèvre
+        const k = (rnd() - .5) * 3.6; this._bead(w.pos.x + rx * k + w.dir.x * .4, w.pos.y + h * (.95 - .12 * k * k), w.pos.z + rz * k + w.dir.z * .4, w.dir.x * 11, 1 + rnd() * 1.4, w.dir.z * 11, .32, .035 + rnd() * .04, 18, rnd() < .6 ? FOAM : c, 1);
+      }
     }
-    for (const w of list) this.eau.crest(w.pos, w.dir, 2.1, (.5 + .75 * Math.min(1, w.age * 5)) * (w.dead ? w.fade : 1), this._rgb(color(w.team)), .92 * w.fade);
   }
   /** Signature visuelle du passif d'un pilote. */
   passive(hero, pos, dir) { this.sprites.passive(hero, pos, dir); }

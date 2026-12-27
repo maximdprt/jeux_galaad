@@ -24,19 +24,18 @@ const TECH_JEU = {
   demitour(P, a) { a.body.surf = true; for (let x = -6; x < 4; x += .8) P.sol.tache(x, 0, 1, a.c); a.va([2.4, 0], .9); P.apres(.9, () => a.look.set(-1, 0, 0)); a.pose('demitour', .3, { attente: .9, dir: V(-1, 0, 0), fx: true }); a.va([-5, 0], .9, { attente: 1 }); },
   tornade(P, a) { const b = P.acteur(4, { pos: [1.9, .8], vers: [-1, 0], equipe: 2 }), c = P.acteur(2, { pos: [-1.7, -1.4], vers: [1, 0], equipe: 2 }); a.renderPos.set(0, RAYON, 0); a.pose('tornade', .62, { attente: .5, fx: true }); b.va([5.4, 2], .5, { attente: .62, saut: 1 }); c.va([-4.6, -3.4], .5, { attente: .66, saut: 1 }); },
   vague(P, a) {
-    a.renderPos.x = -5; const b = P.acteur(0, { pos: [1.6, .4], vers: [-1, 0], equipe: 2 }); a.pose('vague', .5, { attente: .5, fx: true });
-    const w = { pos: V(-4, 0, 0), dir: V(1, 0, 0), age: 0, fade: 1, dead: false, team: 1 }; let pris = false;
-    P.suite(.95, (t, dt, k) => { w.age = t; w.pos.x = -4 + 10 * k; w.fade = 1 - Math.max(0, k - .88) * 8; P.fx.crests([w], () => EAU_ALLIEE, dt); P.sol.tache(w.pos.x, 0, 1.6, a.c);
-      if (!pris && w.pos.x > b.pos.x - .8) { pris = true; P.onProjectileHit({ pos: b.pos.clone(), shooter: a }, b, 35, V(1, 0, 0)); b.va([5.6, .8], .75, { saut: 1.5 }); b.pose('salto', .75); } }, .72);
+    a.renderPos.x = -5; a.pose('vague', .5, { attente: .5, fx: true });
+    const w = { pos: V(-4, 0, 0), dir: V(1, 0, 0), age: 0, fade: 1, dead: false, team: 1 }; 
+    P.suite(.95, (t, dt, k) => { w.age = t; w.pos.x = -4 + 10 * k; w.fade = 1 - Math.max(0, k - .88) * 8; P.fx.crests([w], () => EAU_ALLIEE, dt); P.sol.tache(w.pos.x, 0, 1.6, a.c); }, .72);
   },
   tunnel(P, a) { a.renderPos.x = -4; a.but = V(4, 0, 0); for (const x of [-4, 4]) P.sol.tache(x, 0, 1.7, a.c); a.pose('tunnel', .4, { attente: .5, fx: true }); P.apres(.9, () => { a.renderPos.x = 4; a.avant.copy(a.renderPos); a.model.avatar?.spawn(); a.va([4, 0, 1.5], .22, { ease: (k) => 1 - (1 - k) ** 2 }); a.va([4, 0, 0], .3, { attente: .22, ease: (k) => k * k }); }); },
-  meteore(P, a) { const b = P.acteur(0, { pos: [2, .6], vers: [-1, 0], equipe: 2 }); a.va([0, 0, 5], .7, { attente: .2, ease: (k) => 1 - (1 - k) ** 2 }); a.pose('meteore', 1, { attente: .9, fx: true }); a.va([0, 0, 0], .24, { attente: 1.17, ease: (k) => k * k }); a.pose('meteore', .5, { attente: 1.41, phase: 1, fx: true }); P.apres(1.41, () => P.E.peindre(V(0, 0, 0), 2.6, a.c)); b.va([5.4, 1.6], .5, { attente: 1.45, saut: 1.1 }); },
+  meteore(P, a) { const b = P.acteur(0, { pos: [2, .6], vers: [-1, 0], equipe: 2 }); a.va([0, 0, 5], .7, { attente: .2, ease: (k) => 1 - (1 - k) ** 2 }); a.pose('meteore', 1, { attente: .9, fx: true }); a.va([0, 0, 0], .16, { attente: .9 }); a.pose('meteore', .4, { attente: 1.06, phase: 1, fx: true }); P.apres(1.06, () => P.E.peindre(V(0, 0, 0), 2.6, a.c)); b.va([5.4, 1.6], .5, { attente: 1.1, saut: 1.1 }); },
   rebond(P, a) { a.pose('rebond', .8, { attente: .3, fx: true }); a.pose('rebond', .4, { attente: .95, phase: 1, fx: true }); a.va([.6, 0, 4.6], .55, { attente: .95, ease: (k) => 1 - (1 - k) ** 2 }); a.va([2.4, 0, 0], .6, { attente: 1.5, ease: (k) => k * k }); },
   propulsion(P, a) { a.renderPos.x = -5; a.va([-4, 0, 2.2], .4, { attente: .2 }); a.pose('propulsion', 1.5, { attente: .55, dir: V(1, .3, 0), fx: true }); a.va([5, 0, 3.6], 1.5, { attente: .55 }); a.va([6.4, 0, 0], .6, { attente: 2.05, ease: (k) => k * k }); },
   ventouses(P, a) { P.bloc([.4, 3.6, 0, 6, .5, 4]); a.renderPos.x = -3; a.va([0, 0, 2.55], .45, { attente: .2 }); a.pose('ventouses', 2, { attente: .6, fx: true }); P.suite(2, () => { a.body.grounded = false; }, .6); a.mitraille(.6, 2.6); a.va([1, 0, 0], .5, { attente: 2.65, ease: (k) => k * k }); },
 };
 const techniques = TECHS.flatMap((l, hero) => l.map((t) => ({
-  id: t.id, nom: t.name, tag: CREW[hero][0], texte: t.desc, plus: `Recharge : ${t.cooldown} s. Même technique, nouvelle animation.`, dejaLa: true, dur: 3.4,
+  id: t.id, nom: t.name, tag: CREW[hero][0], texte: t.desc, plus: `Recharge : ${t.cooldown} s.`, dejaLa: true, dur: 3.4,
   cam: t.id === 'ventouses' ? [[-2.4, 2.1, 7], [0, 2.2, 0]] : ['meteore', 'rebond'].includes(t.id) ? [[-1.5, 4, 10], [.3, 1.9, 0]] : [[-1, 4.2, 9.6], [.2, .9, 0]],
   jouer(P) { TECH_JEU[t.id](P, P.acteur(hero, { pos: [0, 0], vers: [1, 0] })); },
 })));

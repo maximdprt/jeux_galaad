@@ -4,9 +4,9 @@ FPS 5v5 sur trois arènes de 96 × 116 avec deux étages au-dessus du sol. Survi
 
 ## Arsenal
 
-Requin, Dauphins, Manta, Espadon, Homard, Anguille et Hippocampe proposent chacun trois finitions. Tout est libre. Clique sur la lettre dans la sélection des armes. Les skins ne changent aucune statistique.
+Requin, Dauphins, Hippocampe, Manta, Espadon, Marteau, Huître, Méduse et Nautile proposent chacun trois finitions. Tout est libre. Clique sur la lettre dans la sélection des armes. Les skins ne changent aucune statistique.
 
-Le fichier atelier/arsenal/Visionneuse.html présente les 21 modèles. Le générateur Blender atelier/arsenal/build.py réutilise les primitives de atelier/blender/equipage.py. Les personnages animés de src/models viennent de atelier/blender/Jeu. Pour régénérer les icônes après modification des GLB, lance node qa/icons.mjs avant la compilation.
+Marteau, Huître, Méduse et Nautile sont construits en code dans src/game/poissons.js. Le fichier atelier/arsenal/Visionneuse.html présente les modèles Blender. Le générateur Blender atelier/arsenal/build.py réutilise les primitives de atelier/blender/equipage.py. Les personnages animés de src/models viennent de atelier/blender/Jeu. Pour régénérer les icônes après modification des GLB, lance node qa/icons.mjs avant la compilation.
 
 ## Jouer
 
@@ -19,6 +19,7 @@ Pour jouer sans le lanceur, ouvre dist/index.html dans Chrome ou Edge après com
 - Maj maintenu : surfer sur ton eau, 40 % plus vite. C maintenu : plonger dedans, moins visible, la pression remonte trois fois plus vite
 - Espace pour sauter, une deuxième fois en vol pour changer de direction. Maintenu contre un mur mouillé, tu grimpes
 - Clic droit maintenu : se balancer à une ancre ou un plafond, relâcher pour partir avec l'élan
+- Avec l’Espadon, clic droit vise dans la lunette et A sert au balancier
 - E pour la technique de ton pilote, à choisir avant le match. Les touches se changent dans Commandes
 - F pour signaler une position pendant quatre secondes, Tab pour les scores, Échap pour la pause
 
@@ -43,6 +44,7 @@ Sur un réseau privé de confiance, lance npm run lan sur une seule machine. Tou
 ## En ligne (Vercel)
 
 - Site : https://gravipoulpe.vercel.app (déployé automatiquement à chaque push sur `main`).
+- Galerie des effets, dont ceux à valider : https://gravipoulpe.vercel.app/atelier-vfx.html
 - Build web : `npm run build:web` → `dist-web/` (assets séparés et hachés, cache immuable). Le build hors ligne en un seul fichier reste `npm run build` → `dist/index.html`.
 - Modèles : les GLB Blender d'origine (atelier/blender, atelier/arsenal, src/models) ne sont jamais servis. `npm run models` en fait des copies compressées meshopt dans `src/models/web/` (32 Mo → 8 Mo) ; relancer après chaque export Blender.
 - Multijoueur en ligne : pair à pair WebRTC (PeerJS). Le premier joueur d'un salon relaie les autres ; s'il part, un autre reprend. Le serveur PeerJS public ne sert qu'à la mise en relation. Pas de serveur de jeu à payer. Le LAN (`npm run lan`) reste disponible.
@@ -50,7 +52,7 @@ Sur un réseau privé de confiance, lance npm run lan sur une seule machine. Tou
 
 ## Skins d'armes
 
-Sept familles animales habillent les armes existantes, avec trois skins chacune (A, B, C des planches d'atelier/arsenal). Le jeu reste le même : seul l'aspect change.
+Neuf familles animales habillent les armes existantes, avec trois skins chacune (A, B, C des planches d'atelier/arsenal). Le jeu reste le même : seul l'aspect change.
 
 | Famille | Arme jouable | A | B | C |
 |---|---|---|---|---|
@@ -58,9 +60,11 @@ Sept familles animales habillent les armes existantes, avec trois skins chacune 
 | Dauphins | Nautilus (un pistolet de chaque côté, tirs alternés) | Lagon | Perle rose | Abysse doré |
 | Manta | Gyroflux | Nuit étoilée | Améthyste | Corail |
 | Espadon | Harpon boréal | Voilier | Impérial | Spectre |
-| Homard | Canon abyssal | Braise | Saphir | Nacre |
-| Anguille | Méduse | Foudre | Jumelles | Néon |
 | Hippocampe | Naja | Rubis | Dragon perle | Jade |
+| Marteau | Corps à corps, 1,5 m | Requin | Tigre | Abyssal |
+| Huître | Fronde à perle | Nacre | Perle noire | Corail |
+| Méduse | Tir en cloche, trois petites décharges | Améthyste | Corail | Lagon |
+| Nautile | Seau, grande arche d’eau | Mandarine | Perle noire | Corail rose |
 
 Tous les skins sont libres. Le choix se fait sous les cartes d'armes, la progression est enregistrée dans le navigateur. Le réservoir garde toujours la couleur de l'équipe. Les bots portent un skin fixe selon leur numéro. ?skins=all débloque tout pour les tests, ?ancien=1 réaffiche l'ancien arsenal.
 
@@ -70,6 +74,6 @@ Les modèles sont construits en three.js dans src/game/arsenal.js. Les vignettes
 
 Chaque poulpe peut utiliser les neuf armes. Volt recharge ses mouvements 15 % plus vite. Perle se soigne deux fois plus vite hors combat. Atlas réduit les dégâts des attaques de 18 %. Nimbus peut sauter trois fois. Raja récupère 35 % de pression par élimination. La pression d’eau remonte seule après 0,65 s sans tir et se remplit en 1,8 s.
 
-Résonance rebondit une fois. Anguille touche un deuxième adversaire visible à moins de 6,5 unités de la première cible. Maintiens puis relâche le tir pour charger le disque guidé d’Éclipse. Hippocampe tire trois projectiles par rafale.
+Marteau touche une seule cible à 1,5 m, jamais à travers un mur. Maintiens puis relâche pour tendre la fronde de l’Huître : la tête rapporte un bonus. Méduse part en cloche et électrise un peu sa cible. Nautile jette une arche d’eau par-dessus les obstacles. Hippocampe tire trois projectiles par rafale.
 
 Les sources signalées par des losanges turquoise rechargent le réservoir. Docks Corail propose deux tremplins latéraux supplémentaires. Sur Prisme Abyssal, le cercle violet segmenté délimite la zone de faible gravité.

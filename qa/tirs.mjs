@@ -2,7 +2,7 @@
 import {chromium} from 'playwright-core';
 import fs from 'node:fs';
 const out=process.argv[2]||'qa/runs/tirs',want=(process.argv[3]||'cote,fps,impacts,effets').split(',');
-const armes=(process.argv[4]||'5,0,1,2,6,8,10,7,9').split(',').map(Number);
+const armes=(process.argv[4]||'5,0,10,1,2,11,12,13,14').split(',').map(Number);
 const NOMS={5:'1-requin',0:'2-dauphins',1:'3-manta',2:'4-espadon',10:'5-hippocampe',11:'6-marteau',12:'7-huitre',13:'8-meduse',14:'9-nautile'};
 fs.mkdirSync(out,{recursive:true});
 const b=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--ignore-gpu-blocklist']});
@@ -84,7 +84,7 @@ if(want.includes('effets')){
     c.alive=true;T.tick(.12);shots.push(['5allie-adverse',T.cam([-3.2,1.4,43.3],[4,1.1,43.3],55)]);
     // volée serrée : dix poulpes qui tirent
     g.fx.clear();g.projectiles.clear();
-    for(let k=0;k<40;k++){for(const [i,o] of g.combatants.entries()){if(k%(4+i%3)===0){const w=[5,0,1,2,6,8,10,7,9,5][i];g._launch(o,w,new V(o.team===1?-14:16,1,38+i),new V(o.team===1?60:-60,Math.random()*3,Math.random()*6-3),1);}}T.tick(1/60);}
+    for(let k=0;k<40;k++){for(const [i,o] of g.combatants.entries()){if(k%(4+i%3)===0){const w=[5,0,10,1,2,11,12,13,14,5][i];g._launch(o,w,new V(o.team===1?-14:16,1,38+i),new V(o.team===1?60:-60,Math.random()*3,Math.random()*6-3),1);}}T.tick(1/60);}
     const info={projectiles:g.projectiles.list.length,gouttes:g.fx.nBeads,formes:g.fx.nBursts};
     shots.push(['6melee',T.cam([0,5,54],[0,.5,42],60)]);
     const before=T.inf.slice();for(const m of g.fx.water.batches)m.mesh.visible=false;T.cam([0,5,54],[0,.5,42],60);info.appels=before[0]-T.inf[0];info.triangles=before[1]-T.inf[1];

@@ -23,7 +23,7 @@ try{
     // pire cas : toutes les armes et explosions ensemble, puis une élimination
     out._melee=await render(3,async e=>{for(let k=0;k<4;k++)for(const n of SFX_NAMES.filter(n=>/^tir-|explosion|impact/.test(n)))e.play(n,{delay:k*.09});e.play('kill',{delay:.2});out._voix=e._voices.length;out._killAdmis=e._voices.some(v=>v.prio===5);});
     out._loin=await render(1,e=>e.play('tir-requin',{position:{x:200,y:0,z:0}}));
-    out._droite=await (async()=>{const ctx=new OfflineAudioContext(2,SR,SR),e=new AudioEngine();await e.init({context:ctx});e.setListener({x:0,y:0,z:0},{x:0,y:0,z:-1},{x:0,y:1,z:0});e.play('tir-homard',{position:{x:8,y:0,z:0},prio:2});const o=await ctx.startRendering();const s=c=>Math.sqrt(o.getChannelData(c).reduce((a,x)=>a+x*x,0));return +(s(1)/s(0)).toFixed(2);})();
+    out._droite=await (async()=>{const ctx=new OfflineAudioContext(2,SR,SR),e=new AudioEngine();await e.init({context:ctx});e.setListener({x:0,y:0,z:0},{x:0,y:0,z:-1},{x:0,y:1,z:0});e.play('tir-requin',{position:{x:8,y:0,z:0},prio:2});const o=await ctx.startRendering();const s=c=>Math.sqrt(o.getChannelData(c).reduce((a,x)=>a+x*x,0));return +(s(1)/s(0)).toFixed(2);})();
     const e=new AudioEngine();await e.init({context:new OfflineAudioContext(2,SR,SR)});e.play('son-inconnu',{});
     return out;
   },src);

@@ -81,8 +81,6 @@ function weaponLabel(w) {
   return WEAPONS[w]?.name || 'une vague';
 }
 
-const ALLY_WATER = '#18b4ee'; // l'eau des techniques alliées ; celle des adversaires garde leur couleur d'équipe
-const WAVE_KILL = 3; // place réservée dans WEAPONS : le fil affiche « une vague »
 
 export class Game {
   constructor(container) {
@@ -956,36 +954,22 @@ export class Game {
   /** Départ ou changement de phase d'une technique, pour tout le monde : effets, vague, souffle, flaque. */
   _moveFx(c, id, phase) {
     const pos = c.renderPos;
-    if (this.fx.move) this.fx.move(id, phase, pos, c.move.dir, c.team === this.local?.team ? ALLY_WATER : c.color, c.isRemote ? c.renderPos : c.body.pos, this.arena.raycast(pos, _u.set(0, -1, 0), 14)?.point.y, id === 'tunnel' ? c.body.grapple.point : null);
+    if (this.fx.move) this.fx.move(id, phase, pos, c.move.dir, c.color, c.isRemote ? c.renderPos : c.body.pos, this.arena.raycast(pos, _u.set(0, -1, 0), 14)?.point.y, id === 'tunnel' ? c.body.grapple.point : null, c);
     else this.fx.bubblesAt(pos, c.body.up, 6, .6);
     this._sound('move-' + id, 'inkLaunch', c.isLocal ? { volume: .8 } : { position: pos, volume: .5 });
     if (c.isLocal) this.fovKick = 3;
-    if (c.hero === 0) this.fx.passive(0, pos);
+    if (c.hero === 0 && !c.isLocal) this.fx.passive(0, pos); // jamais devant son propre viseur
     const def = techById(id);
     if (id === 'tornade') this._blast(c, def.radius, def.push);
     else if (id === 'vague') this.waves.launch(c.team, c.body.pos, c.move.dir, def, c);
-    else if (id === 'tunnel' && !phase) this.fx.exit(c.body.grapple.point, c.color);
+    else if (id === 'tunnel' && !phase && !c.isLocal) this.fx.exit(c.body.grapple.point, c.color);
     else if (id === 'meteore' && phase === 1) {
       const p = _heroPos.copy(c.body.pos); p.y -= .55;
       this.arena.wet.stamp(c.team, p, _u.set(0, 1, 0), def.puddle);
       this._blast(c, def.radius, def.push);
-      this.fx.land(c.body.pos, c.body.up, 1);
+      if (!c.isLocal) this.fx.land(c.body.pos, c.body.up, 1);
       if (this.local) this.trauma = Math.min(1, this.trauma + clamp(1 - this.local.renderPos.distanceTo(p) / 14, 0, 1) * .5);
     }
-  }
-
-  /** Pris dans une déferlante : soulevé, emporté, 35 dégâts. Chacun pousse les corps qu'il simule. */
-  _swept(w, o) {
-    this.fx.hitBody(o.renderPos, w.dir, o.color, this.teamColors[w.team - 1], 1.4);
-    o.model?.hit();
-    if (!o.isRemote) {
-      o.body.releaseGrapple();
-      o.body.mover.cancel();
-      o.body.vel.set(0, 0, 0);
-      o.body.impulse(_v.copy(w.dir).multiplyScalar(w.def.push).setY(6.5));
-    }
-    if (w.owner?.isLocal) { this.ui.hud.hitmarker(false); this.ui.hud.damageNumber(Math.min(o.health, this._scaledDamage(o, w.def.damage))); this.audio.play('hitmarker'); }
-    if (this.canDamage(o)) this._applyDamage(o, w.def.damage, w.owner?.id, WAVE_KILL, w.dir);
   }
 
   /** Souffle d'eau : écarte une fois les adversaires proches, sans dégât. Chacun pousse les corps qu'il simule. */
@@ -1010,7 +994,7 @@ export class Game {
 
   /** Effets continus des pilotes : sillage du mouvement Maj, soin de Perle. */
   _heroFx(dt) {
-    this.fx.crests(this.arena.waves, (team) => (team === this.local?.team ? ALLY_WATER : this.teamColors[team - 1]), dt);
+    this.fx.crests(this.arena.waves, (team) => this.teamColors[team - 1], dt);
     for (const c of this.combatants) {
       if (!c.alive || c.dummy) continue;
       const pos = _heroPos.copy(c.isLocal || c.isBot ? c.body.pos : c.renderPos);
@@ -1042,7 +1026,7 @@ export class Game {
             this._landImpact = e.impact;
             this.view.dipV -= Math.min(1.2, e.impact * .06);
           }
-          if (e.airT > .25) this.fx.land?.(b.pos, b.up, clamp(e.impact / 16, .2, 1));
+          if (e.airT > .25 && c.move.id !== 'meteore') this.fx.land?.(b.pos, b.up, clamp(e.impact / 16, .2, 1));
           if (c.isLocal) this.audio.play('land');
           break;
         case 'airJump':
@@ -1077,7 +1061,6 @@ export class Game {
     this.arena.update(this.time, h);
     this.arena.wet.update(this.time);
     this.waves.update(h);
-    for (const w of this.arena.waves) for (const o of this.combatants) if (o.alive && !o.dummy && o.protectT <= 0 && this.waves.takes(w, o)) this._swept(w, o);
     const pin=this.arena.pin;
     pin.visible=this.marker?.until>this.time&&this.marker.team===this.local.team;
     if(pin.visible){

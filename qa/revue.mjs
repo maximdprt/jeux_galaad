@@ -34,7 +34,7 @@ if(want.includes('cartes'))for(const m of [0,1,2]){
     return V.map(([n,a,l,f])=>[n,__cam(g,a,l,f)]);},m);
   for(const [n,x] of r){save(`carte${m}-${n}`,x.d);console.log('carte',m,n,JSON.stringify(x.inf));}
 }
-if(want.includes('fps'))for(const w of [5,0,1,2,6,8,10,7,9]){
+if(want.includes('fps'))for(const w of [5,0,10,1,2,11,12,13,14]){
   const d=await p.evaluate(w=>{const g=__game;__QA__.seed(3);__QA__.start({weapon:w,rule:1,mapIndex:w%3,hero:w%5});g.renderer.setAnimationLoop(null);g._applySettings({quality:'high'},false);g.matchState='playing';
     const shots=[];const cap=()=>g.renderer.domElement.toDataURL('image/jpeg',.85);
     for(let i=0;i<30;i++){g.qaInput={};g._frame(g.last+33);}shots.push(['repos',cap()]);

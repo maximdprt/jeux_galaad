@@ -14,11 +14,11 @@ export const TECHS = [
     T('tornade', 'Tornade', 'Au sol, repousse une fois les adversaires à moins de 3 m.', 8, .5, { radius: 3, push: 11 }),
   ],
   [ // Perle
-    T('vague', 'Déferlante', 'Ramène l’eau à toi puis pousse une vague de 10 m : elle soulève les adversaires et leur inflige 35 dégâts.', 12, .3, { distance: 10, speed: 11.5, damage: 35, push: 8 }),
+    T('vague', 'Déferlante', 'Au sol, pousse une vague vers ton viseur. Elle roule sur 10 m et laisse ton eau derrière elle.', 16, .3, { distance: 10, speed: 10.5 }),
     T('tunnel', 'Tunnel d’eau', 'Depuis une flaque alliée, vise une autre flaque alliée à moins de 10 m : tu ressors là-bas.', 12, .4, { distance: 10 }),
   ],
   [ // Atlas
-    T('meteore', 'Plongeon météore', 'À plus de 2 m du sol, un salto avant puis tu tombes comme une pierre. La vague circulaire repousse à 3 m et laisse une flaque.', 8, 1, { wind: .24, radius: 3, push: 11, speed: 34, height: 2, puddle: 2.6 }),
+    T('meteore', 'Plongeon météore', 'À plus de 2 m du sol, tombe comme une pierre en salto avant. L’impact repousse à 3 m et laisse une flaque.', 8, 1, { radius: 3, push: 11, speed: 34, height: 2, puddle: 2.6 }),
     T('rebond', 'Rebond hydraulique', 'Une bulle se gonfle sous toi. Espace quand elle s’écrase : grand bond.', 6, .8, { open: .28, close: .72, jump: 16.6 }),
   ],
   [ // Nimbus
@@ -51,7 +51,7 @@ export class Mover {
     this.body = body;
     this.def = TECHS[0][0];
     /** Lu par les modèles, l'interface et le réseau. */
-    this.state = { id: null, t: 0, dir: new Vector3(0, 0, -1), side: 0, phase: 0 };
+    this.state = { id: null, t: 0, dir: new Vector3(0, 0, -1), side: 0, phase: 0, chute: 0 };
     this.rate = 1; // vitesse de recharge (passif de Volt)
     this.goal = new Vector3(); // cap du demi-tour, sortie du tunnel, point collé
     this.want = new Vector3();
@@ -192,6 +192,8 @@ export class Mover {
     const { body } = this, floor = arena.raycast(body.pos, DOWN, 60);
     if (body.grounded || !floor || floor.t - body.radius < def.height) return this._deny('Météore : il faut être à plus de 2 m du sol');
     dir.set(0, -1, 0);
+    this.haut = floor.t - body.radius;
+    this.state.chute = 0;
     this.ownsY = true;
     return true;
   }
@@ -234,8 +236,11 @@ export class Mover {
         if (u >= 1) this._surface(arena);
         break;
       case 'meteore':
-        if (!state.phase) want.y = (this.elapsed < def.wind ? 2.2 : -def.speed) * dt; // le salto suspend la chute un instant
-        else this.ownsY = false;
+        if (!state.phase) {
+          want.y = -def.speed * dt;
+          const floor = arena.raycast(body.pos, DOWN, 60); // part de la chute déjà faite : le salto du modèle s'y cale
+          state.chute = floor ? Math.min(1, Math.max(0, 1 - (floor.t - body.radius) / this.haut)) : 0;
+        } else this.ownsY = false;
         break;
       case 'rebond':
         if (inp.jumpPressed) {

@@ -84,7 +84,7 @@ const POSES = {
   tornade: track([0, {stretch: .74, ball: .4}], [.14, {stretch: .8, open: .8, swirl: .5}], [.5, {stretch: .92, open: 1, swirl: 5, lift: .08}], [.86, {stretch: .96, open: 1, swirl: 9, lift: .04}], [1, {open: .2, swirl: 10}]),
   vague: track([0, {stretch: .74, lean: -.2}], [.4, {stretch: 1.2, haut: .8, lean: .2}], [1, {stretch: .96, reach: .8, lean: .3}]),
   tunnel: track([0, {stretch: .8}], [.35, {stretch: .5, lift: -.25, lean: .5, down: .6}], [1, {stretch: .3, lift: -.55, down: 1}]),
-  meteore: track([0, {ball: .8, stretch: .85, lift: .1}], [.05, {ball: 1, stretch: .84, spin: .1, lift: .12}], [.22, {ball: 1, stretch: .84, spin: .96, lift: .1}], [.27, {spin: 1, haut: 1, stretch: 1.28}], [1, {spin: 1, haut: 1, stretch: 1.34}]),
+  meteore: track([0, {ball: 1, stretch: .84, lift: .1}], [1, {ball: 1, stretch: .84, lift: .1}]), // le tour lui-même suit la chute (SALTO)
   'meteore:1': track([0, {stretch: .56, open: 1, lift: -.12}], [.5, {stretch: .66, open: .9}], [1, {stretch: .95, open: .3}]),
   rebond: track([0, {stretch: .9, open: .4}], [.26, {stretch: 1.08, open: .8, lift: .5}], [.5, {stretch: .56, open: 1, lift: .06}], [.74, {stretch: 1.05, open: .8, lift: .4}], [1, {}]),
   propulsion: track([0, {stretch: .9, ball: .3}], [.08, {lean: .55, trail: 1, stretch: 1.12}], [1, {lean: .55, trail: 1, stretch: 1.12}]),
@@ -102,7 +102,7 @@ const POSES = {
 };
 const KO_POSE = track([0, {}], [.17, {open: .7, stretch: 1.16, lift: .06}], [.375, {ball: .8, stretch: .82}], [.6, {ball: 1, stretch: .72}], [.667, {ball: 1, stretch: 1.12}], [1, {ball: 1}]);
 export const KO_BURST = .1, KO_END = .34; // le choc, puis tout éclate : pas d'attente entre le coup et l'encre
-const SPAWN_TIME = .34;
+const SPAWN_TIME = .34, SALTO = .3; // durée minimale du salto du météore : une chute courte le finit dans la réception
 
 /* ------------------------------------------------------------ outils sans allocation */
 
@@ -357,6 +357,7 @@ class Poulpe {
     const poses = own ?? (e.glide && this.hook < .5 ? POSES[e.glide] : null);
     let rate = 13;
     this.moving = !!poses && this.koT < 0;
+    if (!own || mv.id !== 'meteore') this.salto = 0;
     if (this.koT >= 0) {
       this.koT += dt;
       sample(KO_POSE, this.koT / KO_END, _want);
@@ -370,6 +371,14 @@ class Poulpe {
       _want[BANK] *= side;
       this.side = side;
       this.spin = _want[SPIN];
+      if (own && mv.id === 'meteore') {
+        if (!this.salto) this.salto = 1e-3;
+        this.salto = Math.min(mv.phase ? 1 : Math.max(this.salto, .15 + .8 * (mv.chute ?? 1)), this.salto + dt / SALTO);
+        this.spin = this.salto >= 1 ? 0 : this.salto;
+        const fini = smoothstep(.72, 1, this.salto); // roulé jusqu'au bout du tour, puis écrasé, bras ouverts
+        _want[BALL] = lerp(1, _want[BALL], fini); _want[OPEN] *= fini; _want[STRETCH] = lerp(.84, _want[STRETCH], fini);
+        if (e.look) { _t.copy(e.look).applyQuaternion(_inv).setY(0); if (_t.lengthSq() > .01) this.dir.copy(_t.normalize()); }
+      }
       rate = own ? 45 : 16;
     } else {
       _want.set(NEUTRAL);

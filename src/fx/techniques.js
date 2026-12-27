@@ -1,9 +1,14 @@
 // Signature visuelle de chaque technique E, d'après les planches de Maxim (A tornade, B météore, C tunnel,
-// D déferlante). (E, s) avec s = { ou() position suivie, p départ, dir, c couleur de l'eau, phase, sol, but sortie du tunnel }.
+// D déferlante) et les prises Match. (E, s) avec s = { ou() position suivie, p départ, dir, c couleur de l'eau, phase, sol, but sortie du tunnel, qui pilote }.
 import * as THREE from 'three';
 import { BLANC } from './encre.js';
+import { NAPPE } from './eau.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), rnd = Math.random, TAU = Math.PI * 2;
+const AVANT = V(0, 0, -1);
 const sortie = (k) => 1 - (1 - k) ** 3;
+
+/** Couronne basse d'un seul tenant qui s'ouvre jusqu'à `r` mètres. */
+function couronne(E, q, r, h, duree, c, attente = 0) { E.suite(duree, (t, dt, k) => E.fx.eau.nappe(NAPPE.COURONNE, q, AVANT, k, r, h, c, .97 * Math.min(1, (1 - k) * 4)), attente); }
 
 /** Spirale d'eau à plat, qui tourne et s'ouvre (planche C, images 01 et 03). */
 function vortex(E, q, c, duree, r = 1.45, attente = 0) {
@@ -25,39 +30,42 @@ export const TECHNIQUES = {
     for (let i = 0; i < 15; i++) E.apres(i * .011, () => { const a = a0 - 1.5 + i * .21, k = Math.sin((i + 1) / 16 * Math.PI); E.jet(V(p.x + Math.cos(a) * 1.05, sol + .05, p.z + Math.sin(a) * 1.05), Math.cos(a) * 2.6, 3 + 4.4 * k, Math.sin(a) * 2.6, .1 + .07 * k, 1, i % 4 === 3 ? BLANC : c, sol, 17, .04); });
     E.couronne(V(p.x, sol + .02, p.z), .6, 1.7, .55, .3, c);
   },
-  /** Tornade : l'eau s'enroule à ses pieds, se lève en corolle autour de lui, puis part en onde circulaire. */
-  tornade(E, { ou, c, sol }) {
-    E.suite(.52, (t, dt, k) => {
-      const p = ou(), w = E.fx.water, m = sortie(Math.min(1, t * 4.5)), r = .85 + .65 * m, h = .25 + 1.35 * m;
-      w.crown.put(p.x, sol + .02, p.z, 0, 1, 0, r, r, h, ...c, 1, 0, 1, t * 15); w.crown.put(p.x, sol + .02, p.z, 0, 1, 0, r * .9, r * .9, h * .8, ...BLANC, 1, 0, 1, -t * 11 + 1);
-      for (let i = 0; i < 3; i++) { const y = sol + .16 + i * .3 * m, a = t * 6 + i * 2; w.ring.put(p.x, y, p.z, .07 * Math.cos(a), 1, .07 * Math.sin(a), r * (1.02 + .06 * i), r * (1.02 + .06 * i), r, ...(i === 1 ? c : BLANC), 1, 0, .5, t * 20); }
-      for (let i = 0; i < 3; i++) { const a = rnd() * TAU; E.goutte(p.x + Math.cos(a) * r, sol + h * rnd(), p.z + Math.sin(a) * r, Math.cos(a) * 2 - Math.sin(a) * 6, 2 + rnd() * 2, Math.sin(a) * 2 + Math.cos(a) * 6, .35, .05 + rnd() * .05, 12, rnd() < .4 ? BLANC : c); }
+  /** Tornade : trois nappes basses s'enroulent autour de lui pendant que le bord s'étale jusqu'à 3 m. Le souffle part au même instant. */
+  tornade(E, { ou, c, sol, qui }) {
+    const moi = !!qui?.isLocal, p = V(), eau = E.fx.eau;
+    E.suite(.62, (t, dt, k) => {
+      if (qui && qui.alive === false) return;
+      p.copy(ou()).setY(sol); const fin = Math.min(1, (1 - k) * 3.5);
+      eau.nappe(NAPPE.COURONNE, p, AVANT, k, 3, moi ? .42 : .7, c, .95 * fin);
+      for (let j = 0; j < 3; j++) eau.nappe(NAPPE.HELICE, p, AVANT, Math.min(1, t / .5), 1.9, moi ? .5 : 1.25, c, .92 * Math.min(1, t * 14) * Math.min(1, Math.max(0, .5 - t) * 8), j * TAU / 3);
+      if (rnd() < dt * 26) { const a = rnd() * TAU, r = 1.1 + 1.7 * k; E.goutte(p.x + Math.cos(a) * r, sol + .2, p.z + Math.sin(a) * r, Math.cos(a) * 2.4 - Math.sin(a) * 3, 1.6 + rnd(), Math.sin(a) * 2.4 + Math.cos(a) * 3, .32, .035 + rnd() * .035, 17, rnd() < .4 ? BLANC : c); }
     });
-    E.apres(.5, () => { const p = ou(); for (let i = 0; i < 4; i++) E.anneau(V(p.x, sol + .06, p.z), 1.3, 3.1 + i * .22, .42, i % 2 ? c : BLANC, UP, i * .05); E.couronne(V(p.x, sol + .02, p.z), 1.4, 3.1, .55, .4, c); E.gerbe(V(p.x, sol + .2, p.z), 12, 7.4, 2.6, .1, .9, c, sol, { long: .035 }); });
   },
-  /** Déferlante : l'eau recule vers lui, puis il la pousse. La crête elle-même est dessinée par FX.crests. */
-  vague(E, { p, dir, c, sol }) {
-    for (let i = 0; i < 22; i++) { const k = i / 21 - .5, av = 1.8 + rnd() * 1.2; E.goutte(p.x + dir.x * av - dir.z * k * 4.2, sol + .12, p.z + dir.z * av + dir.x * k * 4.2, -dir.x * 7, .6, -dir.z * 7, .22, .1, 2, i % 3 ? c : BLANC); }
-    E.apres(.1, () => { E.couronne(V(p.x, sol + .02, p.z), .7, 1.9, .9, .35, c); for (let i = 0; i < 11; i++) { const k = i / 10 - .5; E.jet(V(p.x - dir.z * k * 3.8, sol + .1, p.z + dir.x * k * 3.8), dir.x * 6.5, 4.8 - Math.abs(k) * 4, dir.z * 6.5, .12, 1, i % 3 === 1 ? BLANC : c, sol, 17, .045); } });
+  /** Déferlante : la vague entière est dessinée par FX.crests, qui suit celle du jeu. Ici, juste l'eau qui se ramasse à ses pieds. */
+  vague(E, { p, c, sol, qui }) { if (!qui?.isLocal) couronne(E, V(p.x, sol, p.z), 1.1, .3, .3, c); },
+  /** Tunnel : pour lui, des nappes tournent autour de l'axe entrée-sortie et laissent voir la sortie. De loin, deux remous. */
+  tunnel(E, { p, but, c, phase, sol, qui }) {
+    if (phase) { couronne(E, V(p.x, sol, p.z), 1.6, qui?.isLocal ? .34 : .6, .5, c); return; }
+    if (!but) { vortex(E, V(p.x, sol, p.z), c, .6, 1.1); return; }
+    const s = but.clone(), moi = !!qui?.isLocal && !!qui.updateEye;
+    if (!moi) { vortex(E, V(p.x, sol, p.z), c, .55, .95); vortex(E, s, c, .75, .95); return; }
+    const eau = E.fx.eau, axe = V(), oeil = V(); let ferme = 0;
+    E.suite(.62, (t, dt) => {
+      const m = qui.body.mover;
+      if (!(m.state.id === 'tunnel' && !m.state.phase) || !qui.alive) { ferme += dt; if (m.state.phase || ferme > .14 || !qui.alive || qui.body.pos.distanceToSquared(p) > 1) return; } // sortie bouchée : l'ouverture se referme sur l'entrée
+      oeil.copy(qui.updateEye()); axe.copy(s).setY(s.y + .8).sub(oeil); const d = axe.length(); axe.divideScalar(d);
+      const o = sortie(Math.min(1, t * 7)) * (1 - Math.min(1, ferme / .14)), long = d * Math.min(1, t * 8) * (ferme ? 1 - ferme / .14 : 1);
+      if (o < .03) return;
+      for (let j = 0; j < 4; j++) eau.nappe(NAPPE.TUNNEL, oeil, axe, 0, 1.02 * (.3 + .7 * o), 0, c, .72 * o, j * Math.PI / 2, long);
+      for (let j = 0; j < 5; j++) { const z = ((j + 5 - (t * 6) % 5) % 5) / 5 * long; eau.nappe(NAPPE.OURLET, oeil, axe, 0, .98 * (.3 + .7 * o), 0, c, .7 * o * Math.min(1, z), z + .3); }
+    });
   },
-  /** Tunnel : deux tourbillons, un par bouche ; il jaillit de l'autre côté sur une colonne d'eau. */
-  tunnel(E, { p, but, c, sol }) {
-    vortex(E, V(p.x, sol, p.z), c, .75);
-    if (!but) return;
-    const s = V(but.x, but.y, but.z); vortex(E, s, c, 1.15);
-    E.apres(.4, () => { for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; E.jet(V(s.x + Math.cos(a) * .3, s.y + .05, s.z + Math.sin(a) * .3), Math.cos(a) * 1.3, 6.2, Math.sin(a) * 1.3, .15, 1.1, i % 3 ? c : BLANC, s.y, 18, .05); } E.anneau(V(s.x, s.y + .05, s.z), .4, 2, .4, BLANC); });
-  },
-  /** Météore : salto avant au sommet, cercle d'alerte doré, puis une vague circulaire à l'impact. */
-  meteore(E, { ou, p, c, phase, sol }) {
-    if (!phase) {
-      E.suite(.3, (t, dt, k) => { const q = ou(), w = E.fx.water; for (let i = 0; i < 9; i++) { const a = i / 9 * 4.4 - k * TAU * 1.05; w.bead.put(q.x, q.y + Math.sin(a) * .85, q.z + Math.cos(a) * .85, 0, Math.cos(a), -Math.sin(a), .07 * (1 - i / 11), .07 * (1 - i / 11), .22, ...(i % 3 ? c : BLANC), 1); } });
-      E.suite(.6, (t) => { const q = ou(); if (t < .26 || q.y - sol < .9) return; for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + t * 9; E.fx.water.bead.put(q.x + Math.cos(a) * .55, q.y + .6, q.z + Math.sin(a) * .55, Math.cos(a) * .3, .95, Math.sin(a) * .3, .07, .07, 1, ...(i % 2 ? BLANC : c), 1); } });
-      return;
-    }
-    const q = V(p.x, sol, p.z);
-    E.etoile(V(q.x, sol + .3, q.z), 1.3);
-    E.couronne(V(q.x, sol + .02, q.z), .7, 3, 1.9, .55, c); E.couronne(V(q.x, sol + .02, q.z), .5, 2.5, 1.5, .5, BLANC, .05); E.gerbe(V(q.x, sol + .2, q.z), 16, 6.8, 6.6, .14, 1.4, c, sol, { g: 18 });
-    for (let i = 0; i < 4; i++) E.anneau(V(q.x, sol + .05, q.z), .6, 3 + i * .3, .5, i % 2 ? c : BLANC, UP, i * .06);
+  /** Météore : le salto est joué par le modèle. L'eau n'arrive qu'à l'impact : une onde à 360° jusqu'à 3 m. */
+  meteore(E, { p, c, phase, sol, qui }) {
+    if (!phase) return;
+    const q = V(p.x, sol, p.z), moi = !!qui?.isLocal;
+    couronne(E, q, 3, moi ? .8 : 1.35, .62, c); couronne(E, q, 2.1, moi ? .5 : .85, .46, c, .05);
+    for (let i = 0; i < 12; i++) { const a = i / 12 * TAU + rnd() * .3, v = 5 + rnd() * 2; E.goutte(q.x + Math.cos(a) * .9, sol + .25, q.z + Math.sin(a) * .9, Math.cos(a) * v, 3 + rnd() * 2, Math.sin(a) * v, .5, .05 + rnd() * .04, 19, i % 3 ? c : BLANC); }
   },
   /** Rebond : la bulle éclate en ressort d'anneaux sous ses pieds. */
   rebond(E, { p, c, phase, sol }) {

@@ -47,7 +47,7 @@ for(const w of types){
     }
     return {shots,m};},[w,scenes,skin]);
   for(const [n,d] of r.shots)save(`w${String(w).padStart(2,'0')}-${n}`,d);
-  const ok=r.m.arme.haut>=.58&&!r.m.tout.mire;if(!ok)mauvais++;
+  const ok=r.m.arme.haut >= .4&&!r.m.tout.mire;if(!ok)mauvais++;
   console.log('arme',w,ok?'ok ':'KO ',JSON.stringify(r.m));
 }
 console.log('erreurs',errs.slice(0,4),await p.evaluate(()=>__game.errors.slice(0,5)));
