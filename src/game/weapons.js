@@ -237,13 +237,15 @@ export class Projectiles {
     _look.copy(p.vel).normalize();
     this._muzzleOf(c, p.main, p.pos, _look, _muzzle);
 
-    let far = arena.raycast(p.pos, _look, CONVERGE_MAX)?.t ?? CONVERGE_MAX;
+    let vu = false; // l'œil voit la cible : un coin de mur devant le canon ne lui vole pas le tir
+    let far = arena.raycast(p.pos, _look, 60)?.t ?? 60;
     for (const o of this.game.combatants) {
       if (!o.alive || o.team === p.team) continue;
       _d.subVectors(o.renderPos, p.pos);
       const along = _d.dot(_look);
-      if (along > 0 && along < far && _d.lengthSq() - along * along < .8) far = along;
+      if (along > 0 && along < far && _d.lengthSq() - along * along < .8) { far = along; vu = true; }
     }
+    far = Math.min(far, CONVERGE_MAX);
     p.converge = Math.max(1.2, far);
     p.offset.subVectors(_muzzle, p.pos);
     // L'avance du canon est absorbée par la vitesse ; seul l'écart latéral est à rattraper.
@@ -256,7 +258,7 @@ export class Projectiles {
     _aim.copy(p.pos).addScaledVector(_look, far).sub(_barrel);
     const reach = _aim.length();
     // Un obstacle tout près de la mire est la cible elle-même : on ne bloque que nettement avant.
-    if (far > 1.6) {
+    if (far > 1.6 && !vu) {
       const h = arena.raycast(_barrel, _aim.multiplyScalar(1 / reach), reach * .72);
       if (h && h.t > .02) {
         p.wallAt = h.t + BARREL[0];
@@ -305,7 +307,7 @@ export class Projectiles {
       let hitBody = null, hitT = 2;
       for (const c of bodies) {
         if (!c.alive || c.team === p.team) continue;
-        const t = segSphere(p.prev, p.pos, c.renderPos, c.body.radius + w.radius + 0.1);
+        const t = segSphere(p.prev, p.pos, c.renderPos, c.body.radius + w.radius + .16);
         if (t >= 0 && t < hitT) { hitT = t; hitBody = c; }
       }
       let worldHit = null;

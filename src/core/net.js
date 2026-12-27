@@ -47,7 +47,7 @@ export const ONLINE_UNAVAILABLE_MESSAGE =
 const ROOM_TIMEOUT_MESSAGE =
   'Le service de salons ne répond pas pour l’instant. Réessaie dans un moment, ou joue contre des bots.';
 
-const PROTO = 4; // 4 : Marteau, Huître, Méduse et Nautile, chute des tirs en trois temps
+const PROTO = 5; // 5 : le tireur décide de ses touches et les envoie (`ht`)
 const VERSION_MESSAGE = 'Ce salon utilise une autre version du jeu. Recharge la page, et demande à l’hôte de faire pareil.';
 const ROOM_RE = /^[a-z0-9][a-z0-9_.-]{0,47}$/;
 const PRESENCE_LIMIT = 4096; // limite de la plateforme (JSON UTF-8 de l'objet fusionné)
@@ -64,6 +64,7 @@ const STALE_SHOT_MS = 1500; // un tir reçu il y a plus longtemps n'est plus rej
 const MAX_PLAYERS = 10;
 const TEAM_SIZE = 5;
 const MAX_BOTS_SENT = 12;
+const HT_KEEP = 24, HT_MAX_AGE = 1500; // touches : renvoyées jusqu'à 1,5 s, dédoublonnées par numéro
 const SH_KEEP = 10, DT_KEEP = 4, BS_KEEP = 16, BD_KEEP = 6;
 const SH_MAX_AGE = 2500, BS_MAX_AGE = 2500, DT_MAX_AGE = 15000, BD_MAX_AGE = 15000;
 const SNAP_KEEP = 32;
@@ -739,6 +740,15 @@ function parseShot(e, withIdx) {
   };
 }
 
+const HIT_LIM = 200; // aucun tir ne fait plus, tête comprise
+function parseHit(e) {
+  if (!Array.isArray(e) || e.length < 8) return null;
+  const seq = intS(e[0], 1, Number.MAX_SAFE_INTEGER, -1), victim = idStr(e[1]), bot = intS(e[2], -1, 63, -2), w = intS(e[3], 0, W_MAX, -1);
+  if (seq < 0 || !victim || bot < -1 || w < 0) return null;
+  for (let i = 4; i < 8; i++) if (!isNum(e[i])) return null;
+  return { seq, victim, bot, w, damage: clampN(e[4], 0, HIT_LIM), d: [clampN(e[5], -1, 1), clampN(e[6], -1, 1), clampN(e[7], -1, 1)] };
+}
+
 function parseDeath(e, withIdx) {
   if (!Array.isArray(e)) return null;
   const o = withIdx ? 1 : 0;
@@ -854,6 +864,7 @@ function parsePresence(raw) {
     d: intC(raw.d, 0, 99999, 0),
     s: parseS(raw.s),
     sh: parseSeqList(raw.sh, 24, (e) => parseShot(e, false)),
+    ht: parseSeqList(raw.ht, 32, parseHit),
     dt: parseSeqList(raw.dt, 12, (e) => parseDeath(e, false)),
     m: raw.m != null ? parseM(raw.m) : null,
     b: null,
@@ -1016,7 +1027,7 @@ function makeRec(peer) {
     pendingLeave: false,
     missing: 0,
     lastSeen: 0,
-    lastSh: 0, lastDt: 0, lastBs: 0, lastBd: 0,
+    lastSh: 0, lastHt: 0, lastDt: 0, lastBs: 0, lastBd: 0,
     lastTs: -Infinity,
     lastStamp: 0,
     off: null,
@@ -1086,7 +1097,7 @@ export class NetSession {
     this.kind = kind;
     this.api = api || (kind === 'local' ? createLocalRoomApi() : null);
     this._nonce = randomId(6);
-    this._seqSh = 0; this._seqDt = 0; this._seqBs = 0; this._seqBd = 0;
+    this._seqSh = 0; this._seqHt = 0; this._seqDt = 0; this._seqBs = 0; this._seqBd = 0;
     this._wp = 0;
     this._name = 'Poulpe';
     this._joinToken = 0;
@@ -1112,7 +1123,7 @@ export class NetSession {
     this._mFrom = null;
     this._matchKey = '';
     this._lobbyKey = '';
-    this._sh = []; this._dt = []; this._bs = []; this._bd = [];
+    this._sh = []; this._ht = []; this._dt = []; this._bs = []; this._bd = [];
     this._sentJson = {};
     this._lastSendAt = -1e9;
     this._nextSendAt = 0;
@@ -1415,6 +1426,16 @@ export class NetSession {
     if (this._bs.length > BS_KEEP) this._bs.shift();
   }
 
+  /** Touche d'un tir du joueur local ou d'un bot de l'hôte. La machine qui tient la victime applique les dégâts. */
+  reportHit(shooterId, victimId, weaponIndex, damage, dir) {
+    if (!this._joined || typeof victimId !== 'string' || victimId.length > 128) return;
+    const w = intS(weaponIndex, 0, W_MAX, -1), bot = this._isLocalId(shooterId) ? -1 : botIndex(shooterId);
+    if (w < 0 || !(damage > 0) || (bot < 0 && !this._isLocalId(shooterId)) || (bot >= 0 && !this._isHost)) return;
+    this._ht.push({ t: nowMs(), e: [++this._seqHt, victimId, bot, w, r1(clampN(damage, 0, HIT_LIM)), r2(fin(dir?.x)), r2(fin(dir?.y)), r2(fin(dir?.z))] });
+    if (this._ht.length > HT_KEEP) this._ht.shift();
+    this._urgent = true;
+  }
+
   /** Mort du joueur local ou d'un bot de l'hôte. */
   reportDeath(victimId, killerId, weaponIndex) {
     if (!this._joined) return;
@@ -1680,6 +1701,7 @@ export class NetSession {
       rec.first = false;
       rec.r = p.r;
       rec.lastSh = maxSeq(p.sh);
+      rec.lastHt = maxSeq(p.ht);
       rec.lastDt = maxSeq(p.dt);
       rec.lastBs = maxSeq(p.bs);
       rec.lastBd = maxSeq(p.bd);
@@ -1701,6 +1723,11 @@ export class NetSession {
         if (e.seq <= rec.lastSh) continue;
         rec.lastSh = e.seq;
         if (!stale) this._deliverShot(rec.peer, e);
+      }
+      for (const e of p.ht) {
+        if (e.seq <= rec.lastHt) continue;
+        rec.lastHt = e.seq;
+        if (!stale && (e.bot < 0 || isHostRec)) this._cb('netRemoteHit', e.bot < 0 ? rec.peer : 'bot-' + e.bot, e.victim, e.w, e.damage, new THREE.Vector3(...e.d));
       }
       for (const e of p.dt) {
         if (e.seq <= rec.lastDt) continue;
@@ -2154,6 +2181,8 @@ export class NetSession {
       P.s = this._buildS(L);
     }
     this._prune(this._sh, SH_MAX_AGE, t);
+    this._prune(this._ht, HT_MAX_AGE, t);
+    if (this._ht.length) P.ht = this._ht.map((x) => x.e);
     this._prune(this._dt, DT_MAX_AGE, t);
     if (this._sh.length) P.sh = this._sh.map((x) => x.e);
     if (this._dt.length) P.dt = this._dt.map((x) => x.e);
@@ -2196,7 +2225,7 @@ export class NetSession {
       () => { if (!P.ec) return false; delete P.ec; return true; },
       () => shrink('sh', 4), () => shrink('bs', 6), () => shrink('sh', 1), () => shrink('bs', 2),
       () => shrink('dt', 1), () => shrink('bd', 2),
-      () => shrink('sh', 0), () => shrink('bs', 0), () => shrink('bd', 0), () => shrink('dt', 0),
+      () => shrink('sh', 0), () => shrink('bs', 0), () => shrink('ht', 8), () => shrink('bd', 0), () => shrink('dt', 0),
       () => shrink('b', 0, true),
     ];
     for (const step of steps) {

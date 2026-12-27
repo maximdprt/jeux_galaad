@@ -48,7 +48,7 @@ export const TUNE = {
   regenDelay: 2.5,
   regenRate: 18,
   respawnTime: 3,
-  spawnProtect: 3,
+  spawnProtect: 2,
   // match
   matchTime: 180,
   // misc

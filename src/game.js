@@ -688,8 +688,34 @@ export class Game {
     return amount*(this.pvp.rule===0?.64:.81)*(c.hero===2?.82:1);
   }
 
+  /** Le tireur décide de ses touches : ce qu'il voit toucher blesse, même si la victime a déjà bougé sur son écran. */
+  _tireurIci(id) {
+    if (!this.online || !id) return true;
+    const c = id === this.local?.id ? this.local : this.combatants.find((x) => x.id === id);
+    return !!c && this.canDamage(c);
+  }
+
+  /** Touche confirmée : appliquée ici si la victime vit sur cette machine, sinon envoyée à la sienne. */
+  _touche(ownerId, c, damage, weapon, dir) {
+    if (!this.canDamage(c)) { this.net?.reportHit?.(ownerId, c.id, weapon, damage, dir); return; }
+    const shock = WEAPONS[weapon]?.shock;
+    if (shock && c.protectT <= 0) { c.shockN = shock.ticks; c.shockBy = ownerId; c.shockW = weapon; }
+    this._applyDamage(c, damage, ownerId, weapon, dir);
+  }
+
+  netRemoteHit(ownerId, victimId, weapon, damage, dir) {
+    const c = this.combatants.find((x) => x.id === victimId), owner = this.combatants.find((x) => x.id === ownerId);
+    if (!c || !c.alive || !this.canDamage(c) || !owner || owner.team === c.team || this.matchState === 'results') return;
+    const shock = WEAPONS[weapon]?.shock;
+    if (shock && c.protectT <= 0) c.shockT = shock.time;
+    c.model?.hit();
+    this._touche(ownerId, c, damage, weapon, dir);
+  }
+
   onProjectileHit(p, c, damage, dir) {
-    if (!c.alive || c.protectT>0) return;
+    if (!c.alive) return;
+    const ici = this._tireurIci(p.owner);
+    if (c.protectT > 0) { if (p.owner === this.local?.id) this.ui.hud.toast('Il vient de réapparaître : protégé', 700); return; }
     c.model?.hit();
     if (dir) c.lastHitDir.copy(dir);
     if (this.local && p.owner === this.local.id && c !== this.local) {
@@ -698,11 +724,11 @@ export class Game {
       this.ui.hud.hitmarker(false);
       this.audio.play('hitmarker');
     }
-    if (this.canDamage(c)) this._applyDamage(c, damage, p.owner, p.weapon, dir);
+    if (ici) this._touche(p.owner, c, damage, p.weapon, dir);
     const shock = WEAPONS[p.weapon]?.shock;
     if (shock && c.alive) { // le choc se renouvelle, il ne s'additionne pas
       if (c.shockT <= 0) this.audio.play('electrise', c.isLocal ? {} : { position: c.renderPos });
-      c.shockT = shock.time; c.shockN = shock.ticks; c.shockBy = p.owner; c.shockW = p.weapon;
+      c.shockT = shock.time; c.shockW = p.weapon;
     }
   }
 
@@ -734,7 +760,7 @@ export class Game {
       }
       if(c.protectT>0)continue;
       c.model?.hit();
-      if (this.canDamage(c)) this._applyDamage(c, dmg, p.owner, p.weapon, _w.subVectors(c.renderPos, pos).normalize());
+      if (this._tireurIci(p.owner)) this._touche(p.owner, c, dmg, p.weapon, _w.subVectors(c.renderPos, pos).normalize());
     }
     if (hitSomeone && this.local && p.owner === this.local.id) {
       this.ui.hud.hitmarker(false);
@@ -898,6 +924,7 @@ export class Game {
          .addScaledVector(c.body.up, (Math.random() - .5) * w.spread);
     }
     vel.normalize().multiplyScalar(w.speed);
+    c.protectT = 0; // tirer met fin à la protection de réapparition
     this._launch(c, index, c.eye, vel, charge);
     this.net?.reportShot(c.id, index, c.eye, vel, charge);
     if (c.isLocal) {
@@ -1073,6 +1100,7 @@ export class Game {
         if(!c.alive&&(c.respawnT-=h)<=0){c.alive=true;c.health=TUNE.maxHealth;c.model.revive()}
         continue;
       }
+      if (c.isRemote) c.protectT = Math.max(0, c.protectT - h);
       if (c.isRemote || (c.isBot && FLAGS.freezeBots)) continue;
       if (!c.alive) {
         if (!out(c,this.pvp.rule) && (c.respawnT -= h) <= 0) this._spawn(c);
@@ -1796,7 +1824,7 @@ export class Game {
   }
 
   netRemoteAliveChanged(c, alive) {
-    if (alive) c.model?.revive();
+    if (alive) { c.model?.revive(); c.protectT = TUNE.spawnProtect - .25; } // il l'apprend avec un peu de retard
     else c.model?.die(c.lastHitDir);
   }
 
@@ -1807,6 +1835,7 @@ export class Game {
       if(owner.team===this.local.team||this.net?.isHost)this._mark(owner.team,pos);
       return;
     }
+    owner.protectT = 0;
     this._launch(owner, weapon, pos, vel, charge);
   }
 
