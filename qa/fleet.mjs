@@ -26,11 +26,12 @@ await p.evaluate(()=>{
    const low=count(20),high=count(6);
    if(high<=low||count(12)!==high||count(16)!==low)throw Error('LOD '+id+' '+low+' '+high);
  }
- for(let i=0;i<180;i++)g._adaptResolution(1/30);
+ for(let i=0;i<400;i++)g._adaptResolution(.012+.02*(g.renderScale??1)**2);
  if(!(g.renderScale<1))throw Error('resolution did not drop');
  const before=g.renderScale;
- for(let i=0;i<500;i++)g._adaptResolution(1/75);
+ for(let i=0;i<1600;i++)g._adaptResolution(1/75);
  if(g.renderScale<=before||g.post.target.width!==g.renderer.domElement.width)throw Error('resolution recovery');
+ { const h=g.renderScale;g.finesse.reset();g.finesse.plancher=.5;for(let i=0;i<400;i++)g._adaptResolution(1/30);if(g.renderScale!==h)throw Error('écran à 30 images : la finesse baisse pour rien '+h+' '+g.renderScale); }
  // Mode libre (brief de reprise) : les trois skins de chaque famille sont choisissables d'office.
  for(const id of [5,0,10,1,2,11,12,13,14,15]){
  g.local.weaponType=id;

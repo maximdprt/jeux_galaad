@@ -4,18 +4,31 @@ import * as T from 'three';
 import {GLOBAL_UNIFORMS} from '../render/shaderMods.js';
 import {waterTexture} from '../render/water.js';
 import {WET,WET_GLSL} from '../render/wet.js';
+import {ECO} from '../render/profil.js';
+
+/**
+ * Profil léger : même peinture, mêmes flaques, mais éclairage simple (Lambert, sans reflets) et bruits lus dans une
+ * texture au lieu d'être calculés. À peu près deux fois moins de travail par pixel sur un PC sans carte graphique.
+ */
+const matiere=(o)=>ECO.on?new T.MeshLambertMaterial({vertexColors:true,transparent:!!o.transparent,opacity:o.opacity??1,side:o.side??T.FrontSide,depthWrite:o.depthWrite??true}):new T.MeshStandardMaterial(o);
+/** Lumière ambiante que les reflets d'environnement apportaient. */
+export const ECO_AMBIANCE=`reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.2,.235,.26);`;
 
 // Reflets de l'eau du dôme sur tout ce qui regarde vers le haut (sol, dalles, rampes, couverts).
 export const DOME={uWaterTex:{value:null},uDomeTint:{value:new T.Color(0xfff0d0)},uDomeGain:{value:1}};
 export const DOME_CAUSTICS=`
 float domeWeb(vec2 p,float t){
+#ifdef ECO
+ return texture2D(uWaterTex,p*.074+t*vec2(.006,.004)).r*1.1;
+#endif
  vec2 q=p*.074,w=texture2D(uWaterTex,q*.7+t*vec2(.011,-.008)).gb-.5;
  float a=texture2D(uWaterTex,q+w.x*vec2(.2,.15)+t*vec2(.006,.004)).r;
  return a*(.45+1.1*texture2D(uWaterTex,q*1.31-w.x*vec2(.14,.1)-t*vec2(.007,.005)).r+.5*texture2D(uWaterTex,q*.23).g);
 }`;
 
 export function paintMaterial(trim={metal:.6,rough:.34}){
-  const m=new T.MeshStandardMaterial({vertexColors:true,roughness:.62,metalness:0});
+  const m=matiere({vertexColors:true,roughness:.62,metalness:0}),eco=ECO.on;
+  if(eco)m.defines={ECO:1};
   m.onBeforeCompile=s=>{
     DOME.uWaterTex.value=waterTexture();Object.assign(s.uniforms,DOME,WET,{uTime:GLOBAL_UNIFORMS.uTime,uTrim:{value:new T.Vector2(trim.metal,trim.rough)}});
     s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute float aKind;varying float vKind;varying vec3 vSpot;varying vec3 vFace;')
@@ -25,6 +38,11 @@ varying float vKind;varying vec3 vSpot;varying vec3 vFace;
 uniform sampler2D uWaterTex;uniform float uTime,uDomeGain;uniform vec3 uDomeTint;uniform vec2 uTrim;
 ${DOME_CAUSTICS}
 ${WET_GLSL}
+#ifdef ECO
+float kHash(vec3 p){return texture2D(uWaterTex,p.xz*.137+p.y*.219).b;}
+float kNoise(vec3 p){return texture2D(uWaterTex,p.xz*.06+p.y*vec2(.047,.071)).g;}
+float kPores(vec3 p){return smoothstep(.25,.6,texture2D(uWaterTex,p.xz*.05+p.y*vec2(.043,.061)).b);}
+#else
 float kHash(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float kNoise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  return mix(mix(mix(kHash(i),kHash(i+vec3(1,0,0)),f.x),mix(kHash(i+vec3(0,1,0)),kHash(i+vec3(1,1,0)),f.x),f.y),
@@ -32,6 +50,7 @@ float kNoise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
 float kPores(vec3 p){vec3 i=floor(p),f=fract(p);float d=1.;
  for(int x=0;x<=1;x++)for(int y=0;y<=1;y++)for(int z=0;z<=1;z++){vec3 g=vec3(x,y,z);d=min(d,length(g+.55*(vec3(kHash(i+g),kHash(i+g+7.1),kHash(i+g+13.7))-.5)-f));}
  return smoothstep(.12,.46,d);}
+#endif
 float kSeam(float v,float step_){float a=abs(fract(v/step_)-.5)*step_,w=fwidth(v);return (1.-smoothstep(.012,.02+w,step_*.5-a))*(1.-smoothstep(.05,.35,w));}
 float kBump=0.,kRough=.5;`)
     .replace('#include <color_fragment>',`#include <color_fragment>
@@ -69,9 +88,11 @@ diffuseColor.rgb=mix(diffuseColor.rgb,wTint,wetK*.93);`)
     .replace('#include <roughnessmap_fragment>',`float roughnessFactor=kind==4?.28:kind==7?uTrim.y:kind==3?.5:kind==2?.82:kind==1?.6:kRough;roughnessFactor=mix(roughnessFactor,.1,wetK);`)
     .replace('#include <metalnessmap_fragment>',`float metalnessFactor=kind==4?.72:kind==7?uTrim.x:kind==9?.35:0.;metalnessFactor*=1.-wetK;`)
     .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+#ifndef ECO
 if(kind==2){vec3 a=dFdx(-vViewPosition),b=dFdy(-vViewPosition),r1=cross(b,normal),r2=cross(normal,a);
  float det=dot(a,r1);vec3 g=sign(det)*(dFdx(kBump)*r1+dFdy(kBump)*r2);
  normal=normalize(abs(det)*normal-.09*g*(1.-wetK)*(1.-smoothstep(12.,40.,vViewPosition.z)));}
+#endif
 if(wetK>.01)normal=normalize(normal+(viewMatrix*vec4(wBump*wetK,0.)).xyz);`)
     .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
 if(wetK>.5)totalEmissiveRadiance+=diffuseColor.rgb*.16;
@@ -84,14 +105,15 @@ else totalEmissiveRadiance+=diffuseColor.rgb*vec3(.34,.3,.26)*smoothstep(.2,1.,-
  outgoingLight+=(reflectedLight.directDiffuse*1.5+reflectedLight.indirectDiffuse*.55)*uDomeTint*domeWeb(vSpot.xz+vSpot.y*.6,uTime)*up*uDomeGain*(1.-.75*wetK)*(1.-smoothstep(45.,110.,vViewPosition.z)*.6);}
 #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey=()=>'peinture-dome';
+  if(eco){const f=m.onBeforeCompile;m.onBeforeCompile=s=>{f(s);s.fragmentShader=s.fragmentShader.replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n'+ECO_AMBIANCE);};}
+  m.customProgramCacheKey=()=>'peinture-dome'+eco;
   return m;
 }
 export function glassMaterial(){
-  return new T.MeshStandardMaterial({vertexColors:true,transparent:true,opacity:.2,roughness:.08,metalness:0,side:T.DoubleSide,depthWrite:false});
+  return matiere({vertexColors:true,transparent:true,opacity:.2,roughness:.08,metalness:0,side:T.DoubleSide,depthWrite:false});
 }
 export function aquariumMaterial(){
-  const m=new T.MeshStandardMaterial({vertexColors:true,roughness:.08,metalness:0});
+  const m=matiere({vertexColors:true,roughness:.08,metalness:0});
   m.onBeforeCompile=s=>{
     DOME.uWaterTex.value=waterTexture();Object.assign(s.uniforms,WET,{uTime:GLOBAL_UNIFORMS.uTime,uWaterTex:DOME.uWaterTex});
     s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vPane;varying vec2 vSlide;varying vec3 vSpot;varying vec3 vFace;')

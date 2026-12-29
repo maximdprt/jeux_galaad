@@ -24,7 +24,7 @@ const NAME_MAX = 14;
 const DEFAULT_NAME = 'Poulpe';
 const TEAM_SIZE = 5;
 const DEFAULT_MAPS = [{ id: 'lagon', name: 'Quai Azur' }, { id: 'recif', name: 'Docks Corail' }, { id: 'siphon', name: 'Prisme Abyssal' }];
-const DEFAULT_SETTINGS = { sensitivity: 1, scopeSens: 1, invertY: false, fov: 90, master: 0.8, music: 0.55, sfx: 0.9, showFps: false, name: '', moves: [0, 0, 0, 0, 0] };
+const DEFAULT_SETTINGS = { sensitivity: 1, scopeSens: 1, invertY: false, fov: 90, master: 0.8, music: 0.55, sfx: 0.9, showFps: false, graphismes: 'auto', name: '', moves: [0, 0, 0, 0, 0] };
 const SCREENS = ['loading', 'title', 'ranked', 'solo', 'online', 'lobby', 'settings', 'controls', 'pause', 'results'];
 
 const fmtNum = (v, d) => v.toFixed(d).replace('.', ',');
@@ -716,7 +716,7 @@ export class UI {
   <div class="gp-body gp-settings">
     <section class="gp-card"><h3 class="gp-h3">Caméra</h3>${range('sensitivity', 'Sensibilité', 0.2, 3, 0.01)}${range('scopeSens', 'Sensibilité dans la lunette', 0.3, 2, 0.01)}${range('fov', 'Champ de vision', 60, 100, 1)}${sw('invertY', 'Inverser l’axe vertical')}</section>
     <section class="gp-card"><h3 class="gp-h3">Son</h3>${range('master', 'Volume général', 0, 1, 0.01)}${range('music', 'Musique', 0, 1, 0.01)}${range('sfx', 'Effets', 0, 1, 0.01)}</section>
-    <section class="gp-card"><h3 class="gp-h3">Affichage</h3>${sw('showFps', 'Afficher les images par seconde')}</section>
+    <section class="gp-card"><h3 class="gp-h3">Affichage</h3><div class="gp-gfx" role="radiogroup" aria-label="Graphismes" data-ref="gfx">${[['auto', 'Auto'], ['leger', 'Léger'], ['beau', 'Beau']].map(([v, l]) => `<label class="gp-opt"><input class="gp-sr" type="radio" name="${u}-gfx" value="${v}"><span>${l}</span></label>`).join('')}</div><p class="gp-gfx__txt">Ça saccade ? Choisis Léger. Pris en compte à la prochaine partie.</p>${sw('showFps', 'Afficher les images par seconde')}</section>
   </div>
   <footer class="gp-foot"><button type="submit" class="gp-btn gp-btn--navy gp-btn--lg" data-sound="back" data-autofocus>Terminé</button></footer>
 </form>`));
@@ -736,8 +736,16 @@ export class UI {
         this._emit('onSettings', { ...this.settings });
       });
     }
+    r.gfx.addEventListener('change', (e) => { this.settings.graphismes = e.target.value; this._emit('onSettings', { ...this.settings }); });
     r.back.addEventListener('click', () => this._back());
     r.form.addEventListener('submit', (e) => { e.preventDefault(); this._back(); });
+  }
+
+  /** Le navigateur dessine sans la carte graphique : aucune optimisation ne rattrape ça, il faut le dire. */
+  alerteCarte() {
+    const a = tpl('<div class="gp-alerte" role="alert"><p><b>Ton navigateur n’utilise pas ta carte graphique.</b> Le jeu va ramer. Dans Chrome ou Edge : Paramètres, Système, active « Utiliser l’accélération graphique », puis relance le navigateur.</p><button type="button" class="gp-btn gp-btn--navy">J’ai compris</button></div>');
+    a.querySelector('button').addEventListener('click', () => a.remove());
+    this.screens.title.append(a);
   }
 
   _paintRange(key) {
@@ -762,6 +770,7 @@ export class UI {
     }
     r.invertY.checked = !!st.invertY;
     r.showFps.checked = !!st.showFps;
+    for (const i of r.gfx.querySelectorAll('input')) i.checked = i.value === (st.graphismes || 'auto');
     st.name = cleanName(st.name, NAME_MAX);
     this._syncNames(null);
   }

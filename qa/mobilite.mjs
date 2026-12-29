@@ -22,7 +22,7 @@ try{
     // surf + tir ensemble
     W.clear();line();at(-3,.55,33);tick(50,{moveY:1,surfHeld:true,fireHeld:true});o.surfFire=[B.surf,Math.hypot(B.vel.x,B.vel.z),g.projectiles.list.length];
     // tornade : adversaire repoussé une fois, allié non, aucun dégât
-    const foe=g.combatants.find(c=>c.team===2),mate=g.combatants.find(c=>c.team===1&&c!==L);
+    const foe=g.combatants.find(c=>c.team===2&&c.hero!==2),mate=g.combatants.find(c=>c.team===1&&c!==L);
     at(-3,.55,30,0,1);for(const [c,x] of [[foe,-1],[mate,-5]]){c.alive=true;c.health=100;c.protectT=0;c.brain={think:()=>({moveX:0,moveY:0,look:c.look,fwd:c.fwd}),reset(){},onDamaged(){}};c.body.placeAt(new V(x,.55,30),UP);c.renderPos.copy(c.body.pos)}
     tick(5);const m0=mate.body.pos.x;tick(1,{techPressed:true});tick(30);o.push=[foe.body.pos.x,mate.body.pos.x-m0,foe.health];tick(200);
     // ventouses : le tir décroche d'abord

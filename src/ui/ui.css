@@ -513,3 +513,10 @@ html { font-size: 100%; }
 @media (prefers-reduced-motion: reduce) {
   .gpui *, .gpui *::before, .gpui *::after { animation: none !important; transition: none !important; }
 }
+
+.gp-gfx { display: flex; gap: .5rem; }
+.gp-gfx .gp-opt { flex: 1; justify-content: center; }
+.gp-gfx__txt { margin: .5rem 0 .75rem; font-size: 1rem; font-weight: 500; }
+.gp-alerte { position: absolute; right: 1.5rem; top: 1.5rem; z-index: 9; display: flex; align-items: center; gap: 1.25rem; width: min(38rem, calc(100% - 3rem)); padding: 1rem 1.25rem; border-radius: 1.25rem; background: #fff; color: var(--navy); font-size: 1.0625rem; font-weight: 500; }
+.gp-alerte p { margin: 0; flex: 1; }
+.gp-alerte .gp-btn { flex: none; }

@@ -25,7 +25,7 @@ export class KillCam {
     this.actif = false;
     this.double = null; // ton propre modèle : en vue FPS tu n'en as pas
     this.eye = new THREE.Vector3();
-    this.cible = { id: 'double', alive: true, team: 0, hero: 0, color: '#fff', renderPos: new THREE.Vector3(), body: { up: UP, radius: TUNE.radius } };
+    this.cible = { id: 'double', alive: true, team: 0, hero: 0, color: '#fff', renderPos: new THREE.Vector3(), look: new THREE.Vector3(0, 0, -1), move: { id: null, t: 0 }, body: { up: UP, radius: TUNE.radius } }; // tout ce que lit `touche`
     const kc = this;
     // les tirs revus volent dans leur propre liste, sans dégâts ni eau au sol
     this.fantomes = new Projectiles(game.scene, { sources: null }, {
@@ -164,7 +164,7 @@ export class KillCam {
         continue;
       }
       if (!o || (!o.alive && !moi)) { m.root.visible = false; continue; }
-      if (moi) this.cible.renderPos.copy(o.pos);
+      if (moi) { this.cible.renderPos.copy(o.pos); this.cible.look.copy(o.look); this.cible.move.id = o.move.id; }
       m.root.visible = true;
       Object.assign(e, { grounded: o.grounded, speed: o.vel.length(), vel: o.vel, hook: false, charge: o.charge, ground: null, move: o.move, glide: o.glide, wall: o.wall, protect: false, aiming: o.aiming });
       m.setHero(c.hero);

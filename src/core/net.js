@@ -47,7 +47,7 @@ export const ONLINE_UNAVAILABLE_MESSAGE =
 const ROOM_TIMEOUT_MESSAGE =
   'Le service de salons ne répond pas pour l’instant. Réessaie dans un moment, ou joue contre des bots.';
 
-const PROTO = 9; // 9 : Orque Turbo et sonar ; 8 : nuage d'encre à la place de la plongée ; 7 : capacités d'arme (dix-sept gestes), bulle bouclier, dégâts exacts ; 6 : mode Duel ; 5 : le tireur décide de ses touches et les envoie (`ht`)
+const PROTO = 10; // 10 : liaisons allégées (seules les nouveautés circulent) ; 9 : Orque Turbo et sonar ; 8 : nuage d'encre à la place de la plongée ; 7 : capacités d'arme (dix-sept gestes), bulle bouclier, dégâts exacts ; 6 : mode Duel ; 5 : le tireur décide de ses touches et les envoie (`ht`)
 const VERSION_MESSAGE = 'Ce salon utilise une autre version du jeu. Recharge la page, et demande à l’hôte de faire pareil.';
 const ROOM_RE = /^[a-z0-9][a-z0-9_.-]{0,47}$/;
 const PRESENCE_LIMIT = 4096; // limite de la plateforme (JSON UTF-8 de l'objet fusionné)
@@ -56,6 +56,7 @@ const SEND_INTERVAL = 50; // ms → au plus ~20 envois/s
 const MAX_SENDS_PER_S = 20; // plafond strict sur une seconde glissante
 const KEEPALIVE = 2000; // ms : rafraîchit ts/écho (ping) même sans changement
 const INTERP_DELAY = 100; // ms de retard d'interpolation
+const INTERP_MAX = 320; // quand la liaison d'un joueur tremble, on l'affiche un peu plus tard plutôt que de le voir sauter
 const EXTRAP_MAX = 250; // ms d'extrapolation au plus
 const SETTLE_MS = 1000; // attente après l'arrivée pour voir les autres (couleur, t0)
 const SETTLE_MAX_MS = 5000;
@@ -311,6 +312,56 @@ async function joinLan(name) {
  */
 const P2P_PREFIX = 'gravipoulpe-v1-';
 const P2P_JOIN_MS = 15000;
+/** Octets en attente sur une liaison au-delà desquels on saute des envois : mieux vaut du frais que tout, en retard. */
+const FILE_MAX = 5000;
+/** Listes d'événements : seules les nouvelles entrées partent, le receveur garde les dernières. */
+const EVENEMENTS = { sh: 24, bs: 40, ht: 32, dt: 6, bd: 10 };
+
+/** Cases changées d'un tableau plat, [place, valeur, place, valeur…] ; null s'il faut le renvoyer entier. */
+function cases(avant, apres) {
+  if (!Array.isArray(avant) || avant.length !== apres.length) return null;
+  const l = [];
+  for (let i = 0; i < apres.length; i++) if (avant[i] !== apres[i]) { if (typeof apres[i] === 'object') return null; l.push(i, apres[i]); }
+  return l.length < apres.length ? l : null;
+}
+const appliquer = (base, l) => { const r = base.slice(); for (let i = 0; i + 1 < l.length; i += 2) if (l[i] >= 0 && l[i] < r.length) r[l[i]] = l[i + 1]; return r; };
+
+/**
+ * Une liaison WebRTC. L'état d'un joueur pèse jusqu'à 4 Ko et part 20 fois par seconde vers chacun : envoyé en entier,
+ * il sature une box ordinaire et tout le monde se met à sauter. La liaison est ordonnée et fiable : on n'y met donc que
+ * les champs changés depuis le dernier envoi réussi, et rien du tout tant qu'elle est engorgée.
+ */
+class Lien {
+  constructor(conn) { this.conn = conn; this.vus = new Map(); this.octets = this.sautes = 0; }
+  engorge() { return (this.conn.dataChannel?.bufferedAmount || 0) > FILE_MAX; }
+  /** `champs` : { clé: json } de l'état, calculé une fois pour toutes les liaisons. */
+  etat(d, champs) {
+    const { conn } = this; if (!conn.open) return;
+    const avant = this.vus.get(d.peer);
+    if (!avant) { // premier état : complet, lisible par toutes les versions du jeu
+      this.vus.set(d.peer, { champs, listes: this._listes(d.presence), s: d.presence.s, b: d.presence.b });
+      this._pousse({ type: d.type, peer: d.peer, presence: d.presence, at: d.at }); return;
+    }
+    if (this.engorge()) { this.sautes++; return; } // le prochain envoi portera tout ce qui a changé d'ici là
+    const s = {}, e = {}, x = [], c = {}; let q;
+    for (const k in champs) if (champs[k] !== avant.champs[k]) {
+      if (EVENEMENTS[k]) { const neufs = d.presence[k].filter((v) => !avant.listes[k]?.has(JSON.stringify(v))); if (neufs.length) e[k] = neufs; }
+      else if (k === 's' && (q = cases(avant.s, d.presence.s))) c.s = q;
+      else if (k === 'b' && Array.isArray(avant.b)) { // un poulpe de l'hôte par ligne : [numéro, cases changées] ou sa ligne entière
+        c.b = d.presence.b.map((l) => { const v = avant.b.find((o) => o[0] === l[0]), z = v && cases(v, l); return z ? [l[0], z] : l; });
+      } else s[k] = d.presence[k];
+    }
+    for (const k in avant.champs) if (!(k in champs) && !EVENEMENTS[k]) x.push(k);
+    avant.champs = champs; avant.listes = this._listes(d.presence); avant.s = d.presence.s; avant.b = d.presence.b;
+    const m = { type: 'd', peer: d.peer, s, at: d.at };
+    if (Object.keys(e).length) m.e = e; if (x.length) m.x = x; if (c.s) m.cs = c.s; if (c.b) m.cb = c.b;
+    this._pousse(m);
+  }
+  _listes(p) { const l = {}; for (const k in EVENEMENTS) if (p[k]) l[k] = new Set(p[k].map((v) => JSON.stringify(v))); return l; }
+  brut(d) { if (d.type === 'bye') this.vus.delete(d.peer); if (this.conn.open) this._pousse(d); }
+  _pousse(m) { try { this.conn.send(m); } catch { /* ignore */ } }
+}
+const enChamps = (p) => { const c = {}; for (const k in p) c[k] = JSON.stringify(p[k]); return c; };
 function peerOptions() {
   let params;
   try { params = new URLSearchParams(globalThis.location?.search || ''); } catch { params = new URLSearchParams(); }
@@ -328,6 +379,8 @@ class P2PChannel {
     this.role = null; // 'host' | 'client'
     this.peer = null;
     this.conns = new Map(); // hôte : DataConnection -> pair de jeu (ou null)
+    this.liens = new Map(); // DataConnection -> Lien
+    this.etats = new Map(); // pair -> dernier état complet reçu
     this.conn = null; // client : liaison vers l'hôte
     this.attempt = 0;
     this.started = false;
@@ -340,6 +393,23 @@ class P2PChannel {
       if (asleep) this.heard = Math.max(this.heard, t - LOCAL_TIMEOUT + 3000); // laisse arriver les messages en file
       if (t - this.heard > LOCAL_TIMEOUT) this.lost();
     }, 1000);
+  }
+
+  _lien(conn) { let l = this.liens.get(conn); if (!l) this.liens.set(conn, l = new Lien(conn)); return l; }
+
+  /** Un message allégé redevient un état complet ; null s'il manque sa base. */
+  complete(d) {
+    if (d.type === 'bye') { this.etats.delete(d.peer); return d; }
+    if (d.type !== 'd') { if (d.presence && typeof d.presence === 'object') this.etats.set(d.peer, d.presence); return d; }
+    const base = this.etats.get(d.peer);
+    if (!base || !d.s || typeof d.s !== 'object') return null;
+    const p = { ...base, ...d.s };
+    if (Array.isArray(d.cs) && Array.isArray(base.s)) p.s = appliquer(base.s, d.cs);
+    if (Array.isArray(d.cb) && Array.isArray(base.b)) p.b = d.cb.map((l) => { if (!Array.isArray(l) || !Array.isArray(l[1]) || l.length !== 2) return l; const v = base.b.find((o) => o[0] === l[0]); return v ? appliquer(v, l[1]) : null; }).filter(Boolean);
+    if (Array.isArray(d.x)) for (const k of d.x) delete p[k];
+    if (d.e && typeof d.e === 'object') for (const k in d.e) if (EVENEMENTS[k] && Array.isArray(d.e[k])) p[k] = [...(base[k] || []), ...d.e[k]].slice(-EVENEMENTS[k]);
+    this.etats.set(d.peer, p);
+    return { type: 'state', peer: d.peer, presence: p, at: d.at, frais: true };
   }
 
   deliver(data) {
@@ -398,7 +468,7 @@ class P2PChannel {
         this.attempt = 0;
         this._ok();
       });
-      conn.on('data', (d) => { if (this.conn === conn) { this.heard = nowMs(); this.deliver(d); } });
+      conn.on('data', (d) => { if (this.conn === conn && d && typeof d === 'object') { this.heard = nowMs(); const q = this.complete(d); if (q) this.deliver(q); } });
       conn.on('close', () => { if (this.conn === conn) this.lost(); });
       conn.on('error', () => { if (this.conn === conn) this.lost(); });
     });
@@ -435,42 +505,45 @@ class P2PChannel {
     this.conns.set(conn, null);
     let count = 0, t0 = nowMs();
     conn.on('data', (d) => {
-      if (!d || typeof d !== 'object' || typeof d.peer !== 'string' || d.peer.length > 100 || !['hello', 'state', 'bye'].includes(d.type)) return;
+      if (!d || typeof d !== 'object' || typeof d.peer !== 'string' || d.peer.length > 100 || !['hello', 'state', 'd', 'bye'].includes(d.type)) return;
       const t = nowMs();
       if (t - t0 > 1000) { t0 = t; count = 0; }
       if (++count > 120) return; // inondation : on ignore
       const known = this.conns.get(conn);
       if (known === null) this.conns.set(conn, d.peer);
       else if (known !== d.peer) return;
-      this.relay(d, conn);
-      this.deliver(d);
+      const q = this.complete(d);
+      if (!q) return;
+      this.relay(q, conn);
+      this.deliver(q);
     });
     const gone = () => {
       if (!this.conns.has(conn)) return;
       const p = this.conns.get(conn);
-      this.conns.delete(conn);
-      if (p) { const bye = { type: 'bye', peer: p }; this.relay(bye, null); this.deliver(bye); }
+      this.conns.delete(conn); this.liens.delete(conn);
+      if (p) { this.etats.delete(p); const bye = { type: 'bye', peer: p }; this.relay(bye, null); this.deliver(bye); }
     };
     conn.on('close', gone);
     conn.on('error', gone);
   }
 
   relay(d, except) {
+    const etat = d.type === 'state' && d.presence, champs = etat && enChamps(d.presence);
     for (const c of this.conns.keys()) {
       if (c === except || !c.open) continue;
-      try { c.send(d); } catch { /* ignore */ }
+      if (etat) this._lien(c).etat(d, champs); else this._lien(c).brut(d);
     }
   }
 
   postMessage(d) {
     if (this.closed) return;
     if (this.role === 'host') this.relay(d, null);
-    else if (this.conn?.open) try { this.conn.send(d); } catch { /* ignore */ }
+    else if (this.conn?.open) { if (d.type === 'state') this._lien(this.conn).etat(d, enChamps(d.presence)); else this._lien(this.conn).brut(d); }
   }
 
   reset() {
     for (const c of this.conns.keys()) try { c.close(); } catch { /* ignore */ }
-    this.conns.clear();
+    this.conns.clear(); this.liens.clear(); this.etats.clear();
     try { this.conn?.close(); } catch { /* ignore */ }
     this.conn = null;
     const p = this.peer;
@@ -561,7 +634,7 @@ class LocalRoom {
     if (d.type !== 'hello' && d.type !== 'state') return;
     const raw = d.presence && typeof d.presence === 'object' ? d.presence : {};
     let json;
-    try { json = JSON.stringify(raw); } catch { return; }
+    try { json = d.frais ? NaN : JSON.stringify(raw); } catch { return; } // `frais` : la liaison sait déjà que c'est nouveau
     const o = this.others.get(d.peer);
     if (!o) {
       this.others.set(d.peer, { presence: deepFreeze(raw), json, updatedAt: isNum(d.at) ? d.at : Date.now(), heard: t });
@@ -1716,6 +1789,10 @@ export class NetSession {
     }
     const newer = p.ts != null && p.ts > rec.lastTs;
     const stamp = newer ? this._stampFor(rec, p.ts, tr) : tr;
+    if (newer && !fresh) { // retard de ce message sur les meilleurs : la marge monte vite, redescend doucement
+      const g = clampN(tr - stamp, 0, 400);
+      rec.gigue = Math.max(g, (rec.gigue || 0) * .985);
+    }
     const stale = t - tr > STALE_SHOT_MS;
     if (!fresh) {
       for (const e of p.sh) {
@@ -2019,7 +2096,7 @@ export class NetSession {
   }
 
   _updateRemotes(t) {
-    const rt = t - INTERP_DELAY;
+    const pas = clampN(t - (this._retardT ?? t), 0, 100); this._retardT = t;
     const list = this.game && Array.isArray(this.game.combatants) ? this.game.combatants : null;
     for (const rec of this._recs.values()) {
       if (!rec.valid || rec.pendingLeave) continue;
@@ -2030,7 +2107,9 @@ export class NetSession {
         rec.healAt = t + 1000;
         if (!list.includes(rec.combatant)) { rec.combatant = null; this._addRemote(rec, t); }
       }
-      if (rec.combatant) this._applyRemote(rec, rt);
+      const veut = clampN(62 + (rec.gigue || 0), 90, INTERP_MAX), avant = rec.retard ?? INTERP_DELAY;
+      rec.retard = avant + clampN(veut - avant, -pas * .03, pas * .25);
+      if (rec.combatant) this._applyRemote(rec, t - rec.retard);
     }
   }
 
@@ -2083,7 +2162,7 @@ export class NetSession {
   }
 
   _updateBots(t) {
-    const rt = t - INTERP_DELAY;
+    const rt = t - (this._recs.get(this._hostPeer)?.retard ?? INTERP_DELAY);
     const list = this._botList;
     list.length = 0;
     const idxs = [...this._bots.keys()].sort((a, b) => a - b);

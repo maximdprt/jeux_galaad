@@ -12,7 +12,7 @@ try{
       const c=g.local;c.body.placeAt(new V(-1,.55,32),up);c.renderPos.copy(c.body.pos);c.protectT=0;g.view.fwd.set(0,0,-1);g.view.pitch=-.15;tick(6);return c;};
     const nappes=()=>g.fx.eau.nappes.mesh.geometry.instanceCount;
     const compte=(c)=>{const l=[];const o=g._moveFx;g._moveFx=function(x,id,k){if(x===c)l.push(id+k);return o.call(this,x,id,k)};return ()=>{g._moveFx=o;return l;};};
-    const foe=(x,z)=>{const o=g.combatants.find(a=>a.team!==g.local.team);o.alive=true;o.health=100;o.protectT=0;o.brain.think=()=>({moveX:0,moveY:0,fwd:new V(0,0,1),look:new V(0,0,1)});o.body.placeAt(new V(x,.55,z),up);o.renderPos.copy(o.body.pos);o.pousses=0;const im=o.body.impulse;o.body.impulse=function(v){o.pousses++;return im.call(this,v)};return o;};
+    const foe=(x,z)=>{const o=g.combatants.find(a=>a.team!==g.local.team&&a.hero!==2);o.alive=true;o.health=100;o.protectT=0;o.brain.think=()=>({moveX:0,moveY:0,fwd:new V(0,0,1),look:new V(0,0,1)});o.body.placeAt(new V(x,.55,z),up);o.renderPos.copy(o.body.pos);o.pousses=0;const im=o.body.impulse;o.body.impulse=function(v){o.pousses++;return im.call(this,v)};return o;};
     // Tornade et météore : un souffle, pas de dégât, rien au-delà de 3 m
     for(const [id,hero,v] of [['tornade',0,1],['meteore',2,0]]){
       const c=pret(hero,v),fin=compte(c),o=foe(1,32);if(id==='meteore'){c.body.vel.y=16;tick(14);}

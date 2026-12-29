@@ -7,6 +7,7 @@ import { TUNE, FLAGS, DEBUG, URLP } from './config.js';
 import { clamp, damp, makeTangent, transportVector } from './util/math.js';
 import { GLOBAL_UNIFORMS } from './render/shaderMods.js';
 import { Post } from './render/post.js';
+import { ECO, Finesse, lireMachine, garderMachine, mesurer, sansCarte } from './render/profil.js';
 import { Environment } from './world/environment.js';
 import { Arena, MAPS } from './world/courts.js';
 import { BOT_NAMES, TEAM_COLORS } from './world/maps.js';
@@ -48,6 +49,7 @@ const DEFAULT_SETTINGS = {
   moves: [0, 0, 0, 0, 0], // anciennes variantes de Shift, conservées telles quelles
   techs: [0, 0, 0, 0, 0], // technique de la touche E par pilote
   keys: null, // touches remappées
+  graphismes: 'auto', // 'auto' mesure la machine, 'leger' pour un petit PC, 'beau' garde tout
 };
 // arrière-plan : sans image depuis ce délai, le minuteur du worker fait avancer le match
 const HIDDEN_AFTER = 250, HIDDEN_TICK = 33;
@@ -144,6 +146,7 @@ export class Game {
     const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false });
     const gl=renderer.getContext(),info=gl.getExtension('WEBGL_debug_renderer_info');
     const device=info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):'';
+    this.device=device;this.finesse=new Finesse();
     this.gpu=device.match(/RTX [0-9]+(?: Ti)?/i)?.[0]||(/Intel/i.test(device)?'Intel':'');
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -218,6 +221,8 @@ export class Game {
 
     // Finish compiling the common variants before the player enters a match.
     await this._warmShaders();
+    await this._mesurerMachine();
+    await this._prechauffe();
     this.post.render();
     this.renderer.getContext().flush();
 
@@ -234,6 +239,7 @@ export class Game {
       import('./debug/debug.js').then((m) => m.setupDebug(this)).catch((e) => console.warn(e));
     }
     installQA(this);
+    if (sansCarte(this.device)) this.ui.alerteCarte();
     this.last = performance.now();
     this.lastFrameAt = performance.now();
     renderer.setAnimationLoop((t) => this._frame(t));
@@ -251,6 +257,20 @@ export class Game {
       }
       return Promise.all(jobs);
     }finally{r.setRenderTarget(previous)}
+  }
+
+  /** Compile et envoie tout ce qu'une partie dessine, derrière l'écran de chargement : sinon le jeu se fige à son début. */
+  async _prechauffe() {
+    try {
+      const couleurs = TEAM_COLORS[0];
+      for (let i = 0; i < 10; i++) this._makeCombatant({ id: 'essai-' + i, name: 'x', team: 1 + i % 2, kind: 'bot', weaponType: MAIN_WEAPONS[i], hero: i % 5, skin: 0 }).model.root.visible = true;
+      this.viewmodel.setColor(couleurs[0]);
+      this.fx.prime(true);
+      await this._warmShaders();
+      this.fx.prime(false);
+      this._primeActors();
+      for (const p of this.renderer.info.programs) p.usedTimes++; // three jette un programme avec son dernier matériau : on les garde tous
+    } catch (e) { console.warn('Préchauffage', e); } finally { this._clearCombatants(); }
   }
 
   // Three.compileAsync prepares programs, but vertex buffers and skinning
@@ -305,7 +325,7 @@ export class Game {
 
   _resize() {
     const w = Math.max(1,innerWidth), h = Math.max(1,innerHeight);
-    const ratio=Math.min(devicePixelRatio||1,1.5,Math.sqrt(2073600/(w*h)))*(this.renderScale??1);
+    const ratio=Math.min(devicePixelRatio||1,ECO.on?1:1.5,Math.sqrt((ECO.on?1440000:2073600)/(w*h)))*(this.renderScale??1);
     if(this.renderer.getPixelRatio()!==ratio)this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
@@ -315,25 +335,44 @@ export class Game {
     this._updateParticleScale();
   }
 
-  // React only to sustained load. Keep the HUD at native resolution.
+  /** Finesse de l'image selon la cadence réelle ; l'interface reste nette. */
   _adaptResolution(dt) {
-    this.sampleSeconds=(this.sampleSeconds||0)+dt;
-    this.sampleFrames=(this.sampleFrames||0)+1;
-    if(this.sampleSeconds<2)return;
-    const fps=this.sampleFrames/this.sampleSeconds;
-    this.sampleSeconds=this.sampleFrames=0;
-    this.fastWindows=fps>58?(this.fastWindows||0)+1:0;
-    const scale=this.renderScale??1;
-    const next=THREE.MathUtils.clamp(scale+(fps<51?-.08:this.fastWindows>=3?.04:0),.72,1);
-    // Résolution déjà au plancher : on allège halo et ombres.
-    if(next===scale&&fps<45){
-      const lower={high:'medium',medium:'low'}[this.post.quality];
-      if(lower){this.post.setQuality(lower);this.env.setQuality(lower);}
-    }
-    if(next===scale)return;
-    this.fastWindows=0;
-    this.renderScale=next;
+    const f = this.finesse, avant = f.valeur, v = f.note(dt);
+    if (v !== null && v !== avant) { this.renderScale = v; this._resize(); }
+    if (f.valeur > .58 || !(f.ms > 24) || this.settings.graphismes !== 'auto') return;
+    // Au plus bas et toujours lent : plus de halo tout de suite, et le profil léger dès la prochaine partie.
+    if (this.post.quality !== 'low') this.post.setQuality('low');
+    this.veutEco = true;
+  }
+
+  /** Profil léger ou complet. Change les matériaux de l'arène : jamais pendant une partie. */
+  _profil(eco) {
+    ECO.on = eco;
+    this.renderer.shadowMap.type = eco ? THREE.BasicShadowMap : THREE.PCFShadowMap;
+    this.post.setQuality(eco ? 'low' : 'high');
+    this.env.setQuality(eco ? 'medium' : 'high');
     this._resize();
+  }
+
+  /** Auto : on dessine quelques images de jeu derrière l'écran de chargement et on choisit d'après leur durée. */
+  async _mesurerMachine() {
+    const voulu = this.settings.graphismes, connu = lireMachine(this.device);
+    if (URLP.has('quality') || (URLP.has('qa') && !URLP.has('mesure'))) return;
+    const eco = voulu === 'leger' || (voulu === 'auto' && !!connu?.eco);
+    if (eco !== ECO.on) { this._profil(eco); this._loadArena(this.mapIndex); await this._warmShaders(); }
+    if (connu && voulu === 'auto') { this.finesse.valeur = this.renderScale = connu.finesse; this._resize(); return; }
+    const mesure = () => {
+      const cam = this.camera, p = cam.position.clone(), q = cam.quaternion.clone();
+      cam.position.set(0, 1.4, 34); cam.lookAt(0, 1.2, 0); cam.updateMatrixWorld(); this.env.update(cam);
+      const ms = mesurer(this.renderer, () => this.post.render(.016));
+      cam.position.copy(p); cam.quaternion.copy(q); return ms;
+    };
+    let ms = mesure();
+    if (voulu === 'auto' && !eco && ms > 11) { this._profil(true); this._loadArena(this.mapIndex); await this._warmShaders(); ms = mesure(); }
+    // La partie ajoute poulpes, tirs et calculs : on vise 9 ms pour le décor seul.
+    this.finesse.valeur = this.renderScale = Math.round(clamp(Math.sqrt(9 / ms), .5, 1) * 50) / 50;
+    this._resize();
+    garderMachine({ gpu: this.device, eco: ECO.on, finesse: this.renderScale, ms: +ms.toFixed(1) });
   }
 
   _updateParticleScale() {
@@ -582,7 +621,11 @@ export class Game {
     this._left = [];
     this.paused = false;
     this._clearCombatants();
-    if (opts.mapIndex !== this.mapIndex || !this.arena) this._loadArena(opts.mapIndex);
+    const eco = this.settings.graphismes === 'leger' || (this.settings.graphismes === 'auto' && ((lireMachine(this.device)?.eco ?? ECO.on) || !!this.veutEco)), change = eco !== ECO.on && !URLP.has('quality') && !URLP.has('qa');
+    if (change) { this._profil(eco); if (this.settings.graphismes === 'auto') garderMachine({ gpu: this.device, eco, finesse: .8 }); }
+    this.veutEco = false;
+    if (change || opts.mapIndex !== this.mapIndex || !this.arena) this._loadArena(opts.mapIndex);
+    this.finesse.reset(); this.finesse.plancher = .5; this.finesse.plafond = 1; this.finesse.repos = 2;
     this.projectiles.clear();
     this.atouts?.clear(); this.killcam?.clear();
     this.fx.clear();
@@ -608,6 +651,7 @@ export class Game {
     if(this.range)this._setupRange();
     this._warmShaders();
     this._primeActors();
+    this.ui.hud.map.plan(this.arena); // carte dessinée ici, pas à la première image du match
     this.timeLeft = TUNE.matchTime;
     this.matchState = this.range?'playing':'countdown';
     this.countdown = 3.2;
@@ -684,6 +728,7 @@ export class Game {
   }
 
   _endMatch(winnerTeam, percent) {
+    if (this.settings.graphismes === 'auto' && !URLP.has('qa') && this.finesse.ms) garderMachine({ gpu: this.device, eco: ECO.on || !!this.veutEco, finesse: this.finesse.valeur });
     if (this.matchState === 'results') return;
     this.matchState = 'results';
     const me = this.local;

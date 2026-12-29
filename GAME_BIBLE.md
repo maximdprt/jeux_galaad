@@ -42,6 +42,8 @@ Mobilité (validée par Maxim le 22/12, brief « Gravipoulpe — Mobilité »)
 - Zones de touche (`src/game/hitbox.js`) : tête et corps en ellipsoïdes portés par les os, huit bras en capsules, lus sur le squelette affiché. Un tir touche ce qu'on voit, dans tous les mouvements
 - Sensibilité (`Game.sensibilite`) : radians par point de souris, constante ; vérifiée par `qa/camera.mjs`
 - Orque Turbo : `Game._rafale` (charge puis rafale), tuyau `src/fx/tuyau.js`, vérifiée par `qa/orque.mjs`. Bestiaire d'eau des capacités : `src/fx/betes.js`
+- Machine (`src/render/profil.js`) : au premier chargement, le jeu mesure la durée d'une image et choisit le profil complet ou léger, puis la finesse ; `Finesse` l'ajuste en partie. Tous les shaders sont compilés derrière l'écran de chargement (`Game._prechauffe`)
+- Liaisons (`Lien` dans `src/core/net.js`) : seules les nouveautés circulent, rien tant qu'une liaison est engorgée ; l'affichage des autres se décale selon la gigue. Débit mesuré par `qa/debit.mjs [joueurs] [Ko/s]`
 - Saut mural pour tous : `Body._sautMural`, trois de suite au plus, puis il faut toucher le sol
 - Tunnel : sortie dans son eau, à 10 m au plus, un étage d'écart au plus, dégagée, jamais dans la base adverse
 - Réseau : protocole 3. L'eau n'est pas envoyée, chacun la recalcule depuis les mêmes tirs ; elle sèche en 8 s, donc un écart ne dure pas

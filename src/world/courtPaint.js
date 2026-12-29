@@ -2,7 +2,8 @@ import * as T from 'three';
 import { HALF_X as X, HALF_Z as Z } from './courts.js';
 import { aquarium, glassDistance } from './aquarium.js';
 import { WATER, waterTexture } from '../render/water.js';
-import { DOME, DOME_CAUSTICS } from './materials.js';
+import { DOME, DOME_CAUSTICS, ECO_AMBIANCE } from './materials.js';
+import { ECO } from '../render/profil.js';
 import { WET, WET_GLSL } from '../render/wet.js';
 import { onShaderFailure } from '../render/shaderGuard.js';
 import { GLOBAL_UNIFORMS } from '../render/shaderMods.js';
@@ -151,7 +152,8 @@ export class CourtFloor {
     if (hidden) arena.root.add(hidden);
 
     this.tex = bakeMask(arena, areas);
-    const material = new T.MeshStandardMaterial({ roughness: .55, transparent: true, depthWrite: false });
+    const eco = ECO.on, material = eco ? new T.MeshLambertMaterial({ transparent: true, depthWrite: false }) : new T.MeshStandardMaterial({ roughness: .55, transparent: true, depthWrite: false });
+    if (eco) material.defines = { ECO: 1 };
     const uniforms = {
       uMask: { value: this.tex }, uWaterTex: { value: waterTexture() }, uHalf: { value: new T.Vector2(X, Z) },
       uStone: { value: new T.Color(look.stone) }, uJoint: { value: new T.Color(look.joint) },
@@ -170,7 +172,8 @@ export class CourtFloor {
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * .16 * step(.5, wetK);')
         .replace('#include <opaque_fragment>', 'outgoingLight += (reflectedLight.directDiffuse * 1.5 + reflectedLight.indirectDiffuse * .55) * uDomeTint * domeWeb(vFloor.xz, uTime) * uDomeGain * mix(1.0, .5, inside) * (1.0 - .7 * wetK);\n#include <opaque_fragment>');
     };
-    material.customProgramCacheKey = () => 'vitrage-dome';
+    if (eco) { const f = material.onBeforeCompile; material.onBeforeCompile = (s) => { f(s); s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + ECO_AMBIANCE); }; }
+    material.customProgramCacheKey = () => 'vitrage-dome' + eco;
     material.addEventListener('dispose', () => this.tex.dispose());
     this.mesh = new T.Mesh(new T.PlaneGeometry(2 * X, 2 * Z).rotateX(-Math.PI / 2), material);
     this.mesh.receiveShadow = true;
